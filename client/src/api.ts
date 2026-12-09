@@ -73,6 +73,12 @@ export type SchoolTerm = { _id: string; schoolYearId: string; name: string; orde
 export type SchoolSubject = { _id: string; name: string; code: string; description?: string };
 export type SchoolClass = { _id: string; name: string; level: string; schoolYearId: string; classTeacherId?: string | { _id: string; userId?: { firstName: string; lastName: string } } | null };
 export type TeacherStaff = { _id: string; employeeNumber: string; userId: { firstName: string; lastName: string } };
+export type TeachingAssignmentRecord = {
+  _id: string;
+  staffId: { _id: string; employeeNumber: string; userId: { firstName: string; lastName: string } };
+  classId: { _id: string; name: string; level: string };
+  subjectId: { _id: string; name: string; code: string };
+};
 export type StaffRecord = { _id: string; employeeNumber: string; department?: string; jobTitle: string; employmentStatus: 'active' | 'on_leave' | 'ended'; hireDate?: string; userId: { firstName: string; lastName: string; email: string } };
 export type SchoolStudent = { _id: string; admissionNumber: string; userId: { firstName: string; lastName: string; email?: string }; classId?: { _id: string; name: string; level: string } };
 export type ManagedReportCard = { _id: string; studentId: SchoolStudent; schoolYearId: { _id: string; name: string }; term: string; subjects: Array<{ subjectName: string; average: number; grade: string }>; average: number; position?: number; teacherComment?: string; principalComment?: string; publishedAt?: string };
@@ -167,10 +173,10 @@ export function login(identifier: string, password: string) {
   return request<{ token: string; user: SessionUser }>('/auth/login', { method: 'POST', body: JSON.stringify({ identifier, password }) });
 }
 
-export function register(firstName: string, lastName: string, email: string, password: string) {
+export function register(firstName: string, lastName: string, email: string, password: string, setupKey: string) {
   return request<{ token: string; user: SessionUser }>('/auth/register', {
     method: 'POST',
-    body: JSON.stringify({ firstName, lastName, email, password })
+    body: JSON.stringify({ firstName, lastName, email, password, setupKey })
   });
 }
 
@@ -321,7 +327,9 @@ export function managedRoles() {
   return request<{ roles: ManagedRole[] }>('/admin/roles');
 }
 
-export function createStaffAccount(input: { firstName: string; lastName: string; email: string; password: string; roleName: 'teacher' | 'bursar' | 'registrar'; employeeNumber: string; jobTitle: string; department?: string; hireDate?: string }) {
+export type StaffRoleName = 'teacher' | 'bursar' | 'registrar' | 'secretary' | 'head_teacher' | 'school_nurse';
+
+export function createStaffAccount(input: { firstName: string; lastName: string; email: string; password: string; roleName: StaffRoleName; employeeNumber: string; jobTitle: string; department?: string; hireDate?: string }) {
   return request<{ user: { id: string; firstName: string; lastName: string; email: string } }>('/admin/users/staff', { method: 'POST', body: JSON.stringify(input) });
 }
 
@@ -345,6 +353,18 @@ export function schoolClasses(schoolYearId?: string) {
 
 export function schoolTeachers() {
   return request<{ teachers: TeacherStaff[] }>('/academics/teachers');
+}
+
+export function teachingAssignments() {
+  return request<{ assignments: TeachingAssignmentRecord[] }>('/academics/teaching-assignments');
+}
+
+export function createTeachingAssignment(input: { staffId: string; classId: string; subjectId: string }) {
+  return request<{ assignment: TeachingAssignmentRecord }>('/academics/teaching-assignments', { method: 'POST', body: JSON.stringify(input) });
+}
+
+export function deleteTeachingAssignment(id: string) {
+  return request<{ success: boolean }>(`/academics/teaching-assignments/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
 
 export function schoolStaff() {

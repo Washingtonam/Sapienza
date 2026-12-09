@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import { assignUserRoles, createStaffAccount, managedRoles, managedUsers, type ManagedRole, type ManagedUser } from './api';
+import { assignUserRoles, createStaffAccount, managedRoles, managedUsers, type ManagedRole, type ManagedUser, type StaffRoleName } from './api';
 import './user-role-management.css';
 import './staff-account.css';
 
-const staffRoleNames = new Set(['teacher', 'bursar', 'registrar', 'admin', 'super_admin']);
+const staffRoleNames = new Set(['teacher', 'bursar', 'registrar', 'secretary', 'head_teacher', 'school_nurse', 'admin', 'super_admin']);
 
 export function UserRoleManagement() {
   const [users, setUsers] = useState<ManagedUser[]>([]);
@@ -14,7 +14,7 @@ export function UserRoleManagement() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [creatingStaff, setCreatingStaff] = useState(false);
-  const [staffDraft, setStaffDraft] = useState({ firstName: '', lastName: '', email: '', password: '', roleName: 'teacher' as 'teacher' | 'bursar' | 'registrar', employeeNumber: '', jobTitle: '', department: '', hireDate: '' });
+  const [staffDraft, setStaffDraft] = useState({ firstName: '', lastName: '', email: '', password: '', roleName: 'teacher' as StaffRoleName, employeeNumber: '', jobTitle: '', department: '', hireDate: '' });
 
   async function load() {
     setLoading(true);
@@ -92,7 +92,7 @@ export function UserRoleManagement() {
         <label>Surname<input value={staffDraft.lastName} onChange={(event) => setStaffDraft((draft) => ({ ...draft, lastName: event.target.value }))} required /></label>
         <label>Work email<input type="email" autoComplete="email" value={staffDraft.email} onChange={(event) => setStaffDraft((draft) => ({ ...draft, email: event.target.value }))} required /></label>
         <label>Temporary password<input type="password" minLength={8} autoComplete="new-password" value={staffDraft.password} onChange={(event) => setStaffDraft((draft) => ({ ...draft, password: event.target.value }))} required /></label>
-        <label>Role<select value={staffDraft.roleName} onChange={(event) => setStaffDraft((draft) => ({ ...draft, roleName: event.target.value as 'teacher' | 'bursar' | 'registrar' }))}><option value="teacher">Teacher</option><option value="bursar">Bursar</option><option value="registrar">Registrar</option></select></label>
+        <label>Role<select value={staffDraft.roleName} onChange={(event) => setStaffDraft((draft) => ({ ...draft, roleName: event.target.value as StaffRoleName }))}><option value="teacher">Teacher</option><option value="bursar">Bursar</option><option value="registrar">Registrar</option><option value="secretary">Secretary</option><option value="head_teacher">Head Teacher</option><option value="school_nurse">School Nurse</option></select></label>
         <label>Employee number<input value={staffDraft.employeeNumber} onChange={(event) => setStaffDraft((draft) => ({ ...draft, employeeNumber: event.target.value }))} required /></label>
         <label>Job title<input value={staffDraft.jobTitle} onChange={(event) => setStaffDraft((draft) => ({ ...draft, jobTitle: event.target.value }))} required /></label>
         <label>Department<input value={staffDraft.department} onChange={(event) => setStaffDraft((draft) => ({ ...draft, department: event.target.value }))} /></label>

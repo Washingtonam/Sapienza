@@ -11,6 +11,8 @@ export type Permission =
   | 'academics:enroll'
   | 'records:read'
   | 'records:manage'
+  | 'records:publish'
+  | 'records:schoolwide'
   | 'records:submit'
   | 'finance:read'
   | 'finance:manage'

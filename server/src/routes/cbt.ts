@@ -6,6 +6,7 @@ import { CbtExam } from '../models/CbtExam.js';
 import { CbtQuestion } from '../models/CbtQuestion.js';
 import { Role } from '../models/Role.js';
 import { Student } from '../models/Student.js';
+import { getTeacherScope, hasSchoolwideRecordAccess, isAssignedSubject, teacherRecordFilter } from '../services/teacher-access.js';
 import { writeAuditLog } from '../services/audit.js';
 import type { AuthenticatedRequest } from '../types/auth.js';
 
@@ -34,6 +35,9 @@ router.get('/exams', requirePermission('cbt:read'), async (request: Authenticate
       filter.published = true;
       filter.status = { $in: ['scheduled', 'open'] };
     }
+    if (await Role.exists({ _id: { $in: request.user!.roleIds }, name: 'teacher' }) && !await hasSchoolwideRecordAccess(request.user!.roleIds)) {
+      filter.$and = [teacherRecordFilter(await getTeacherScope(request.user!.id))];
+    }
     const exams = await CbtExam.find(filter).populate('subjectId', 'name code').sort({ startsAt: -1 }).lean();
     response.json({ exams });
   } catch (error) { next(error); }
@@ -43,6 +47,10 @@ router.post('/exams', requirePermission('cbt:manage'), async (request: Authentic
   try {
     const input = examInput.parse(request.body);
     if (input.endsAt <= input.startsAt) { response.status(400).json({ error: 'The exam must end after it starts' }); return; }
+    if (await Role.exists({ _id: { $in: request.user!.roleIds }, name: 'teacher' }) && !await hasSchoolwideRecordAccess(request.user!.roleIds)) {
+      const scope = await getTeacherScope(request.user!.id);
+      if (!isAssignedSubject(scope, input.classId, input.subjectId)) { response.status(403).json({ error: 'You are not assigned to this class and subject' }); return; }
+    }
     const exam = await CbtExam.create(input);
     await writeAuditLog({ request, actorId: request.user!.id, action: 'cbt_exam.created', entityType: 'CbtExam', entityId: exam.id, after: input });
     response.status(201).json({ exam });
@@ -54,8 +62,12 @@ router.post('/exams/:examId/questions', requirePermission('cbt:manage'), async (
     const input = questionInput.parse(request.body);
     if (input.type === 'multiple_choice' && (!input.options || input.options.length < 2)) { response.status(400).json({ error: 'Multiple-choice questions require at least two options' }); return; }
     if (input.type === 'true_false' && (!input.options || input.options.length !== 2)) { response.status(400).json({ error: 'True/false questions require two options' }); return; }
-    const exam = await CbtExam.findById(request.params.examId).select('_id');
+    const exam = await CbtExam.findById(request.params.examId).select('_id classId subjectId');
     if (!exam) { response.status(404).json({ error: 'Exam not found' }); return; }
+    if (await Role.exists({ _id: { $in: request.user!.roleIds }, name: 'teacher' }) && !await hasSchoolwideRecordAccess(request.user!.roleIds)) {
+      const scope = await getTeacherScope(request.user!.id);
+      if (!isAssignedSubject(scope, String(exam.classId), String(exam.subjectId))) { response.status(403).json({ error: 'You are not assigned to this exam class and subject' }); return; }
+    }
     const question = await CbtQuestion.create({ ...input, examId: exam._id });
     await writeAuditLog({ request, actorId: request.user!.id, action: 'cbt_question.created', entityType: 'CbtQuestion', entityId: question.id, after: { ...input, examId: exam.id } });
     response.status(201).json({ question: sanitizeQuestion(question) });
@@ -66,6 +78,11 @@ router.get('/exams/:examId/questions', requirePermission('cbt:read'), async (req
   try {
     const exam = await CbtExam.findById(request.params.examId).select('title instructions durationMinutes startsAt endsAt status classId published').lean();
     if (!exam) { response.status(404).json({ error: 'Exam not found' }); return; }
+    if (await Role.exists({ _id: { $in: request.user!.roleIds }, name: 'teacher' }) && !await hasSchoolwideRecordAccess(request.user!.roleIds)) {
+      const fullExam = await CbtExam.findById(request.params.examId).select('classId subjectId').lean();
+      const scope = await getTeacherScope(request.user!.id);
+      if (!fullExam || !isAssignedSubject(scope, String(fullExam.classId), String(fullExam.subjectId))) { response.status(403).json({ error: 'You are not assigned to this exam class and subject' }); return; }
+    }
     const student = await currentStudent(request.user!.id);
     if (student) {
       const now = new Date();
@@ -126,8 +143,15 @@ router.post('/attempts/:attemptId/submit', requirePermission('cbt:attempt'), asy
   } catch (error) { next(error); }
 });
 
-router.get('/exams/:examId/results', requirePermission('cbt:manage'), async (request, response, next) => {
-  try { response.json({ results: await CbtAttempt.find({ examId: request.params.examId }).populate('studentId').sort({ percentage: -1 }).lean() }); } catch (error) { next(error); }
+router.get('/exams/:examId/results', requirePermission('cbt:manage'), async (request: AuthenticatedRequest, response, next) => {
+  try {
+    if (await Role.exists({ _id: { $in: request.user!.roleIds }, name: 'teacher' }) && !await hasSchoolwideRecordAccess(request.user!.roleIds)) {
+      const exam = await CbtExam.findById(request.params.examId).select('classId subjectId');
+      const scope = await getTeacherScope(request.user!.id);
+      if (!exam || !isAssignedSubject(scope, String(exam.classId), String(exam.subjectId))) { response.status(403).json({ error: 'You are not assigned to this exam class and subject' }); return; }
+    }
+    response.json({ results: await CbtAttempt.find({ examId: request.params.examId }).populate('studentId').sort({ percentage: -1 }).lean() });
+  } catch (error) { next(error); }
 });
 
 router.get('/my-results', requirePermission('cbt:attempt'), async (request: AuthenticatedRequest, response, next) => {

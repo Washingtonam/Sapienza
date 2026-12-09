@@ -17,7 +17,9 @@ import { AttendanceRecord } from '../models/AttendanceRecord.js';
 import { CbtExam } from '../models/CbtExam.js';
 import { FeeStructure } from '../models/FeeStructure.js';
 import { ReportCard } from '../models/ReportCard.js';
+import { TeachingAssignment } from '../models/TeachingAssignment.js';
 import { writeAuditLog } from '../services/audit.js';
+import { getTeacherScope, isTeacherScoped } from '../services/teacher-access.js';
 import type { AuthenticatedRequest } from '../types/auth.js';
 import bcrypt from 'bcryptjs';
 import { createStudentLoginCode } from '../services/student-login-codes.js';
@@ -47,6 +49,11 @@ async function findActiveTeacherStaff(staffId: string) {
   const staff = await Staff.findOne({ _id: staffId, employmentStatus: 'active' }).select('_id userId');
   if (!staff || !await User.exists({ _id: staff.userId, roleIds: teacherRole._id })) return null;
   return staff;
+}
+
+async function canManageAllEnrollments(roleIds: unknown[]) {
+  const roles = await Role.find({ _id: { $in: roleIds } }).select('name permissions').lean();
+  return roles.some((role) => role.name === 'secretary' || role.permissions.includes('academics:manage'));
 }
 
 router.get('/school-years', requirePermission('academics:read'), async (_request, response, next) => {
@@ -153,8 +160,16 @@ router.delete('/terms/:id', requirePermission('academics:manage'), async (reques
   } catch (error) { next(error); }
 });
 
-router.get('/subjects', requirePermission('academics:read'), async (_request, response, next) => {
-  try { response.json({ subjects: await Subject.find().sort({ name: 1 }).lean() }); } catch (error) { next(error); }
+router.get('/subjects', requirePermission('academics:read'), async (request: AuthenticatedRequest, response, next) => {
+  try {
+    if (await isTeacherScoped(request.user!.roleIds)) {
+      const scope = await getTeacherScope(request.user!.id);
+      const subjectIds = [...new Set(scope.assignments.map((assignment) => assignment.subjectId))];
+      response.json({ subjects: await Subject.find({ _id: { $in: subjectIds } }).sort({ name: 1 }).lean() });
+      return;
+    }
+    response.json({ subjects: await Subject.find().sort({ name: 1 }).lean() });
+  } catch (error) { next(error); }
 });
 
 router.post('/subjects', requirePermission('academics:manage'), async (request: AuthenticatedRequest, response, next) => {
@@ -166,16 +181,74 @@ router.post('/subjects', requirePermission('academics:manage'), async (request: 
   } catch (error) { next(error); }
 });
 
-router.get('/classes', requirePermission('academics:read'), async (request, response, next) => {
-  try { response.json({ classes: await SchoolClass.find(request.query.schoolYearId ? { schoolYearId: request.query.schoolYearId } : {}).populate('classTeacherId').populate({ path: 'classTeacherId', populate: { path: 'userId', select: 'firstName lastName' } }).sort({ level: 1, name: 1 }).lean() }); } catch (error) { next(error); }
+router.get('/classes', requirePermission('academics:read'), async (request: AuthenticatedRequest, response, next) => {
+  try {
+    const filter: Record<string, unknown> = request.query.schoolYearId ? { schoolYearId: request.query.schoolYearId } : {};
+    if (await isTeacherScoped(request.user!.roleIds)) {
+      const scope = await getTeacherScope(request.user!.id);
+      const classIds = [...new Set([...scope.classTeacherClassIds, ...scope.assignments.map((assignment) => assignment.classId)])];
+      filter._id = { $in: classIds };
+    }
+    response.json({ classes: await SchoolClass.find(filter).populate('classTeacherId').populate({ path: 'classTeacherId', populate: { path: 'userId', select: 'firstName lastName' } }).sort({ level: 1, name: 1 }).lean() });
+  } catch (error) { next(error); }
 });
 
-router.get('/teachers', requirePermission('academics:read'), async (_request, response, next) => {
+router.get('/teachers', requirePermission('academics:manage'), async (_request, response, next) => {
   try {
     const teacherRole = await Role.findOne({ name: 'teacher' }).select('_id');
     const teacherUsers = teacherRole ? await User.find({ roleIds: teacherRole._id }).distinct('_id') : [];
     const teachers = await Staff.find({ userId: { $in: teacherUsers }, employmentStatus: 'active' }).populate('userId', 'firstName lastName').sort({ employeeNumber: 1 }).lean();
     response.json({ teachers });
+  } catch (error) { next(error); }
+});
+
+router.get('/teaching-assignments', requirePermission('academics:manage'), async (_request, response, next) => {
+  try {
+    const assignments = await TeachingAssignment.find()
+      .populate({ path: 'staffId', select: 'employeeNumber userId', populate: { path: 'userId', select: 'firstName lastName' } })
+      .populate('classId', 'name level')
+      .populate('subjectId', 'name code')
+      .sort({ createdAt: -1 })
+      .lean();
+    response.json({ assignments });
+  } catch (error) { next(error); }
+});
+
+router.post('/teaching-assignments', requirePermission('academics:manage'), async (request: AuthenticatedRequest, response, next) => {
+  try {
+    const input = z.object({
+      staffId: objectIdInput,
+      classId: objectIdInput,
+      subjectId: objectIdInput
+    }).parse(request.body);
+    const [staff, schoolClass, subject] = await Promise.all([
+      findActiveTeacherStaff(input.staffId),
+      SchoolClass.findById(input.classId).select('_id'),
+      Subject.findById(input.subjectId).select('_id')
+    ]);
+    if (!staff || !schoolClass || !subject) {
+      response.status(404).json({ error: 'Active teacher, class, or subject not found' });
+      return;
+    }
+    const assignment = await TeachingAssignment.create({ ...input, assignedBy: request.user!.id });
+    await writeAuditLog({ request, actorId: request.user!.id, action: 'teaching_assignment.created', entityType: 'TeachingAssignment', entityId: assignment.id, after: input });
+    response.status(201).json({ assignment });
+  } catch (error) {
+    if (typeof error === 'object' && error !== null && 'code' in error && error.code === 11000) {
+      response.status(409).json({ error: 'This teacher is already assigned to that class and subject' });
+      return;
+    }
+    next(error);
+  }
+});
+
+router.delete('/teaching-assignments/:id', requirePermission('academics:manage'), async (request: AuthenticatedRequest, response, next) => {
+  try {
+    const assignment = await TeachingAssignment.findByIdAndDelete(request.params.id);
+    if (!assignment) { response.status(404).json({ error: 'Teaching assignment not found' }); return; }
+    const before = { staffId: String(assignment.staffId), classId: String(assignment.classId), subjectId: String(assignment.subjectId) };
+    await writeAuditLog({ request, actorId: request.user!.id, action: 'teaching_assignment.deleted', entityType: 'TeachingAssignment', entityId: assignment.id, before });
+    response.json({ success: true });
   } catch (error) { next(error); }
 });
 
@@ -241,19 +314,29 @@ router.delete('/classes/:id', requirePermission('academics:manage'), async (requ
   try {
     const schoolClass = await SchoolClass.findById(request.params.id);
     if (!schoolClass) { response.status(404).json({ error: 'Class not found' }); return; }
-    const [hasEnrollments, hasStudents, hasAssessments, hasAssignments, hasAttendance, hasExams, hasFees] = await Promise.all([
+    const [hasEnrollments, hasStudents, hasAssessments, hasAssignments, hasAttendance, hasExams, hasFees, hasTeachingAssignments] = await Promise.all([
       StudentEnrollment.exists({ classId: schoolClass._id }), Student.exists({ classId: schoolClass._id }), Assessment.exists({ classId: schoolClass._id }),
-      Assignment.exists({ classId: schoolClass._id }), AttendanceRecord.exists({ classId: schoolClass._id }), CbtExam.exists({ classId: schoolClass._id }), FeeStructure.exists({ classId: schoolClass._id })
+      Assignment.exists({ classId: schoolClass._id }), AttendanceRecord.exists({ classId: schoolClass._id }), CbtExam.exists({ classId: schoolClass._id }), FeeStructure.exists({ classId: schoolClass._id }), TeachingAssignment.exists({ classId: schoolClass._id })
     ]);
-    if (hasEnrollments || hasStudents || hasAssessments || hasAssignments || hasAttendance || hasExams || hasFees) { response.status(409).json({ error: 'This class has linked student, academic, or financial records and cannot be deleted' }); return; }
+    if (hasEnrollments || hasStudents || hasAssessments || hasAssignments || hasAttendance || hasExams || hasFees || hasTeachingAssignments) { response.status(409).json({ error: 'This class has linked student, academic, or financial records and cannot be deleted' }); return; }
     await schoolClass.deleteOne();
     await writeAuditLog({ request, actorId: request.user!.id, action: 'class.deleted', entityType: 'Class', entityId: schoolClass.id, before: { name: schoolClass.name, schoolYearId: schoolClass.schoolYearId } });
     response.json({ success: true });
   } catch (error) { next(error); }
 });
 
-router.get('/students', requirePermission('academics:read'), async (request, response, next) => {
-  try { response.json({ students: await Student.find(request.query.classId ? { classId: request.query.classId } : {}).populate('userId', 'firstName lastName email').populate('classId', 'name level').sort({ admissionNumber: 1 }).lean() }); } catch (error) { next(error); }
+router.get('/students', requirePermission('academics:read'), async (request: AuthenticatedRequest, response, next) => {
+  try {
+    const filter: Record<string, unknown> = request.query.classId ? { classId: request.query.classId } : {};
+    if (await isTeacherScoped(request.user!.roleIds)) {
+      const scope = await getTeacherScope(request.user!.id);
+      const classIds = [...new Set([...scope.classTeacherClassIds, ...scope.assignments.map((assignment) => assignment.classId)])];
+      filter.classId = request.query.classId && classIds.includes(String(request.query.classId))
+        ? request.query.classId
+        : { $in: request.query.classId ? [] : classIds };
+    }
+    response.json({ students: await Student.find(filter).populate('userId', 'firstName lastName email').populate('classId', 'name level').sort({ admissionNumber: 1 }).lean() });
+  } catch (error) { next(error); }
 });
 
 router.patch('/students/:id/password', requirePermission('academics:manage'), async (request: AuthenticatedRequest, response, next) => {
@@ -272,8 +355,7 @@ router.patch('/students/:id/password', requirePermission('academics:manage'), as
 
 router.get('/enrollment-classes', requirePermission('academics:enroll'), async (request: AuthenticatedRequest, response, next) => {
   try {
-    const roles = await Role.find({ _id: { $in: request.user!.roleIds } }).select('permissions').lean();
-    const canManageAll = roles.some((role) => role.permissions.includes('academics:manage'));
+    const canManageAll = await canManageAllEnrollments(request.user!.roleIds);
     if (canManageAll) {
       response.json({ classes: await SchoolClass.find().populate('schoolYearId', 'name status').sort({ schoolYearId: -1, level: 1, name: 1 }).lean() });
       return;
@@ -290,8 +372,7 @@ router.get('/enrollments', requirePermission('academics:enroll'), async (request
     const schoolYearId = String(request.query.schoolYearId ?? '');
     const schoolClass = await SchoolClass.findOne({ _id: classId, schoolYearId }).select('_id classTeacherId');
     if (!schoolClass) { response.status(404).json({ error: 'Class not found for that school year' }); return; }
-    const roles = await Role.find({ _id: { $in: request.user!.roleIds } }).select('permissions').lean();
-    const canManageAll = roles.some((role) => role.permissions.includes('academics:manage'));
+    const canManageAll = await canManageAllEnrollments(request.user!.roleIds);
     if (!canManageAll) {
       const staff = await Staff.findOne({ userId: request.user!.id, employmentStatus: 'active' }).select('_id');
       if (!staff || String(schoolClass.classTeacherId) !== String(staff._id)) { response.status(403).json({ error: 'You can only access your assigned class register' }); return; }
@@ -316,8 +397,7 @@ router.post('/enrollments', requirePermission('academics:enroll'), async (reques
     if (!schoolClass || !schoolYear || String(schoolClass.schoolYearId) !== input.schoolYearId) { response.status(400).json({ error: 'Select a class in the chosen school year' }); return; }
     if (!term || String(term.schoolYearId) !== input.schoolYearId) { response.status(400).json({ error: 'Select a term in the chosen school year' }); return; }
     if (!studentRole) { response.status(500).json({ error: 'Student role is not configured' }); return; }
-    const roles = await Role.find({ _id: { $in: request.user!.roleIds } }).select('permissions').lean();
-    const canManageAll = roles.some((role) => role.permissions.includes('academics:manage'));
+    const canManageAll = await canManageAllEnrollments(request.user!.roleIds);
     if (!canManageAll) {
       const staff = await Staff.findOne({ userId: request.user!.id, employmentStatus: 'active' }).select('_id');
       if (!staff || String(schoolClass.classTeacherId) !== String(staff._id)) { response.status(403).json({ error: 'You can only enroll students in your assigned class' }); return; }

@@ -1,6 +1,9 @@
 import { Router } from 'express';
+import { timingSafeEqual } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
+import { env } from '../config/env.js';
+import { BootstrapState } from '../models/BootstrapState.js';
 import { Role, defaultPermissions } from '../models/Role.js';
 import { User } from '../models/User.js';
 import { authenticate } from '../middleware/auth.js';
@@ -11,7 +14,14 @@ import type { AuthenticatedRequest } from '../types/auth.js';
 const router = Router();
 const credentialsSchema = z.object({ email: z.string().email(), password: z.string().min(8) });
 const loginSchema = z.object({ identifier: z.string().trim().min(1), password: z.string().min(8) });
-const registrationSchema = credentialsSchema.extend({ firstName: z.string().min(1), lastName: z.string().min(1) });
+const registrationSchema = credentialsSchema.extend({ firstName: z.string().min(1), lastName: z.string().min(1), setupKey: z.string().min(1) });
+
+export function isInitialAdminSetupKeyValid(candidate: string, configured: string | undefined) {
+  if (!configured) return false;
+  const candidateBuffer = Buffer.from(candidate);
+  const configuredBuffer = Buffer.from(configured);
+  return candidateBuffer.length === configuredBuffer.length && timingSafeEqual(candidateBuffer, configuredBuffer);
+}
 
 async function getOrCreateRole(name: string) {
   return Role.findOneAndUpdate({ name }, { $setOnInsert: { name, permissions: defaultPermissions[name] ?? [] } }, { upsert: true, new: true });
@@ -20,21 +30,39 @@ async function getOrCreateRole(name: string) {
 router.post('/register', async (request, response, next) => {
   try {
     const input = registrationSchema.parse(request.body);
+    if (!isInitialAdminSetupKeyValid(input.setupKey, env.INITIAL_ADMIN_SETUP_KEY)) {
+      response.status(403).json({ error: 'Initial administrator setup is unavailable or the setup key is invalid' });
+      return;
+    }
     if (await User.countDocuments() > 0) {
       response.status(403).json({ error: 'Accounts are provisioned by school administration' });
       return;
     }
-    const existing = await User.findOne({ email: input.email });
-    if (existing) {
+    try {
+      await BootstrapState.create({ _id: 'initial-admin', claimedAt: new Date() });
+    } catch (error) {
+      if (typeof error === 'object' && error !== null && 'code' in error && error.code === 11000) {
+        response.status(403).json({ error: 'Initial administrator setup has already been claimed' });
+        return;
+      }
+      throw error;
+    }
+    if (await User.exists({ email: input.email.toLowerCase() })) {
+      await BootstrapState.deleteOne({ _id: 'initial-admin' });
       response.status(409).json({ error: 'An account with that email already exists' });
       return;
     }
-    const roleName = 'super_admin';
-    const role = await getOrCreateRole(roleName);
-    const user = await User.create({ ...input, email: input.email.toLowerCase(), passwordHash: await bcrypt.hash(input.password, 12), roleIds: [role._id] });
-    const token = createAccessToken({ id: String(user._id), email: user.email, roleIds: [role._id] });
-    await writeAuditLog({ request, actorId: String(user._id), action: 'user.registered', entityType: 'User', entityId: String(user._id), after: { email: user.email, role: roleName } });
-    response.status(201).json({ token, user: { id: user.id, email: user.email, firstName: user.firstName, lastName: user.lastName, role: roleName } });
+    try {
+      const roleName = 'super_admin';
+      const role = await getOrCreateRole(roleName);
+      const user = await User.create({ firstName: input.firstName, lastName: input.lastName, email: input.email.toLowerCase(), passwordHash: await bcrypt.hash(input.password, 12), roleIds: [role._id] });
+      const token = createAccessToken({ id: String(user._id), email: user.email, roleIds: [role._id] });
+      await writeAuditLog({ request, actorId: String(user._id), action: 'user.registered', entityType: 'User', entityId: String(user._id), after: { email: user.email, role: roleName } });
+      response.status(201).json({ token, user: { id: user.id, email: user.email, firstName: user.firstName, lastName: user.lastName, role: roleName } });
+    } catch (error) {
+      if (await User.countDocuments() === 0) await BootstrapState.deleteOne({ _id: 'initial-admin' });
+      throw error;
+    }
   } catch (error) { next(error); }
 });
 

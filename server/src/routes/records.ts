@@ -12,7 +12,9 @@ import { Student } from '../models/Student.js';
 import { StudentGuardian } from '../models/StudentGuardian.js';
 import { Term } from '../models/Term.js';
 import { Subject } from '../models/Subject.js';
+import { SchoolClass } from '../models/Class.js';
 import { writeAuditLog } from '../services/audit.js';
+import { getTeacherScope, hasSchoolwideRecordAccess, isAssignedSubject, teacherRecordFilter } from '../services/teacher-access.js';
 import type { AuthenticatedRequest } from '../types/auth.js';
 
 const router = Router();
@@ -33,7 +35,7 @@ async function ownStudent(request: AuthenticatedRequest) {
   return Student.findOne({ userId: request.user!.id }).select('_id classId').lean();
 }
 
-router.get('/attendance', requirePermission('records:read'), async (request, response, next) => {
+router.get('/attendance', requirePermission('records:read'), async (request: AuthenticatedRequest, response, next) => {
   try {
     const filter: Record<string, unknown> = {};
     if (request.query.studentId) filter.studentId = request.query.studentId;
@@ -43,6 +45,9 @@ router.get('/attendance', requirePermission('records:read'), async (request, res
       const student = await ownStudent(request);
       filter.studentId = student?._id ?? { $in: [] };
     }
+    if (await Role.exists({ _id: { $in: request.user!.roleIds }, name: 'teacher' }) && !await hasSchoolwideRecordAccess(request.user!.roleIds)) {
+      filter.$and = [teacherRecordFilter(await getTeacherScope(request.user!.id))];
+    }
     response.json({ attendance: await AttendanceRecord.find(filter).populate('studentId').sort({ date: -1 }).lean() });
   } catch (error) { next(error); }
 });
@@ -50,6 +55,19 @@ router.get('/attendance', requirePermission('records:read'), async (request, res
 router.post('/attendance', requirePermission('records:manage'), async (request: AuthenticatedRequest, response, next) => {
   try {
     const input = attendanceInput.parse(request.body);
+    const [student, schoolClass] = await Promise.all([
+      Student.findById(input.studentId).select('classId'),
+      SchoolClass.findById(input.classId).select('_id')
+    ]);
+    if (!student || !schoolClass) { response.status(404).json({ error: 'Student or class not found' }); return; }
+    if (String(student.classId) !== input.classId) { response.status(400).json({ error: 'The student is not currently enrolled in the selected class' }); return; }
+    if (await Role.exists({ _id: { $in: request.user!.roleIds }, name: 'teacher' }) && !await hasSchoolwideRecordAccess(request.user!.roleIds)) {
+      const scope = await getTeacherScope(request.user!.id);
+      const allowed = input.subjectId
+        ? isAssignedSubject(scope, input.classId, input.subjectId)
+        : scope.classTeacherClassIds.includes(input.classId);
+      if (!allowed) { response.status(403).json({ error: 'You are not assigned to record attendance for this class and subject' }); return; }
+    }
     const filter = { studentId: input.studentId, subjectId: input.subjectId ?? null, date: input.date };
     const before = await AttendanceRecord.findOne(filter).lean();
     const attendance = await AttendanceRecord.findOneAndUpdate(filter, { ...input, recordedBy: request.user!.id }, { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true });
@@ -58,13 +76,16 @@ router.post('/attendance', requirePermission('records:manage'), async (request: 
   } catch (error) { next(error); }
 });
 
-router.get('/assignments', requirePermission('records:read'), async (request, response, next) => {
+router.get('/assignments', requirePermission('records:read'), async (request: AuthenticatedRequest, response, next) => {
   try {
     const filter: Record<string, unknown> = request.query.classId ? { classId: request.query.classId } : {};
     if (await isStudentAccount(request)) {
       const student = await ownStudent(request);
       filter.classId = student?.classId ?? { $in: [] };
       filter.status = 'published';
+    }
+    if (await Role.exists({ _id: { $in: request.user!.roleIds }, name: 'teacher' }) && !await hasSchoolwideRecordAccess(request.user!.roleIds)) {
+      filter.$and = [teacherRecordFilter(await getTeacherScope(request.user!.id))];
     }
     response.json({ assignments: await Assignment.find(filter).populate('subjectId', 'name code').sort({ dueAt: 1 }).lean() });
   } catch (error) { next(error); }
@@ -73,6 +94,10 @@ router.get('/assignments', requirePermission('records:read'), async (request, re
 router.post('/assignments', requirePermission('records:manage'), async (request: AuthenticatedRequest, response, next) => {
   try {
     const input = assignmentInput.parse(request.body);
+    if (await Role.exists({ _id: { $in: request.user!.roleIds }, name: 'teacher' }) && !await hasSchoolwideRecordAccess(request.user!.roleIds)) {
+      const scope = await getTeacherScope(request.user!.id);
+      if (!isAssignedSubject(scope, input.classId, input.subjectId)) { response.status(403).json({ error: 'You are not assigned to this class and subject' }); return; }
+    }
     const assignment = await Assignment.create({ ...input, teacherId: request.user!.id });
     await writeAuditLog({ request, actorId: request.user!.id, action: 'assignment.created', entityType: 'Assignment', entityId: assignment.id, after: input });
     response.status(201).json({ assignment });
@@ -96,13 +121,16 @@ router.post('/assignment-submissions', requirePermission('records:submit'), asyn
   } catch (error) { next(error); }
 });
 
-router.get('/assessments', requirePermission('records:read'), async (request, response, next) => {
+router.get('/assessments', requirePermission('records:read'), async (request: AuthenticatedRequest, response, next) => {
   try {
     const filter: Record<string, unknown> = request.query.classId ? { classId: request.query.classId } : {};
     if (await isStudentAccount(request)) {
       const student = await ownStudent(request);
       filter.classId = student?.classId ?? { $in: [] };
       filter.published = true;
+    }
+    if (await Role.exists({ _id: { $in: request.user!.roleIds }, name: 'teacher' }) && !await hasSchoolwideRecordAccess(request.user!.roleIds)) {
+      filter.$and = [teacherRecordFilter(await getTeacherScope(request.user!.id))];
     }
     response.json({ assessments: await Assessment.find(filter).populate('subjectId', 'name code').sort({ createdAt: -1 }).lean() });
   } catch (error) { next(error); }
@@ -111,6 +139,16 @@ router.get('/assessments', requirePermission('records:read'), async (request, re
 router.post('/assessments', requirePermission('records:manage'), async (request: AuthenticatedRequest, response, next) => {
   try {
     const input = assessmentInput.parse(request.body);
+    if (await Role.exists({ _id: { $in: request.user!.roleIds }, name: 'teacher' }) && !await hasSchoolwideRecordAccess(request.user!.roleIds)) {
+      const scope = await getTeacherScope(request.user!.id);
+      if (!isAssignedSubject(scope, input.classId, input.subjectId)) { response.status(403).json({ error: 'You are not assigned to this class and subject' }); return; }
+    }
+    const [schoolClass, subject] = await Promise.all([
+      SchoolClass.findById(input.classId).select('schoolYearId'),
+      Subject.findById(input.subjectId).select('_id')
+    ]);
+    if (!schoolClass || !subject) { response.status(404).json({ error: 'Class or subject not found' }); return; }
+    if (String(schoolClass.schoolYearId) !== input.schoolYearId) { response.status(400).json({ error: 'The selected class does not belong to this school year' }); return; }
     const term = await Term.findOne({ schoolYearId: input.schoolYearId, name: input.term }).select('_id');
     if (!term) { response.status(400).json({ error: 'Select a configured term for this school year' }); return; }
     const assessment = await Assessment.create(input);
@@ -119,7 +157,7 @@ router.post('/assessments', requirePermission('records:manage'), async (request:
   } catch (error) { next(error); }
 });
 
-router.get('/grades', requirePermission('records:read'), async (request, response, next) => {
+router.get('/grades', requirePermission('records:read'), async (request: AuthenticatedRequest, response, next) => {
   try {
     const filter: Record<string, unknown> = request.query.studentId ? { studentId: request.query.studentId } : {};
     if (await isStudentAccount(request)) {
@@ -128,6 +166,10 @@ router.get('/grades', requirePermission('records:read'), async (request, respons
       const publishedAssessments = await Assessment.find({ classId: student?.classId ?? { $in: [] }, published: true }).select('_id').lean();
       filter.assessmentId = { $in: publishedAssessments.map((assessment) => assessment._id) };
     }
+    if (await Role.exists({ _id: { $in: request.user!.roleIds }, name: 'teacher' }) && !await hasSchoolwideRecordAccess(request.user!.roleIds)) {
+      const assignedAssessments = await Assessment.find(teacherRecordFilter(await getTeacherScope(request.user!.id))).select('_id').lean();
+      filter.assessmentId = { $in: assignedAssessments.map((assessment) => assessment._id) };
+    }
     response.json({ grades: await Grade.find(filter).populate('assessmentId').sort({ createdAt: -1 }).lean() });
   } catch (error) { next(error); }
 });
@@ -135,8 +177,14 @@ router.get('/grades', requirePermission('records:read'), async (request, respons
 router.post('/grades', requirePermission('records:manage'), async (request: AuthenticatedRequest, response, next) => {
   try {
     const input = gradeInput.parse(request.body);
-    const assessment = await Assessment.findById(input.assessmentId).select('maxScore');
+    const assessment = await Assessment.findById(input.assessmentId).select('maxScore classId subjectId');
     if (!assessment) { response.status(404).json({ error: 'Assessment not found' }); return; }
+    const student = await Student.findById(input.studentId).select('classId');
+    if (!student || String(student.classId) !== String(assessment.classId)) { response.status(400).json({ error: 'The student is not enrolled in the assessment class' }); return; }
+    if (await Role.exists({ _id: { $in: request.user!.roleIds }, name: 'teacher' }) && !await hasSchoolwideRecordAccess(request.user!.roleIds)) {
+      const scope = await getTeacherScope(request.user!.id);
+      if (!isAssignedSubject(scope, String(assessment.classId), String(assessment.subjectId))) { response.status(403).json({ error: 'You are not assigned to this assessment class and subject' }); return; }
+    }
     if (input.score > assessment.maxScore) { response.status(400).json({ error: 'Score cannot exceed the assessment maximum' }); return; }
     const before = await Grade.findOne({ assessmentId: input.assessmentId, studentId: input.studentId }).lean();
     const grade = await Grade.findOneAndUpdate({ assessmentId: input.assessmentId, studentId: input.studentId }, { ...input, gradedBy: request.user!.id, gradedAt: new Date() }, { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true });
@@ -160,14 +208,20 @@ router.get('/my-report-cards', async (request: AuthenticatedRequest, response, n
   } catch (error) { next(error); }
 });
 
-router.get('/report-cards', requirePermission('records:manage'), async (request, response, next) => {
+router.get('/report-cards', requirePermission('records:manage'), async (request: AuthenticatedRequest, response, next) => {
   try {
-    const reportCards = await ReportCard.find(request.query.studentId ? { studentId: request.query.studentId } : {}).populate({ path: 'studentId', select: 'admissionNumber userId classId', populate: [{ path: 'userId', select: 'firstName lastName' }, { path: 'classId', select: 'name level' }] }).populate('schoolYearId', 'name').sort({ createdAt: -1 }).lean();
+    const filter: Record<string, unknown> = request.query.studentId ? { studentId: request.query.studentId } : {};
+    if (await Role.exists({ _id: { $in: request.user!.roleIds }, name: 'teacher' }) && !await hasSchoolwideRecordAccess(request.user!.roleIds)) {
+      const scope = await getTeacherScope(request.user!.id);
+      const students = await Student.find({ classId: { $in: scope.classTeacherClassIds } }).select('_id').lean();
+      filter.studentId = { $in: students.map((student) => student._id) };
+    }
+    const reportCards = await ReportCard.find(filter).populate({ path: 'studentId', select: 'admissionNumber userId classId', populate: [{ path: 'userId', select: 'firstName lastName' }, { path: 'classId', select: 'name level' }] }).populate('schoolYearId', 'name').sort({ createdAt: -1 }).lean();
     response.json({ reportCards });
   } catch (error) { next(error); }
 });
 
-router.post('/report-cards/:studentId/publish', requirePermission('records:manage'), async (request: AuthenticatedRequest, response, next) => {
+router.post('/report-cards/:studentId/publish', requirePermission('records:publish'), async (request: AuthenticatedRequest, response, next) => {
   try {
     const input = reportInput.parse(request.body);
     const term = await Term.findOne({ schoolYearId: input.schoolYearId, name: input.term }).select('_id');

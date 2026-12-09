@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { assignClassTeacher, createSchoolClass, createSchoolTerm, createSchoolYear, deleteSchoolClass, deleteSchoolTerm, deleteSchoolYear, schoolClasses, schoolTeachers, schoolTerms, schoolYears, updateSchoolClass, updateSchoolTerm, updateSchoolYear, type SchoolClass, type SchoolTerm, type SchoolYear, type TeacherStaff } from './api';
+import { assignClassTeacher, createSchoolClass, createSchoolTerm, createSchoolYear, createTeachingAssignment, deleteSchoolClass, deleteSchoolTerm, deleteSchoolYear, deleteTeachingAssignment, schoolClasses, schoolSubjects, schoolTeachers, schoolTerms, schoolYears, teachingAssignments, updateSchoolClass, updateSchoolTerm, updateSchoolYear, type SchoolClass, type SchoolSubject, type SchoolTerm, type SchoolYear, type TeacherStaff, type TeachingAssignmentRecord } from './api';
 import './class-assignment.css';
 
 export function AcademicSetupPage() {
@@ -7,6 +7,8 @@ export function AcademicSetupPage() {
   const [terms, setTerms] = useState<SchoolTerm[]>([]);
   const [classes, setClasses] = useState<SchoolClass[]>([]);
   const [teachers, setTeachers] = useState<TeacherStaff[]>([]);
+  const [subjects, setSubjects] = useState<SchoolSubject[]>([]);
+  const [teachingAssignmentsList, setTeachingAssignmentsList] = useState<TeachingAssignmentRecord[]>([]);
   const [selectedYear, setSelectedYear] = useState('');
   const [yearName, setYearName] = useState('');
   const [yearStart, setYearStart] = useState('');
@@ -17,6 +19,9 @@ export function AcademicSetupPage() {
   const [className, setClassName] = useState('');
   const [classLevel, setClassLevel] = useState('');
   const [classTeacherId, setClassTeacherId] = useState('');
+  const [assignmentStaffId, setAssignmentStaffId] = useState('');
+  const [assignmentClassId, setAssignmentClassId] = useState('');
+  const [assignmentSubjectId, setAssignmentSubjectId] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
@@ -37,12 +42,14 @@ export function AcademicSetupPage() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([schoolYears(), schoolTerms(), schoolClasses(), schoolTeachers()]).then(([yearData, termData, classData, teacherData]) => {
+    Promise.all([schoolYears(), schoolTerms(), schoolClasses(), schoolTeachers(), schoolSubjects(), teachingAssignments()]).then(([yearData, termData, classData, teacherData, subjectData, assignmentData]) => {
       if (!active) return;
       setYears(yearData.schoolYears);
       setTerms(termData.terms);
       setClasses(classData.classes);
       setTeachers(teacherData.teachers);
+      setSubjects(subjectData.subjects);
+      setTeachingAssignmentsList(assignmentData.assignments);
       setSelectedYear((current) => current || yearData.schoolYears[0]?._id || '');
     }).catch((loadError) => { if (active) setError(loadError instanceof Error ? loadError.message : 'Unable to load academic setup'); });
     return () => { active = false; };
@@ -156,6 +163,24 @@ export function AcademicSetupPage() {
             </form> : <><span><strong>{schoolClass.name}</strong><small>{schoolClass.level} · {yearLabel(schoolClass.schoolYearId)}</small></span><label className="class-teacher-picker"><span>Class teacher</span><select value={currentTeacherId} onChange={(event) => void changeClassTeacher(schoolClass, event.target.value)} disabled={busy}><option value="">Unassigned</option>{teachers.map((teacher) => <option key={teacher._id} value={teacher._id}>{teacher.userId.firstName} {teacher.userId.lastName}</option>)}</select></label><div className="academic-record-actions"><button type="button" onClick={() => { setEditingClassId(schoolClass._id); setEditingClassName(schoolClass.name); setEditingClassLevel(schoolClass.level); setEditingClassTeacher(currentTeacherId); }}>Edit</button><button type="button" className="danger" disabled={busy} onClick={() => void removeRecord(() => deleteSchoolClass(schoolClass._id))}>Delete</button></div></>}
           </li>;
         })}</ul>
+      </section>
+      <section className="academic-panel academic-panel-wide">
+        <header><small>04 / TEACHING ACCESS</small><h2>Assign class subjects</h2></header>
+        <p className="muted">Teachers can access records and assessments only for the class and subject assignments listed here. Class teachers retain class-register access for their assigned class.</p>
+        <form className="academic-class-form" onSubmit={(event) => submit(event, async () => {
+          if (!assignmentStaffId || !assignmentClassId || !assignmentSubjectId) throw new Error('Select a teacher, class, and subject');
+          await createTeachingAssignment({ staffId: assignmentStaffId, classId: assignmentClassId, subjectId: assignmentSubjectId });
+        })}>
+          <label>Teacher<select value={assignmentStaffId} onChange={(event) => setAssignmentStaffId(event.target.value)} required><option value="">Select a teacher</option>{teachers.map((teacher) => <option key={teacher._id} value={teacher._id}>{teacher.userId.firstName} {teacher.userId.lastName}</option>)}</select></label>
+          <label>Class<select value={assignmentClassId} onChange={(event) => setAssignmentClassId(event.target.value)} required><option value="">Select a class</option>{classes.map((schoolClass) => <option key={schoolClass._id} value={schoolClass._id}>{schoolClass.name} · {schoolClass.level}</option>)}</select></label>
+          <label>Subject<select value={assignmentSubjectId} onChange={(event) => setAssignmentSubjectId(event.target.value)} required><option value="">Select a subject</option>{subjects.map((subject) => <option key={subject._id} value={subject._id}>{subject.name} · {subject.code}</option>)}</select></label>
+          <button className="primary" disabled={busy || !teachers.length || !classes.length || !subjects.length}>{busy ? 'Saving...' : 'Assign subject'}</button>
+        </form>
+        <ul className="academic-record-list">{teachingAssignmentsList.map((assignment) => <li key={assignment._id}>
+          <span><strong>{assignment.staffId.userId.firstName} {assignment.staffId.userId.lastName}</strong><small>{assignment.classId.name} · {assignment.subjectId.name}</small></span>
+          <button type="button" className="danger" disabled={busy} onClick={() => void removeRecord(() => deleteTeachingAssignment(assignment._id))}>Remove</button>
+        </li>)}</ul>
+        {!teachingAssignmentsList.length && <p className="muted">No class-subject assignments yet.</p>}
       </section>
     </div>
   </section>;

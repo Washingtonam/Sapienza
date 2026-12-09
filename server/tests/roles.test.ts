@@ -17,6 +17,10 @@ describe('default role permissions', () => {
     expect(defaultPermissions.super_admin).toContain('roles:manage');
     expect(defaultPermissions.bursar).not.toContain('users:manage');
     expect(defaultPermissions.teacher).not.toContain('users:manage');
+    expect(defaultPermissions.teacher).not.toContain('records:schoolwide');
+    expect(defaultPermissions.head_teacher).toContain('records:publish');
+    expect(defaultPermissions.secretary).toContain('academics:enroll');
+    expect(defaultPermissions.school_nurse).toEqual([]);
   });
 
   it('allows teachers to enroll students without granting account or role administration', () => {

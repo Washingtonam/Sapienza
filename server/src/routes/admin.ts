@@ -31,7 +31,7 @@ router.post('/users/staff', requirePermission('users:manage'), async (request: A
       lastName: z.string().trim().min(1),
       email: z.string().email(),
       password: z.string().min(8),
-      roleName: z.enum(['teacher', 'bursar', 'registrar']),
+      roleName: z.enum(['teacher', 'bursar', 'registrar', 'secretary', 'head_teacher', 'school_nurse']),
       employeeNumber: z.string().trim().min(1),
       jobTitle: z.string().trim().min(1),
       department: z.string().trim().optional(),
@@ -79,7 +79,7 @@ router.patch('/users/:id/roles', requirePermission('users:manage'), async (reque
     if (!user || roles.length !== input.roleIds.length) { response.status(404).json({ error: 'User or role not found' }); return; }
     const actorRoles = await Role.find({ _id: { $in: request.user!.roleIds } }).select('name').lean();
     const isSuperAdmin = actorRoles.some((role) => role.name === 'super_admin');
-    if (!isSuperAdmin && roles.some((role) => role.name === 'super_admin')) { response.status(403).json({ error: 'Only a super admin can assign the super admin role' }); return; }
+    if (!isSuperAdmin && roles.some((role) => role.name === 'super_admin' || role.name === 'admin')) { response.status(403).json({ error: 'Only a super admin can assign administrator roles' }); return; }
     if (hasIncompatibleRoleCombination(roles.map((role) => role.name))) {
       response.status(400).json({ error: 'Student and staff roles cannot be assigned to the same account' });
       return;
