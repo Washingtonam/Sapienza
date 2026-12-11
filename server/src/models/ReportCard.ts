@@ -2,6 +2,7 @@ import { Schema, model } from 'mongoose';
 
 const reportCardSchema = new Schema({
   studentId: { type: Schema.Types.ObjectId, ref: 'Student', required: true },
+  classId: { type: Schema.Types.ObjectId, ref: 'Class' },
   schoolYearId: { type: Schema.Types.ObjectId, ref: 'SchoolYear', required: true },
   term: { type: String, required: true, trim: true },
   subjects: [{ subjectId: { type: Schema.Types.ObjectId, ref: 'Subject' }, subjectName: String, average: Number, grade: String }],

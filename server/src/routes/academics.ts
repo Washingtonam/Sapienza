@@ -41,7 +41,18 @@ const studentPasswordInput = z.object({ password: z.string().min(8) });
 const enrollmentInput = z.object({ firstName: z.string().trim().min(1), middleName: z.string().trim().optional(), lastName: z.string().trim().min(1), password: z.string().min(8), dateOfBirth: z.coerce.date().optional(), gender: z.enum(['female', 'male', 'other', 'undisclosed']).optional(), address: z.string().trim().optional(), admissionDate: z.coerce.date(), schoolYearId: z.string(), termId: z.string(), classId: z.string() });
 const returningEnrollmentInput = z.object({ loginCode: z.string().trim().min(1), schoolYearId: z.string(), termId: z.string(), classId: z.string() });
 const staffInput = z.object({ userId: z.string(), employeeNumber: z.string().min(1), department: z.string().optional(), jobTitle: z.string().min(1), hireDate: z.coerce.date().optional() });
-const guardianInput = z.object({ studentId: z.string(), guardianId: z.string(), relationship: z.string().min(1), isPrimaryContact: z.boolean().optional() });
+export const guardianInput = z.object({
+  studentId: objectIdInput,
+  guardianId: objectIdInput,
+  relationship: z.string().trim().min(1).max(80),
+  phoneNumber: z.string().trim().max(40).optional(),
+  isPrimaryContact: z.boolean().optional()
+}).strict();
+const guardianUpdateInput = z.object({
+  relationship: z.string().trim().min(1).max(80).optional(),
+  phoneNumber: z.string().trim().max(40).nullable().optional(),
+  isPrimaryContact: z.boolean().optional()
+}).strict().refine((value) => Object.keys(value).length > 0, 'At least one contact update is required');
 
 async function findActiveTeacherStaff(staffId: string) {
   const teacherRole = await Role.findOne({ name: 'teacher' }).select('_id');
@@ -514,14 +525,94 @@ router.post('/staff', requirePermission('academics:manage'), async (request: Aut
   } catch (error) { next(error); }
 });
 
-router.post('/guardians', requirePermission('academics:manage'), async (request: AuthenticatedRequest, response, next) => {
+router.get('/guardians', requirePermission('guardians:manage'), async (_request, response, next) => {
+  try {
+    const activeStudents = await Student.find({ enrollmentStatus: 'active' }).select('_id').lean();
+    const relationships = await StudentGuardian.find({ studentId: { $in: activeStudents.map((student) => student._id) } })
+      .select('studentId guardianId relationship phoneNumber isPrimaryContact createdAt updatedAt')
+      .populate({ path: 'studentId', select: 'admissionNumber classId userId', populate: [{ path: 'userId', select: 'firstName lastName' }, { path: 'classId', select: 'name level' }] })
+      .populate('guardianId', 'firstName lastName email status')
+      .sort({ isPrimaryContact: -1, updatedAt: -1 })
+      .limit(2000)
+      .lean();
+    response.json({ relationships });
+  } catch (error) { next(error); }
+});
+
+router.get('/guardians/options', requirePermission('guardians:manage'), async (_request, response, next) => {
+  try {
+    const parentRole = await Role.findOne({ name: 'parent' }).select('_id').lean();
+    const [students, guardians] = await Promise.all([
+      Student.find({ enrollmentStatus: 'active' })
+        .select('_id admissionNumber userId classId')
+        .populate('userId', 'firstName lastName')
+        .populate('classId', 'name level')
+        .sort({ admissionNumber: 1 })
+        .lean(),
+      parentRole
+        ? User.find({ roleIds: parentRole._id, status: 'active' }).select('_id firstName lastName email').sort({ lastName: 1, firstName: 1 }).lean()
+        : Promise.resolve([])
+    ]);
+    response.json({ students, guardians });
+  } catch (error) { next(error); }
+});
+
+router.post('/guardians', requirePermission('guardians:manage'), async (request: AuthenticatedRequest, response, next) => {
   try {
     const input = guardianInput.parse(request.body);
-    const [student, guardian] = await Promise.all([Student.findById(input.studentId).select('_id'), User.findById(input.guardianId).select('_id')]);
-    if (!student || !guardian) { response.status(404).json({ error: 'Student or guardian account not found' }); return; }
-    const relationship = await StudentGuardian.create(input);
-    await writeAuditLog({ request, actorId: request.user!.id, action: 'student.guardian_added', entityType: 'StudentGuardian', entityId: relationship.id, after: input });
+    const parentRole = await Role.findOne({ name: 'parent' }).select('_id').lean();
+    if (!parentRole) { response.status(500).json({ error: 'Parent role is not configured' }); return; }
+    const [student, guardian] = await Promise.all([
+      Student.findOne({ _id: input.studentId, enrollmentStatus: 'active' }).select('_id'),
+      User.findOne({ _id: input.guardianId, roleIds: parentRole._id, status: 'active' }).select('_id')
+    ]);
+    if (!student || !guardian) { response.status(404).json({ error: 'Active student or parent account not found' }); return; }
+    const relationship = await StudentGuardian.create({ ...input, phoneNumber: input.phoneNumber || undefined });
+    await writeAuditLog({
+      request,
+      actorId: request.user!.id,
+      action: 'student.guardian_added',
+      entityType: 'StudentGuardian',
+      entityId: relationship.id,
+      after: { studentId: input.studentId, guardianId: input.guardianId, relationship: input.relationship, isPrimaryContact: input.isPrimaryContact ?? false, hasPhoneNumber: Boolean(input.phoneNumber) }
+    });
     response.status(201).json({ relationship });
+  } catch (error) { next(error); }
+});
+
+router.patch('/guardians/:id', requirePermission('guardians:manage'), async (request: AuthenticatedRequest, response, next) => {
+  try {
+    const relationshipId = objectIdInput.parse(request.params.id);
+    const input = guardianUpdateInput.parse(request.body);
+    const relationship = await StudentGuardian.findById(relationshipId);
+    if (!relationship) { response.status(404).json({ error: 'Guardian relationship not found' }); return; }
+    const before = {
+      relationship: relationship.relationship,
+      isPrimaryContact: relationship.isPrimaryContact,
+      hasPhoneNumber: Boolean(relationship.phoneNumber)
+    };
+    if (input.relationship !== undefined) relationship.relationship = input.relationship;
+    if (input.phoneNumber !== undefined) relationship.phoneNumber = input.phoneNumber || undefined;
+    if (input.isPrimaryContact !== undefined) relationship.isPrimaryContact = input.isPrimaryContact;
+    await relationship.save();
+    await writeAuditLog({
+      request,
+      actorId: request.user!.id,
+      action: 'student.guardian_contact_updated',
+      entityType: 'StudentGuardian',
+      entityId: relationship.id,
+      before,
+      after: {
+        relationship: relationship.relationship,
+        isPrimaryContact: relationship.isPrimaryContact,
+        hasPhoneNumber: Boolean(relationship.phoneNumber)
+      }
+    });
+    await relationship.populate([
+      { path: 'studentId', select: 'admissionNumber userId', populate: { path: 'userId', select: 'firstName lastName' } },
+      { path: 'guardianId', select: 'firstName lastName email status' }
+    ]);
+    response.json({ relationship });
   } catch (error) { next(error); }
 });
 

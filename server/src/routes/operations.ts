@@ -5,15 +5,26 @@ import { AttendanceRecord } from '../models/AttendanceRecord.js';
 import { CbtAttempt } from '../models/CbtAttempt.js';
 import { Invoice } from '../models/Invoice.js';
 import { Notification } from '../models/Notification.js';
+import { AbsenceNotificationPolicy } from '../models/AbsenceNotificationPolicy.js';
+import { NotificationDelivery } from '../models/NotificationDelivery.js';
+import { SupportTicket } from '../models/SupportTicket.js';
+import { MaintenanceRequest } from '../models/MaintenanceRequest.js';
+import { StaffClockRecord } from '../models/StaffClockRecord.js';
+import { AdmissionsInquiry } from '../models/AdmissionsInquiry.js';
 import { Student } from '../models/Student.js';
 import { User } from '../models/User.js';
 import { createNotification } from '../services/notifications.js';
+import { writeAuditLog } from '../services/audit.js';
 import type { AuthenticatedRequest } from '../types/auth.js';
 
 const router = Router();
 router.use(authenticate);
 
 const notificationInput = z.object({ recipientId: z.string(), type: z.string().min(1), title: z.string().min(1), message: z.string().min(1), data: z.unknown().optional() });
+const absenceNotificationPolicyInput = z.object({
+  enabled: z.boolean(),
+  channels: z.object({ inApp: z.boolean(), email: z.boolean(), sms: z.boolean() })
+});
 
 function csvEscape(value: unknown) {
   const text = value === null || value === undefined ? '' : String(value);
@@ -43,6 +54,38 @@ router.patch('/notifications/:id/read', async (request: AuthenticatedRequest, re
   } catch (error) { next(error); }
 });
 
+router.get('/absence-notifications', requirePermission('attendance:notifications:manage'), async (_request, response, next) => {
+  try {
+    const policy = await AbsenceNotificationPolicy.findById('absence-notifications').lean();
+    response.json({ policy: policy ?? { enabled: false, channels: { inApp: true, email: false, sms: false } } });
+  } catch (error) { next(error); }
+});
+
+router.put('/absence-notifications', requirePermission('attendance:notifications:manage'), async (request: AuthenticatedRequest, response, next) => {
+  try {
+    const input = absenceNotificationPolicyInput.parse(request.body);
+    const policy = await AbsenceNotificationPolicy.findOneAndUpdate(
+      { _id: 'absence-notifications' },
+      { ...input, updatedBy: request.user!.id },
+      { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true }
+    );
+    await writeAuditLog({ request, actorId: request.user!.id, action: 'absence_notification_policy.updated', entityType: 'AbsenceNotificationPolicy', entityId: policy!.id, after: input });
+    response.json({ policy });
+  } catch (error) { next(error); }
+});
+
+router.get('/absence-notifications/deliveries', requirePermission('attendance:notifications:manage'), async (request, response, next) => {
+  try {
+    const limit = z.coerce.number().int().min(1).max(200).default(100).parse(request.query.limit);
+    const deliveries = await NotificationDelivery.find()
+      .select('studentId recipientId triggeredBy channel status outcome attemptedAt createdAt')
+      .sort({ createdAt: -1 })
+      .limit(limit)
+      .lean();
+    response.json({ deliveries });
+  } catch (error) { next(error); }
+});
+
 router.post('/notifications', requirePermission('users:manage'), async (request: AuthenticatedRequest, response, next) => {
   try {
     const input = notificationInput.parse(request.body);
@@ -54,14 +97,18 @@ router.post('/notifications', requirePermission('users:manage'), async (request:
 
 router.get('/dashboard', requirePermission('reports:read'), async (_request, response, next) => {
   try {
-    const [students, attendance, invoices, payments, attempts] = await Promise.all([
+    const [students, attendance, invoices, payments, attempts, openSupportTickets, openMaintenanceRequests, clockedInStaff, newAdmissionsInquiries] = await Promise.all([
       Student.countDocuments({ enrollmentStatus: 'active' }),
       AttendanceRecord.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
       Invoice.aggregate([{ $group: { _id: '$status', count: { $sum: 1 }, balance: { $sum: '$balance' } } }]),
       Invoice.aggregate([{ $group: { _id: null, billed: { $sum: '$amount' }, collected: { $sum: '$amountPaid' }, outstanding: { $sum: '$balance' } } }]),
-      CbtAttempt.aggregate([{ $match: { status: { $in: ['submitted', 'expired'] } } }, { $group: { _id: null, attempts: { $sum: 1 }, averagePercentage: { $avg: '$percentage' } } }])
+      CbtAttempt.aggregate([{ $match: { status: { $in: ['submitted', 'expired'] } } }, { $group: { _id: null, attempts: { $sum: 1 }, averagePercentage: { $avg: '$percentage' } } }]),
+      SupportTicket.countDocuments({ status: { $ne: 'resolved' } }),
+      MaintenanceRequest.countDocuments({ status: { $in: ['submitted', 'approved', 'in_progress'] } }),
+      StaffClockRecord.countDocuments({ clockOutAt: { $exists: false } }),
+      AdmissionsInquiry.countDocuments({ status: 'new' })
     ]);
-    response.json({ students, attendance, invoices, finance: payments[0] ?? { billed: 0, collected: 0, outstanding: 0 }, cbt: attempts[0] ?? { attempts: 0, averagePercentage: 0 } });
+    response.json({ students, attendance, invoices, finance: payments[0] ?? { billed: 0, collected: 0, outstanding: 0 }, cbt: attempts[0] ?? { attempts: 0, averagePercentage: 0 }, support: { openTickets: openSupportTickets }, maintenance: { openRequests: openMaintenanceRequests }, staff: { currentlyClockedIn: clockedInStaff }, admissions: { newInquiries: newAdmissionsInquiries } });
   } catch (error) { next(error); }
 });
 

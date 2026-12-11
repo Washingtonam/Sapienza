@@ -18,6 +18,7 @@ export function BursarFinancePage({ view }: { view: FinanceView }) {
   const [studentId, setStudentId] = useState('');
   const [feeStructureId, setFeeStructureId] = useState('');
   const [feeName, setFeeName] = useState('');
+  const [feeCategory, setFeeCategory] = useState('General');
   const [dueDate, setDueDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [items, setItems] = useState<FeeItemDraft[]>([{ name: '', amount: '' }]);
   const [loading, setLoading] = useState(true);
@@ -62,12 +63,13 @@ export function BursarFinancePage({ view }: { view: FinanceView }) {
     setNotice('');
     try {
       await createFeeStructure({
-        name: feeName.trim(), schoolYearId, classId,
+        name: feeName.trim(), category: feeCategory.trim(), schoolYearId, classId,
         items: items.map((item) => ({ name: item.name.trim(), amount: Number(item.amount) })),
         dueDate: new Date(`${dueDate}T23:59:59`).toISOString()
       });
       setNotice('Fee structure created.');
       setFeeName('');
+      setFeeCategory('General');
       setItems([{ name: '', amount: '' }]);
       await loadData();
     } catch (saveError) {
@@ -107,6 +109,7 @@ export function BursarFinancePage({ view }: { view: FinanceView }) {
           <header><small>FEE SETUP</small><h3>Create a fee structure</h3></header>
           <div className="bursar-form-grid">
             <label>Fee schedule name<input value={feeName} onChange={(event) => setFeeName(event.target.value)} required /></label>
+            <label>Fee category<input value={feeCategory} onChange={(event) => setFeeCategory(event.target.value)} placeholder="e.g. Tuition, PTA levy" required /></label>
             <label>School year<select value={schoolYearId} onChange={(event) => { const nextYearId = event.target.value; setSchoolYearId(nextYearId); setClassId(classes.find((item) => item.schoolYearId._id === nextYearId)?._id ?? ''); }} required><option value="">Select year</option>{years.map((year) => <option key={year._id} value={year._id}>{year.name}</option>)}</select></label>
             <label>Class<select value={classId} onChange={(event) => setClassId(event.target.value)} required><option value="">Select class</option>{classesForYear.map((schoolClass) => <option key={schoolClass._id} value={schoolClass._id}>{schoolClass.name} · {schoolClass.level}</option>)}</select></label>
             <label>Due date<input type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} required /></label>
@@ -115,7 +118,7 @@ export function BursarFinancePage({ view }: { view: FinanceView }) {
           <div className="bursar-items">{items.map((item, index) => <div className="bursar-item-row" key={index}><label>Item name<input value={item.name} onChange={(event) => setItems((current) => current.map((entry, entryIndex) => entryIndex === index ? { ...entry, name: event.target.value } : entry))} required /></label><label>Amount<input type="number" min="0" step="0.01" value={item.amount} onChange={(event) => setItems((current) => current.map((entry, entryIndex) => entryIndex === index ? { ...entry, amount: event.target.value } : entry))} required /></label><button type="button" aria-label={`Remove ${item.name || 'charge item'}`} disabled={items.length === 1} onClick={() => setItems((current) => current.filter((_, entryIndex) => entryIndex !== index))}>Remove</button></div>)}</div>
           <div className="bursar-form-footer"><strong>Total: {money(total)}</strong><button className="primary" type="submit" disabled={saving || !classId}>{saving ? 'Saving...' : 'Create fee structure'}</button></div>
         </form>
-        <div className="bursar-table-wrap"><table className="bursar-table"><thead><tr><th>Fee structure</th><th>School year</th><th>Class</th><th>Due date</th><th>Total</th></tr></thead><tbody>{fees.map((fee) => <tr key={fee._id}><td><strong>{fee.name}</strong><small>{fee.items.map((item) => `${item.name}: ${money(item.amount)}`).join(' · ')}</small></td><td>{fee.schoolYearId.name}</td><td>{fee.classId.name}</td><td>{new Date(fee.dueDate).toLocaleDateString()}</td><td>{money(fee.totalAmount)}</td></tr>)}</tbody></table>{fees.length === 0 && <p className="muted">No fee structures created yet.</p>}</div>
+        <div className="bursar-table-wrap"><table className="bursar-table"><thead><tr><th>Fee structure</th><th>Category</th><th>School year</th><th>Class</th><th>Due date</th><th>Total</th></tr></thead><tbody>{fees.map((fee) => <tr key={fee._id}><td><strong>{fee.name}</strong><small>{fee.items.map((item) => `${item.name}: ${money(item.amount)}`).join(' · ')}</small></td><td>{fee.category || 'General'}</td><td>{fee.schoolYearId.name}</td><td>{fee.classId.name}</td><td>{new Date(fee.dueDate).toLocaleDateString()}</td><td>{money(fee.totalAmount)}</td></tr>)}</tbody></table>{fees.length === 0 && <p className="muted">No fee structures created yet.</p>}</div>
       </>}
       {view === 'invoices' && <>
         <form className="bursar-form bursar-invoice-form" onSubmit={submitInvoice}>

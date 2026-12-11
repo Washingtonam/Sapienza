@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { Types } from 'mongoose';
 import { z } from 'zod';
 import { authenticate, requirePermission } from '../middleware/auth.js';
 import { AttendanceRecord } from '../models/AttendanceRecord.js';
@@ -7,14 +8,23 @@ import { AssignmentSubmission } from '../models/AssignmentSubmission.js';
 import { Assessment } from '../models/Assessment.js';
 import { Grade } from '../models/Grade.js';
 import { ReportCard } from '../models/ReportCard.js';
+import { Notification } from '../models/Notification.js';
+import { NotificationDelivery } from '../models/NotificationDelivery.js';
+import { AbsenceNotificationPolicy } from '../models/AbsenceNotificationPolicy.js';
+import { Staff } from '../models/Staff.js';
 import { Role } from '../models/Role.js';
 import { Student } from '../models/Student.js';
 import { StudentGuardian } from '../models/StudentGuardian.js';
+import { User } from '../models/User.js';
 import { Term } from '../models/Term.js';
 import { Subject } from '../models/Subject.js';
 import { SchoolClass } from '../models/Class.js';
 import { writeAuditLog } from '../services/audit.js';
 import { getTeacherScope, hasSchoolwideRecordAccess, isAssignedSubject, teacherRecordFilter } from '../services/teacher-access.js';
+import { resultGateStatus } from '../services/result-gating.js';
+import { absenceNotificationDedupeKey, consecutiveRecordedAbsences, currentAbsenceStreak, isAbsenceAlertEligible } from '../services/attendance.js';
+import { sendAbsenceWebhook } from '../services/absence-notifications.js';
+import { reportCardPositions } from '../services/report-card-ranking.js';
 import type { AuthenticatedRequest } from '../types/auth.js';
 
 const router = Router();
@@ -26,6 +36,15 @@ const submissionInput = z.object({ assignmentId: z.string(), studentId: z.string
 const assessmentInput = z.object({ title: z.string().min(1), type: z.enum(['test', 'exam', 'project', 'assignment']), subjectId: z.string(), classId: z.string(), schoolYearId: z.string(), term: z.string().min(1), maxScore: z.number().positive(), published: z.boolean().optional() });
 const gradeInput = z.object({ assessmentId: z.string(), studentId: z.string(), score: z.number().min(0), grade: z.string().optional(), remarks: z.string().optional() });
 const reportInput = z.object({ schoolYearId: z.string(), term: z.string().min(1), teacherComment: z.string().optional(), principalComment: z.string().optional() });
+const rollCallInput = z.object({
+  classId: z.string().regex(/^[\da-f]{24}$/i),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  entries: z.array(z.object({
+    studentId: z.string().regex(/^[\da-f]{24}$/i),
+    status: z.enum(['present', 'absent', 'late', 'excused']),
+    remarks: z.string().optional()
+  })).min(1)
+});
 
 async function isStudentAccount(request: AuthenticatedRequest) {
   return Boolean(await Role.exists({ _id: { $in: request.user!.roleIds }, name: 'student' }));
@@ -35,11 +54,288 @@ async function ownStudent(request: AuthenticatedRequest) {
   return Student.findOne({ userId: request.user!.id }).select('_id classId').lean();
 }
 
+async function teacherCanAccessClass(userId: string, classId: string) {
+  const scope = await getTeacherScope(userId);
+  return scope.classTeacherClassIds.includes(classId);
+}
+
+async function deliverAbsenceNotifications(input: {
+  classTeacherId?: string;
+  entries: Array<{ studentId: string; status: string }>;
+  date: Date;
+  actorId: string;
+}) {
+  const policy = await AbsenceNotificationPolicy.findById('absence-notifications').lean();
+  if (!policy?.enabled) return;
+  const eligibleEntries = input.entries.filter((entry) => entry.status === 'absent');
+  if (!eligibleEntries.length) return;
+  const studentIds = eligibleEntries.map((entry) => entry.studentId);
+  const records = await AttendanceRecord.find({ studentId: { $in: studentIds }, subjectId: null, date: { $lte: input.date } })
+    .select('studentId status date')
+    .sort({ date: -1 })
+    .lean();
+  const recordsByStudent = new Map<string, typeof records>();
+  for (const record of records) {
+    const key = String(record.studentId);
+    recordsByStudent.set(key, [...(recordsByStudent.get(key) ?? []), record]);
+  }
+  const alerts = eligibleEntries.flatMap((entry) => {
+    const streak = currentAbsenceStreak(recordsByStudent.get(entry.studentId) ?? []);
+    return isAbsenceAlertEligible(streak.count) && streak.startDate
+      ? [{ studentId: entry.studentId, count: streak.count, startDate: streak.startDate }]
+      : [];
+  });
+  if (!alerts.length) return;
+
+  const alertStudentIds = alerts.map((alert) => alert.studentId);
+  const guardianLinks = await StudentGuardian.find({ studentId: { $in: alertStudentIds } })
+    .select('studentId guardianId phoneNumber')
+    .lean();
+  const guardianIds = guardianLinks.map((link) => link.guardianId);
+  const schoolwideRoles = await Role.find({ permissions: 'records:schoolwide' }).select('_id').lean();
+  const [guardianUsers, administratorUsers, classTeacher] = await Promise.all([
+    User.find({ _id: { $in: guardianIds }, status: 'active' }).select('_id email').lean(),
+    User.find({ roleIds: { $in: schoolwideRoles.map((role) => role._id) }, status: 'active' }).select('_id email').lean(),
+    input.classTeacherId ? Staff.findById(input.classTeacherId).select('userId').lean() : Promise.resolve(null)
+  ]);
+  const teacherUser = classTeacher ? await User.findById(classTeacher.userId).select('_id email status').lean() : null;
+  const staffById = new Map([...administratorUsers, ...(teacherUser?.status === 'active' ? [teacherUser] : [])].map((user) => [String(user._id), user]));
+  const guardiansById = new Map(guardianUsers.map((user) => [String(user._id), user]));
+  const linksByStudent = new Map<string, typeof guardianLinks>();
+  for (const link of guardianLinks) {
+    const key = String(link.studentId);
+    linksByStudent.set(key, [...(linksByStudent.get(key) ?? []), link]);
+  }
+  const recipientsForStudent = (studentId: string) => {
+    const recipients = new Map<string, { id: string; email?: string; phone?: string; audience: 'guardian' | 'staff' }>();
+    for (const user of staffById.values()) recipients.set(String(user._id), { id: String(user._id), email: user.email, audience: 'staff' });
+    for (const link of linksByStudent.get(studentId) ?? []) {
+      const guardian = guardiansById.get(String(link.guardianId));
+      if (guardian) recipients.set(String(guardian._id), { id: String(guardian._id), email: guardian.email, ...(link.phoneNumber ? { phone: link.phoneNumber } : {}), audience: 'guardian' });
+    }
+    return [...recipients.values()];
+  };
+  for (const alert of alerts) {
+    for (const recipient of recipientsForStudent(alert.studentId)) {
+      const channels = [
+        ...(policy.channels?.inApp ? ['in_app' as const] : []),
+        ...(policy.channels?.email ? ['email' as const] : []),
+        ...(policy.channels?.sms ? ['sms' as const] : [])
+      ];
+      for (const channel of channels) {
+        const dedupeKey = absenceNotificationDedupeKey(alert.studentId, alert.startDate, recipient.id, channel);
+        const existingDelivery = await NotificationDelivery.findOne({ dedupeKey }).select('status').lean();
+        if (existingDelivery && existingDelivery.status !== 'skipped') continue;
+        const attemptedAt = new Date();
+        try {
+          if (existingDelivery) {
+            const retry = await NotificationDelivery.updateOne({ dedupeKey, status: 'skipped' }, {
+              $set: { status: 'attempting', attemptedAt, outcome: undefined },
+              $push: { attempts: { attemptedAt, status: 'attempting' } }
+            });
+            if (retry.modifiedCount !== 1) continue;
+          } else {
+            await NotificationDelivery.create({
+              dedupeKey,
+              studentId: alert.studentId,
+              recipientId: recipient.id,
+              triggeredBy: input.actorId,
+              channel,
+              status: 'attempting',
+              attemptedAt,
+              attempts: [{ attemptedAt, status: 'attempting' }]
+            });
+          }
+        } catch (error) {
+          if (typeof error === 'object' && error !== null && 'code' in error && error.code === 11000) continue;
+          throw error;
+        }
+        let outcome: { status: 'delivered' | 'accepted' | 'failed' | 'skipped'; outcome: string };
+        if (channel === 'in_app') {
+          await Notification.create({
+            recipientId: recipient.id,
+            type: 'attendance.absence_alert',
+            title: 'Attendance follow-up',
+            message: `A student in your authorized school scope has ${alert.count} consecutive recorded absences.`,
+            data: { studentId: alert.studentId },
+            dedupeKey,
+            deliveredAt: new Date()
+          });
+          outcome = { status: 'delivered', outcome: 'in_app_notification_created' };
+        } else {
+          const to = channel === 'email' ? recipient.email : recipient.phone;
+          outcome = to
+            ? await sendAbsenceWebhook({ channel, to, consecutiveAbsences: alert.count, audience: recipient.audience })
+            : { status: 'skipped', outcome: 'recipient_contact_unavailable' };
+        }
+        await NotificationDelivery.updateOne({ dedupeKey }, {
+          $set: { status: outcome.status, outcome: outcome.outcome },
+          $push: { attempts: { attemptedAt: new Date(), status: outcome.status, outcome: outcome.outcome } }
+        });
+      }
+    }
+  }
+}
+
+router.get('/attendance/command', requirePermission('records:read'), async (request: AuthenticatedRequest, response, next) => {
+  try {
+    const parsedDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).safeParse(request.query.date);
+    if (!parsedDate.success) { response.status(400).json({ error: 'Provide an attendance date in YYYY-MM-DD format' }); return; }
+    const start = new Date(`${parsedDate.data}T00:00:00.000Z`);
+    const end = new Date(start.getTime() + 86400000);
+    const schoolwide = await hasSchoolwideRecordAccess(request.user!.roleIds);
+    const teacherRole = await Role.exists({ _id: { $in: request.user!.roleIds }, name: 'teacher' });
+    if (!schoolwide && !teacherRole) {
+      response.status(403).json({ error: 'Attendance command view is not available to this role' });
+      return;
+    }
+    const scope = teacherRole && !schoolwide ? await getTeacherScope(request.user!.id) : null;
+    const classFilter = scope ? { _id: { $in: scope.classTeacherClassIds } } : {};
+    const classes = await SchoolClass.find(classFilter).select('_id name level').sort({ level: 1, name: 1 }).lean();
+    const classIds = classes.map((schoolClass) => schoolClass._id);
+    const students = await Student.find({ classId: { $in: classIds }, enrollmentStatus: 'active' })
+      .select('_id admissionNumber userId classId')
+      .sort({ admissionNumber: 1 })
+      .lean();
+    const studentIds = students.map((student) => student._id);
+    const [todayRecords, recentRecords, users] = await Promise.all([
+      AttendanceRecord.find({ studentId: { $in: studentIds }, subjectId: null, date: { $gte: start, $lt: end } }).select('studentId status remarks').lean(),
+      AttendanceRecord.find({ studentId: { $in: studentIds }, subjectId: null, date: { $gte: new Date(start.getTime() - 90 * 86400000), $lt: end } }).select('studentId status date').sort({ date: -1 }).lean(),
+      User.find({ _id: { $in: students.map((student) => student.userId) } }).select('firstName lastName').lean()
+    ]);
+    const attendanceByStudent = new Map(todayRecords.map((record) => [String(record.studentId), record]));
+    const usersById = new Map(users.map((user) => [String(user._id), user]));
+    const studentsByClass = new Map<string, typeof students>();
+    for (const student of students) {
+      const key = String(student.classId);
+      studentsByClass.set(key, [...(studentsByClass.get(key) ?? []), student]);
+    }
+    const streaks = consecutiveRecordedAbsences(recentRecords);
+    const classesWithAttendance = classes.map((schoolClass) => {
+      const roster = studentsByClass.get(String(schoolClass._id)) ?? [];
+      const counts = { present: 0, absent: 0, late: 0, excused: 0, unmarked: 0 };
+      for (const student of roster) {
+        const status = attendanceByStudent.get(String(student._id))?.status;
+        if (status) counts[status]++;
+        else counts.unmarked++;
+      }
+      return { _id: schoolClass._id, name: schoolClass.name, level: schoolClass.level, enrolled: roster.length, counts };
+    });
+    const alertStudents = students.filter((student) => (streaks.get(String(student._id)) ?? 0) >= 2);
+    const guardianRelationships = alertStudents.length
+      ? await StudentGuardian.find({ studentId: { $in: alertStudents.map((student) => student._id) } })
+        .select('studentId guardianId relationship isPrimaryContact')
+        .lean()
+      : [];
+    const guardianUsers = guardianRelationships.length
+      ? await User.find({ _id: { $in: guardianRelationships.map((relationship) => relationship.guardianId) }, status: 'active' })
+        .select('firstName lastName email')
+        .lean()
+      : [];
+    const guardianUsersById = new Map(guardianUsers.map((guardian) => [String(guardian._id), guardian]));
+    const guardianContactsByStudent = new Map<string, Array<{ name: string; email: string; phoneNumber?: string; relationship: string; isPrimaryContact: boolean }>>();
+    for (const relationship of guardianRelationships) {
+      const guardian = guardianUsersById.get(String(relationship.guardianId));
+      if (!guardian) continue;
+      const studentId = String(relationship.studentId);
+      guardianContactsByStudent.set(studentId, [...(guardianContactsByStudent.get(studentId) ?? []), {
+        name: `${guardian.firstName} ${guardian.lastName}`,
+        email: guardian.email,
+        ...(relationship.phoneNumber ? { phoneNumber: relationship.phoneNumber } : {}),
+        relationship: relationship.relationship,
+        isPrimaryContact: relationship.isPrimaryContact
+      }]);
+    }
+    const absenceAlerts = alertStudents.flatMap((student) => {
+      const user = usersById.get(String(student.userId));
+      if (!user) return [];
+      const guardianContacts = (guardianContactsByStudent.get(String(student._id)) ?? [])
+        .sort((left, right) => Number(right.isPrimaryContact) - Number(left.isPrimaryContact));
+      return [{
+        studentId: student._id,
+        admissionNumber: student.admissionNumber,
+        studentName: `${user.firstName} ${user.lastName}`,
+        classId: student.classId,
+        consecutiveRecordedAbsences: streaks.get(String(student._id)),
+        guardianContacts
+      }];
+    });
+    response.json({ date: parsedDate.data, classes: classesWithAttendance, absenceAlerts });
+  } catch (error) { next(error); }
+});
+
+router.post('/attendance/roll-call', requirePermission('records:manage'), async (request: AuthenticatedRequest, response, next) => {
+  try {
+    const input = rollCallInput.parse(request.body);
+    if (new Set(input.entries.map((entry) => entry.studentId)).size !== input.entries.length) {
+      response.status(400).json({ error: 'Each student can appear only once in the roll call' });
+      return;
+    }
+    const schoolClass = await SchoolClass.findById(input.classId).select('_id classTeacherId');
+    if (!schoolClass) { response.status(404).json({ error: 'Class not found' }); return; }
+    if (await Role.exists({ _id: { $in: request.user!.roleIds }, name: 'teacher' }) && !await hasSchoolwideRecordAccess(request.user!.roleIds)
+      && !await teacherCanAccessClass(request.user!.id, input.classId)) {
+      response.status(403).json({ error: 'You can only submit a roll call for your assigned class' });
+      return;
+    }
+    const students = await Student.find({ _id: { $in: input.entries.map((entry) => entry.studentId) }, classId: input.classId, enrollmentStatus: 'active' }).select('_id').lean();
+    if (students.length !== input.entries.length) {
+      response.status(400).json({ error: 'Every roll-call student must be actively enrolled in the selected class' });
+      return;
+    }
+    const date = new Date(`${input.date}T00:00:00.000Z`);
+    const beforeRecords = await AttendanceRecord.find({
+      studentId: { $in: input.entries.map((entry) => entry.studentId) },
+      subjectId: null,
+      date
+    }).select('_id studentId status remarks').lean();
+    const beforeByStudent = new Map(beforeRecords.map((record) => [String(record.studentId), record]));
+    await AttendanceRecord.bulkWrite(input.entries.map((entry) => ({
+      updateOne: {
+        filter: { studentId: new Types.ObjectId(entry.studentId), subjectId: null, date },
+        update: {
+          $set: { classId: new Types.ObjectId(input.classId), status: entry.status, ...(entry.remarks === undefined ? {} : { remarks: entry.remarks }), recordedBy: new Types.ObjectId(request.user!.id) },
+          $setOnInsert: { studentId: new Types.ObjectId(entry.studentId), subjectId: null, date }
+        },
+        upsert: true
+      }
+    })));
+    const savedRecords = await AttendanceRecord.find({
+      studentId: { $in: input.entries.map((entry) => entry.studentId) },
+      subjectId: null,
+      date
+    }).select('_id studentId status remarks').lean();
+    const savedByStudent = new Map(savedRecords.map((record) => [String(record.studentId), record]));
+    await Promise.all(input.entries.map((entry) => {
+      const before = beforeByStudent.get(entry.studentId);
+      const saved = savedByStudent.get(entry.studentId);
+      if (!saved) throw new Error('Attendance roll-call record could not be reloaded for audit');
+      return writeAuditLog({
+        request,
+        actorId: request.user!.id,
+        action: before ? 'attendance.updated' : 'attendance.created',
+        entityType: 'AttendanceRecord',
+        entityId: String(saved._id),
+        before: before ? { status: before.status, remarks: before.remarks } : undefined,
+        after: { studentId: entry.studentId, classId: input.classId, date: input.date, status: entry.status, remarks: entry.remarks }
+      });
+    }));
+    await deliverAbsenceNotifications({
+      classTeacherId: schoolClass.classTeacherId ? String(schoolClass.classTeacherId) : undefined,
+      entries: input.entries.map((entry) => ({ studentId: entry.studentId, status: entry.status })),
+      date,
+      actorId: request.user!.id
+    });
+    response.json({ saved: input.entries.length, date: input.date, classId: input.classId });
+  } catch (error) { next(error); }
+});
+
 router.get('/attendance', requirePermission('records:read'), async (request: AuthenticatedRequest, response, next) => {
   try {
     const filter: Record<string, unknown> = {};
     if (request.query.studentId) filter.studentId = request.query.studentId;
     if (request.query.classId) filter.classId = request.query.classId;
+    if (request.query.rollCall === 'true') filter.subjectId = null;
     if (request.query.date) filter.date = { $gte: new Date(String(request.query.date)), $lt: new Date(new Date(String(request.query.date)).getTime() + 86400000) };
     if (await isStudentAccount(request)) {
       const student = await ownStudent(request);
@@ -163,8 +459,12 @@ router.get('/grades', requirePermission('records:read'), async (request: Authent
     if (await isStudentAccount(request)) {
       const student = await ownStudent(request);
       filter.studentId = student?._id ?? { $in: [] };
-      const publishedAssessments = await Assessment.find({ classId: student?.classId ?? { $in: [] }, published: true }).select('_id').lean();
-      filter.assessmentId = { $in: publishedAssessments.map((assessment) => assessment._id) };
+      const publishedAssessments = await Assessment.find({ classId: student?.classId ?? { $in: [] }, published: true }).select('_id schoolYearId term').lean();
+      const allowedAssessments = await Promise.all(publishedAssessments.map(async (assessment) => ({
+        id: assessment._id,
+        allowed: student ? (await resultGateStatus({ studentId: String(student._id), schoolYearId: String(assessment.schoolYearId), term: assessment.term })).allowed : false
+      })));
+      filter.assessmentId = { $in: allowedAssessments.filter((assessment) => assessment.allowed).map((assessment) => assessment.id) };
     }
     if (await Role.exists({ _id: { $in: request.user!.roleIds }, name: 'teacher' }) && !await hasSchoolwideRecordAccess(request.user!.roleIds)) {
       const assignedAssessments = await Assessment.find(teacherRecordFilter(await getTeacherScope(request.user!.id))).select('_id').lean();
@@ -203,8 +503,25 @@ router.get('/my-report-cards', async (request: AuthenticatedRequest, response, n
     const filter: Record<string, unknown> = { studentId: { $in: studentIds }, publishedAt: { $exists: true, $ne: null } };
     if (request.query.schoolYearId) filter.schoolYearId = request.query.schoolYearId;
     if (request.query.term) filter.term = request.query.term;
-    const reportCards = await ReportCard.find(filter).populate('schoolYearId', 'name startsAt endsAt').populate({ path: 'studentId', select: 'admissionNumber userId', populate: { path: 'userId', select: 'firstName lastName' } }).sort({ createdAt: -1 }).lean();
-    response.json({ reportCards });
+    const reportCards = await ReportCard.find(filter)
+      .populate<{ studentId: { _id: Types.ObjectId; admissionNumber: string; userId: { firstName: string; lastName: string } }; schoolYearId: { _id: Types.ObjectId; name: string } }>('schoolYearId', 'name startsAt endsAt')
+      .populate({ path: 'studentId', select: 'admissionNumber userId classId', populate: { path: 'userId', select: 'firstName lastName' } })
+      .sort({ createdAt: -1 })
+      .lean();
+    const gateResults = await Promise.all(reportCards.map(async (reportCard) => ({
+      reportCard,
+      gate: await resultGateStatus({ studentId: String(reportCard.studentId._id), schoolYearId: String(reportCard.schoolYearId._id), term: reportCard.term })
+    })));
+    response.json({
+      reportCards: gateResults.filter((item) => item.gate.allowed).map((item) => item.reportCard),
+      blockedReportCards: gateResults.filter((item) => !item.gate.allowed).map((item) => ({
+        studentId: item.reportCard.studentId._id,
+        studentName: `${item.reportCard.studentId.userId.firstName} ${item.reportCard.studentId.userId.lastName}`,
+        schoolYearId: item.reportCard.schoolYearId._id,
+        schoolYear: item.reportCard.schoolYearId.name,
+        term: item.reportCard.term
+      }))
+    });
   } catch (error) { next(error); }
 });
 
@@ -216,7 +533,7 @@ router.get('/report-cards', requirePermission('records:manage'), async (request:
       const students = await Student.find({ classId: { $in: scope.classTeacherClassIds } }).select('_id').lean();
       filter.studentId = { $in: students.map((student) => student._id) };
     }
-    const reportCards = await ReportCard.find(filter).populate({ path: 'studentId', select: 'admissionNumber userId classId', populate: [{ path: 'userId', select: 'firstName lastName' }, { path: 'classId', select: 'name level' }] }).populate('schoolYearId', 'name').sort({ createdAt: -1 }).lean();
+    const reportCards = await ReportCard.find(filter).populate({ path: 'studentId', select: 'admissionNumber userId classId', populate: [{ path: 'userId', select: 'firstName lastName' }, { path: 'classId', select: 'name level' }] }).populate('classId', 'name level').populate('schoolYearId', 'name').sort({ createdAt: -1 }).lean();
     response.json({ reportCards });
   } catch (error) { next(error); }
 });
@@ -228,6 +545,7 @@ router.post('/report-cards/:studentId/publish', requirePermission('records:publi
     if (!term) { response.status(400).json({ error: 'Select a configured term for this school year' }); return; }
     const student = await Student.findById(request.params.studentId).select('classId');
     if (!student) { response.status(404).json({ error: 'Student not found' }); return; }
+    if (!student.classId) { response.status(400).json({ error: 'Assign the student to a class before publishing a report card' }); return; }
     const assessments = await Assessment.find({ classId: student.classId, schoolYearId: input.schoolYearId, term: input.term }).select('_id subjectId maxScore');
     const grades = await Grade.find({ assessmentId: { $in: assessments.map((assessment) => assessment._id) }, studentId: student._id }).lean();
     const subjects = await Subject.find({ _id: { $in: assessments.map((assessment) => assessment.subjectId) } }).select('name').lean();
@@ -240,9 +558,35 @@ router.post('/report-cards/:studentId/publish', requirePermission('records:publi
       return { subjectId: subject._id, subjectName: subject.name, average, grade: average >= 70 ? 'A' : average >= 60 ? 'B' : average >= 50 ? 'C' : average >= 40 ? 'D' : 'F' };
     });
     const average = subjectSnapshots.length ? Math.round(subjectSnapshots.reduce((total, subject) => total + subject.average, 0) / subjectSnapshots.length * 100) / 100 : 0;
-    const reportCard = await ReportCard.findOneAndUpdate({ studentId: student._id, schoolYearId: input.schoolYearId, term: input.term }, { ...input, studentId: student._id, subjects: subjectSnapshots, average, publishedAt: new Date(), publishedBy: request.user!.id }, { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true });
-    await writeAuditLog({ request, actorId: request.user!.id, action: 'report_card.published', entityType: 'ReportCard', entityId: reportCard!.id, after: reportCard!.toObject() });
-    response.status(201).json({ reportCard });
+    const reportCard = await ReportCard.findOneAndUpdate({ studentId: student._id, schoolYearId: input.schoolYearId, term: input.term }, { ...input, studentId: student._id, classId: student.classId, subjects: subjectSnapshots, average, publishedAt: new Date(), publishedBy: request.user!.id }, { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true });
+    const classmates = await ReportCard.find({ schoolYearId: input.schoolYearId, term: input.term, publishedAt: { $exists: true, $ne: null } })
+      .select('_id studentId classId average')
+      .lean();
+    const studentClassIds = await Student.find({ _id: { $in: classmates.map((card) => card.studentId) } })
+      .select('_id classId')
+      .lean();
+    const currentClassByStudent = new Map(studentClassIds.map((record) => [String(record._id), record.classId ? String(record.classId) : '']));
+    const classCards = classmates
+      .filter((card) => String(card.classId ?? currentClassByStudent.get(String(card.studentId)) ?? '') === String(student.classId))
+      .map((card) => ({ id: String(card._id), average: card.average }));
+    const positions = reportCardPositions(classCards);
+    if (positions.size) {
+      await ReportCard.bulkWrite(classCards.map((card) => ({
+        updateOne: { filter: { _id: card.id }, update: { $set: { position: positions.get(card.id) } } }
+      })));
+      await writeAuditLog({
+        request,
+        actorId: request.user!.id,
+        action: 'report_card.class_positions_recalculated',
+        entityType: 'Class',
+        entityId: String(student.classId),
+        after: { schoolYearId: input.schoolYearId, term: input.term, studentCount: positions.size }
+      });
+    }
+    const updatedReportCard = await ReportCard.findById(reportCard!._id);
+    if (!updatedReportCard) throw new Error('Published report card could not be reloaded after ranking');
+    await writeAuditLog({ request, actorId: request.user!.id, action: 'report_card.published', entityType: 'ReportCard', entityId: updatedReportCard.id, after: updatedReportCard.toObject() });
+    response.status(201).json({ reportCard: updatedReportCard });
   } catch (error) { next(error); }
 });
 

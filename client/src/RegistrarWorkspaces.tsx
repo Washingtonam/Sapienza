@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { publishReportCard, schoolReportCards, schoolStaff, schoolStudents, schoolTerms, schoolYears, type ManagedReportCard, type SchoolStudent, type SchoolTerm, type SchoolYear, type StaffRecord } from './api';
+import { currentSchoolSettings, publishReportCard, schoolReportCards, schoolStaff, schoolStudents, schoolTerms, schoolYears, type ManagedReportCard, type SchoolStudent, type SchoolTerm, type SchoolYear, type StaffRecord } from './api';
+import { downloadBroadsheetPdf } from './report-pdf';
 import './registrar-workspaces.css';
 
 export function RegistrarStaffPage() {
@@ -31,9 +32,11 @@ export function RegistrarRecordsPage() {
   const [years, setYears] = useState<SchoolYear[]>([]);
   const [terms, setTerms] = useState<SchoolTerm[]>([]);
   const [reportCards, setReportCards] = useState<ManagedReportCard[]>([]);
+  const [schoolName, setSchoolName] = useState('School branding unavailable');
   const [studentId, setStudentId] = useState('');
   const [schoolYearId, setSchoolYearId] = useState('');
   const [termName, setTermName] = useState('');
+  const [broadsheetClassId, setBroadsheetClassId] = useState('');
   const [teacherComment, setTeacherComment] = useState('');
   const [principalComment, setPrincipalComment] = useState('');
   const [loading, setLoading] = useState(true);
@@ -41,8 +44,16 @@ export function RegistrarRecordsPage() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
+  function reportClass(card: ManagedReportCard) {
+    const classValue = card.classId ?? card.studentId.classId;
+    return classValue && typeof classValue !== 'string' ? classValue : undefined;
+  }
+
   useEffect(() => {
     let active = true;
+    currentSchoolSettings().then(({ settings }) => {
+      if (active) setSchoolName(`${settings.schoolName} ${settings.tagline}`.trim());
+    }).catch(() => undefined);
     Promise.all([schoolStudents(), schoolYears(), schoolTerms(), schoolReportCards()]).then(([studentData, yearData, termData, cardData]) => {
       if (!active) return;
       setStudents(studentData.students);
@@ -59,6 +70,25 @@ export function RegistrarRecordsPage() {
   }, []);
 
   const availableTerms = terms.filter((term) => term.schoolYearId === schoolYearId);
+  const broadsheetClasses = [...new Map(reportCards
+    .filter((card) => card.publishedAt && card.schoolYearId._id === schoolYearId && card.term === termName)
+    .flatMap((card) => {
+      const schoolClass = reportClass(card);
+      return schoolClass ? [[schoolClass._id, schoolClass] as const] : [];
+    })).values()]
+    .sort((left, right) => left.name.localeCompare(right.name));
+  const selectedBroadsheetClass = broadsheetClasses.find((schoolClass) => schoolClass._id === broadsheetClassId) ?? broadsheetClasses[0];
+  const broadsheetCards = reportCards
+    .filter((card) => card.publishedAt && card.schoolYearId._id === schoolYearId && card.term === termName && reportClass(card)?._id === selectedBroadsheetClass?._id)
+    .sort((left, right) => right.average - left.average || left.studentId.userId.firstName.localeCompare(right.studentId.userId.firstName) || left.studentId.userId.lastName.localeCompare(right.studentId.userId.lastName));
+  const broadsheetSubjects = [...new Set(broadsheetCards.flatMap((card) => card.subjects.map((subject) => subject.subjectName)))].sort((left, right) => left.localeCompare(right));
+  let previousAverage: number | undefined;
+  let currentPosition = 0;
+  const rankedBroadsheetCards = broadsheetCards.map((card, index) => {
+    if (previousAverage === undefined || card.average !== previousAverage) currentPosition = index + 1;
+    previousAverage = card.average;
+    return { card, position: card.position ?? currentPosition };
+  });
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -95,6 +125,26 @@ export function RegistrarRecordsPage() {
         </div>
         <button className="primary" type="submit" disabled={saving || !studentId || !termName}>{saving ? 'Publishing...' : 'Publish report card'}</button>
       </form>
+      <section className="broadsheet-controls">
+        <header><small>CLASS PERFORMANCE</small><h3>Print class broadsheet</h3><p>Choose a class to preview its published results for the selected school year and term.</p></header>
+        <label>Class<select value={selectedBroadsheetClass?._id ?? ''} onChange={(event) => setBroadsheetClassId(event.target.value)} disabled={!broadsheetClasses.length}><option value="">Select class</option>{broadsheetClasses.map((schoolClass) => <option key={schoolClass._id} value={schoolClass._id}>{schoolClass.name} · {schoolClass.level}</option>)}</select></label>
+        <button type="button" onClick={() => downloadBroadsheetPdf({ schoolName, className: selectedBroadsheetClass?.name ?? '', level: selectedBroadsheetClass?.level ?? '', year: years.find((year) => year._id === schoolYearId)?.name ?? '', term: termName, subjects: broadsheetSubjects, cards: rankedBroadsheetCards })} disabled={!rankedBroadsheetCards.length}>Download PDF</button>
+        <button type="button" onClick={() => window.print()} disabled={!rankedBroadsheetCards.length}>Print</button>
+        {!broadsheetClasses.length && <p className="muted">No published class results are available for this school year and term.</p>}
+      </section>
+      {selectedBroadsheetClass && <section className="broadsheet-print">
+        <header className="broadsheet-heading"><small>ACADEMIC RESULTS</small><h1>Class Broadsheet</h1><p>{selectedBroadsheetClass.name} · {selectedBroadsheetClass.level}</p><p>{years.find((year) => year._id === schoolYearId)?.name} · {termName}</p></header>
+        <div className="broadsheet-table-wrap"><table className="broadsheet-table">
+          <thead><tr><th>Position</th><th>Admission no.</th><th>Student</th>{broadsheetSubjects.map((subject) => <th key={subject}>{subject}</th>)}<th>Average</th></tr></thead>
+          <tbody>{rankedBroadsheetCards.map(({ card, position }) => <tr key={card._id}>
+            <td>{position}</td><td>{card.studentId.admissionNumber}</td><td>{card.studentId.userId.firstName} {card.studentId.userId.lastName}</td>
+            {broadsheetSubjects.map((subject) => <td key={subject}>{card.subjects.find((result) => result.subjectName === subject)?.average.toFixed(2) ?? '—'}</td>)}
+            <td><strong>{card.average.toFixed(2)}%</strong></td>
+          </tr>)}</tbody>
+        </table></div>
+        {!rankedBroadsheetCards.length && <p>No published report cards for this class and term.</p>}
+        <footer className="broadsheet-signatures"><span>Class Teacher: __________________________</span><span>Administrator: __________________________</span></footer>
+      </section>}
       <div className="registrar-table-wrap"><table className="registrar-table"><thead><tr><th>Student</th><th>Class</th><th>School year</th><th>Term</th><th>Average</th><th>Published</th></tr></thead><tbody>{reportCards.filter((card) => card.publishedAt).map((card) => <tr key={card._id}><td><strong>{card.studentId.userId.firstName} {card.studentId.userId.lastName}</strong><small>{card.studentId.admissionNumber}</small></td><td>{card.studentId.classId?.name ?? '—'}</td><td>{card.schoolYearId.name}</td><td>{card.term}</td><td>{card.average.toFixed(2)}%</td><td>{new Date(card.publishedAt!).toLocaleDateString()}</td></tr>)}</tbody></table>{reportCards.filter((card) => card.publishedAt).length === 0 && <p className="muted">No report cards have been published.</p>}</div>
     </>}
   </section>;

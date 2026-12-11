@@ -19,6 +19,14 @@ export type ManagedUser = {
 };
 
 export type ManagedRole = { _id: string; name: string; permissions: string[] };
+export type AuditLogRecord = {
+  _id: string;
+  actorId?: { _id: string; firstName: string; lastName: string } | string | null;
+  action: string;
+  entityType: string;
+  entityId?: string;
+  createdAt: string;
+};
 
 export type AdminDashboard = {
   students: number;
@@ -26,6 +34,10 @@ export type AdminDashboard = {
   invoices: Array<{ _id: string; count: number; balance: number }>;
   finance: { billed: number; collected: number; outstanding: number };
   cbt: { attempts: number; averagePercentage: number };
+  support: { openTickets: number };
+  maintenance: { openRequests: number };
+  staff: { currentlyClockedIn: number };
+  admissions: { newInquiries: number };
 };
 
 export type AttendanceRecord = {
@@ -35,6 +47,25 @@ export type AttendanceRecord = {
   date: string;
   status: 'present' | 'absent' | 'late' | 'excused';
   remarks?: string;
+};
+
+export type AttendanceCommand = {
+  date: string;
+  classes: Array<{
+    _id: string;
+    name: string;
+    level: string;
+    enrolled: number;
+    counts: { present: number; absent: number; late: number; excused: number; unmarked: number };
+  }>;
+  absenceAlerts: Array<{
+    studentId: string;
+    admissionNumber: string;
+    studentName: string;
+    classId: string;
+    consecutiveRecordedAbsences: number;
+    guardianContacts: Array<{ name: string; email: string; phoneNumber?: string; relationship: string; isPrimaryContact: boolean }>;
+  }>;
 };
 
 export type AssignmentRecord = {
@@ -81,12 +112,148 @@ export type TeachingAssignmentRecord = {
 };
 export type StaffRecord = { _id: string; employeeNumber: string; department?: string; jobTitle: string; employmentStatus: 'active' | 'on_leave' | 'ended'; hireDate?: string; userId: { firstName: string; lastName: string; email: string } };
 export type SchoolStudent = { _id: string; admissionNumber: string; userId: { firstName: string; lastName: string; email?: string }; classId?: { _id: string; name: string; level: string } };
-export type ManagedReportCard = { _id: string; studentId: SchoolStudent; schoolYearId: { _id: string; name: string }; term: string; subjects: Array<{ subjectName: string; average: number; grade: string }>; average: number; position?: number; teacherComment?: string; principalComment?: string; publishedAt?: string };
+export type GuardianRelationshipRecord = {
+  _id: string;
+  studentId: { _id: string; admissionNumber: string; userId: { firstName: string; lastName: string }; classId?: { name: string; level: string } };
+  guardianId: { _id: string; firstName: string; lastName: string; email: string; status: string };
+  relationship: string;
+  phoneNumber?: string;
+  isPrimaryContact: boolean;
+  updatedAt: string;
+};
+export type GuardianOptionStudent = {
+  _id: string;
+  admissionNumber: string;
+  userId: { firstName: string; lastName: string };
+  classId?: { name: string; level: string };
+};
+export type GuardianOptionUser = { _id: string; firstName: string; lastName: string; email: string };
+export type ManagedReportCard = { _id: string; studentId: SchoolStudent; classId?: string | { _id: string; name: string; level: string }; schoolYearId: { _id: string; name: string }; term: string; subjects: Array<{ subjectName: string; average: number; grade: string }>; average: number; position?: number; teacherComment?: string; principalComment?: string; publishedAt?: string };
+export type ResultGateRule =
+  | { scope: 'global'; minimumPaidPercent: number }
+  | { scope: 'class'; classId: string; minimumPaidPercent: number }
+  | { scope: 'category'; category: string; minimumPaidPercent: number }
+  | { scope: 'class_category'; classId: string; category: string; minimumPaidPercent: number };
+export type ResultGateExceptionRecord = {
+  _id: string;
+  studentId: { _id: string; admissionNumber: string; userId: { firstName: string; lastName: string } };
+  schoolYearId: { _id: string; name: string };
+  term: string;
+  reason: string;
+  grantedBy: { firstName: string; lastName: string };
+  createdAt: string;
+  revokedAt?: string;
+};
+export type SupportPerson = { _id: string; firstName: string; lastName: string };
+export type SupportTicketEvent = {
+  _id: string;
+  type: 'submitted' | 'assigned' | 'status_changed' | 'note';
+  actorId?: SupportPerson | null;
+  status?: 'new' | 'under_review' | 'resolved';
+  assigneeId?: SupportPerson | null;
+  message?: string;
+  createdAt: string;
+};
+export type SupportTicketRecord = {
+  _id: string;
+  ticketNumber: string;
+  anonymous: boolean;
+  category: 'suggestion' | 'complaint' | 'incident';
+  subject: string;
+  description: string;
+  status: 'new' | 'under_review' | 'resolved';
+  submitterId?: SupportPerson | null;
+  assignedTo?: SupportPerson | null;
+  events: SupportTicketEvent[];
+  createdAt: string;
+  updatedAt: string;
+};
+export type InventoryItemRecord = {
+  _id: string;
+  name: string;
+  assetTag?: string;
+  category: string;
+  itemType: 'asset' | 'supply';
+  quantity: number;
+  unit: string;
+  location: string;
+  condition: 'excellent' | 'good' | 'fair' | 'poor' | 'needs_repair';
+  reorderLevel: number;
+  notes?: string;
+  active: boolean;
+  movements: Array<{ _id: string; quantityChange: number; reason: string; actorId: string; createdAt: string }>;
+  updatedAt: string;
+};
+export type MaintenanceStatus = 'submitted' | 'approved' | 'in_progress' | 'completed' | 'rejected';
+export type MaintenanceRequestRecord = {
+  _id: string;
+  title: string;
+  category: string;
+  location: string;
+  description: string;
+  priority: 'low' | 'normal' | 'high' | 'urgent';
+  status: MaintenanceStatus;
+  assetId?: Pick<InventoryItemRecord, '_id' | 'name' | 'assetTag' | 'category' | 'location'> | null;
+  requestedBy: SupportPerson;
+  assignedTo?: SupportPerson | null;
+  approvedBy?: SupportPerson | null;
+  estimatedCost?: number;
+  actualCost?: number;
+  events: Array<{ _id: string; action: 'submitted' | 'status_changed' | 'assigned' | 'updated'; actorId: SupportPerson; status?: MaintenanceStatus; assigneeId?: SupportPerson | null; note?: string; estimatedCost?: number; actualCost?: number; createdAt: string }>;
+  createdAt: string;
+  updatedAt: string;
+};
+export type StaffClockRecord = {
+  _id: string;
+  userId: (SupportPerson & { email?: string }) | string;
+  staffId?: { employeeNumber: string; jobTitle: string; department?: string } | string | null;
+  clockInAt: string;
+  clockOutAt?: string;
+  isActive: boolean;
+  createdAt: string;
+};
+export type WelfareStudent = {
+  _id: string;
+  admissionNumber: string;
+  userId: { firstName: string; lastName: string };
+  classId?: { _id: string; name: string; level: string } | null;
+};
+export type StudentHealthRecord = {
+  _id: string;
+  studentId: WelfareStudent;
+  visitedAt: string;
+  visitReason: string;
+  medication?: string;
+  allergyNote?: string;
+  guardianSummary: string;
+  internalNotes?: string;
+  loggedBy?: SupportPerson;
+  createdAt: string;
+};
+export type StudentConductRecord = {
+  _id: string;
+  studentId: WelfareStudent;
+  classId?: string;
+  recordType: 'discipline' | 'commendation';
+  category: string;
+  occurredAt: string;
+  description: string;
+  actionTaken?: string;
+  guardianSummary: string;
+  internalNotes?: string;
+  recordedBy?: SupportPerson;
+  createdAt: string;
+};
+export type MyWelfareRecords = {
+  students: WelfareStudent[];
+  healthRecords: Array<Pick<StudentHealthRecord, '_id' | 'studentId' | 'visitedAt' | 'visitReason' | 'medication' | 'allergyNote' | 'guardianSummary'>>;
+  conductRecords: Array<Pick<StudentConductRecord, '_id' | 'studentId' | 'recordType' | 'category' | 'occurredAt' | 'guardianSummary'>>;
+};
 export type EnrollmentClass = { _id: string; name: string; level: string; schoolYearId: { _id: string; name: string; status: SchoolYear['status'] } };
 export type ClassEnrollment = { _id: string; studentId: { _id: string; admissionNumber: string; userId: { firstName: string; middleName?: string; lastName: string; loginCode: string } }; termId: string };
 export type FinanceClass = { _id: string; name: string; level: string; schoolYearId: { _id: string; name: string; status: SchoolYear['status'] } };
 export type FinanceStudent = { _id: string; admissionNumber: string; userId: { firstName: string; lastName: string }; classId?: { _id: string; name: string; level: string } };
-export type FeeStructureRecord = { _id: string; name: string; schoolYearId: { _id: string; name: string; status: SchoolYear['status'] }; classId: { _id: string; name: string; level: string }; items: Array<{ name: string; amount: number }>; totalAmount: number; dueDate: string };
+export type FeeStructureRecord = { _id: string; name: string; category: string; schoolYearId: { _id: string; name: string; status: SchoolYear['status'] }; classId: { _id: string; name: string; level: string }; items: Array<{ name: string; amount: number }>; totalAmount: number; dueDate: string };
 export type FinanceInvoice = { _id: string; studentId: FinanceStudent; feeStructureId: { _id: string; name: string; totalAmount: number }; amount: number; amountPaid: number; balance: number; status: 'unpaid' | 'partial' | 'paid' | 'overdue'; dueDate: string };
 export type StudentInvoice = { _id: string; feeStructureId: { _id: string; name: string; totalAmount: number }; amount: number; amountPaid: number; balance: number; status: 'unpaid' | 'partial' | 'paid' | 'overdue'; dueDate: string };
 export type PaymentTransaction = { _id: string; studentId: FinanceStudent | null; invoiceId: { _id: string; amount: number; amountPaid: number; balance: number; status: string; dueDate: string; feeStructureId?: { name: string } } | null; amount: number; provider: string; transactionReference: string; status: 'pending' | 'successful' | 'failed' | 'refunded'; paidAt?: string; createdAt: string };
@@ -102,6 +269,7 @@ export type StudentReportCard = {
   principalComment?: string;
   publishedAt: string;
 };
+export type BlockedReportCard = { studentId: string; studentName: string; schoolYearId: string; schoolYear: string; term: string };
 
 export type ManagedPage = {
   _id: string;
@@ -158,6 +326,26 @@ export type ManagedMedia = {
 
 export type SchoolLogo = Pick<ManagedMedia, 'url' | 'altText'>;
 
+export type AdmissionsInquiryRecord = {
+  _id: string;
+  parentName: string;
+  email?: string;
+  phone?: string;
+  yearOfEntry?: string;
+  message: string;
+  status: 'new' | 'contacted' | 'closed';
+  events: Array<{
+    _id: string;
+    type: 'submitted' | 'status_changed' | 'note';
+    actorId?: { firstName: string; lastName: string } | string | null;
+    status?: AdmissionsInquiryRecord['status'];
+    note?: string;
+    createdAt: string;
+  }>;
+  createdAt: string;
+  updatedAt: string;
+};
+
 async function request<T>(path: string, options: RequestInit = {}) {
   const token = localStorage.getItem('sapienza.token');
   const response = await fetch(`${API_URL}${path}`, {
@@ -167,6 +355,152 @@ async function request<T>(path: string, options: RequestInit = {}) {
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.error ?? 'Something went wrong');
   return data as T;
+}
+
+export function resultGatingPolicy() {
+  return request<{ rules: ResultGateRule[] }>('/finance/result-gating');
+}
+
+export function saveResultGatingPolicy(rules: ResultGateRule[]) {
+  return request<{ rules: ResultGateRule[] }>('/finance/result-gating', { method: 'PUT', body: JSON.stringify({ rules }) });
+}
+
+export type AbsenceNotificationPolicy = { enabled: boolean; channels: { inApp: boolean; email: boolean; sms: boolean } };
+export type AbsenceNotificationDelivery = {
+  studentId: string;
+  recipientId: string;
+  channel: 'in_app' | 'email' | 'sms';
+  status: 'attempting' | 'delivered' | 'accepted' | 'failed' | 'skipped';
+  outcome?: string;
+  attemptedAt?: string;
+  createdAt: string;
+};
+
+export function absenceNotificationSettings() {
+  return request<{ policy: AbsenceNotificationPolicy }>('/operations/absence-notifications');
+}
+
+export function saveAbsenceNotificationSettings(policy: AbsenceNotificationPolicy) {
+  return request<{ policy: AbsenceNotificationPolicy }>('/operations/absence-notifications', { method: 'PUT', body: JSON.stringify(policy) });
+}
+
+export function absenceNotificationDeliveries() {
+  return request<{ deliveries: AbsenceNotificationDelivery[] }>('/operations/absence-notifications/deliveries');
+}
+
+export function resultGatingExceptions() {
+  return request<{ exceptions: ResultGateExceptionRecord[] }>('/finance/result-gating/exceptions');
+}
+
+export function grantResultGatingException(input: { studentId: string; schoolYearId: string; term: string; reason: string }) {
+  return request<{ exception: ResultGateExceptionRecord }>('/finance/result-gating/exceptions', { method: 'POST', body: JSON.stringify(input) });
+}
+
+export function revokeResultGatingException(id: string) {
+  return request<{ exception: ResultGateExceptionRecord }>(`/finance/result-gating/exceptions/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
+export function createSupportTicket(input: { category: SupportTicketRecord['category']; subject: string; description: string; anonymous: boolean }) {
+  return request<{ ticket: SupportTicketRecord }>('/support/tickets', { method: 'POST', body: JSON.stringify(input) });
+}
+
+export function mySupportTickets() {
+  return request<{ tickets: SupportTicketRecord[] }>('/support/my-tickets');
+}
+
+export function supportTickets(status?: SupportTicketRecord['status']) {
+  const query = status ? `?status=${encodeURIComponent(status)}` : '';
+  return request<{ tickets: SupportTicketRecord[] }>(`/support/tickets${query}`);
+}
+
+export function assignedSupportTickets() {
+  return request<{ tickets: SupportTicketRecord[] }>('/support/assigned-tickets');
+}
+
+export function supportAssignees() {
+  return request<{ assignees: SupportPerson[] }>('/support/assignees');
+}
+
+export function updateSupportTicket(id: string, input: { status?: SupportTicketRecord['status']; assignedTo?: string | null; note?: string }) {
+  return request<{ ticket: SupportTicketRecord }>(`/support/tickets/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(input) });
+}
+
+export function inventoryItems() {
+  return request<{ items: InventoryItemRecord[] }>('/facilities/inventory/items');
+}
+
+export function createInventoryItem(input: Omit<InventoryItemRecord, '_id' | 'active' | 'movements' | 'updatedAt'>) {
+  return request<{ item: InventoryItemRecord }>('/facilities/inventory/items', { method: 'POST', body: JSON.stringify(input) });
+}
+
+export function updateInventoryItem(id: string, input: Partial<Pick<InventoryItemRecord, 'name' | 'assetTag' | 'category' | 'itemType' | 'unit' | 'location' | 'condition' | 'reorderLevel' | 'notes' | 'active'>>) {
+  return request<{ item: InventoryItemRecord }>(`/facilities/inventory/items/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(input) });
+}
+
+export function adjustInventoryItem(id: string, input: { quantityChange: number; reason: string }) {
+  return request<{ item: InventoryItemRecord }>(`/facilities/inventory/items/${encodeURIComponent(id)}/adjust`, { method: 'POST', body: JSON.stringify(input) });
+}
+
+export function createMaintenanceRequest(input: { title: string; category: string; location: string; description: string; priority: MaintenanceRequestRecord['priority']; assetId?: string; estimatedCost?: number }) {
+  return request<{ request: MaintenanceRequestRecord }>('/facilities/maintenance/requests', { method: 'POST', body: JSON.stringify(input) });
+}
+
+export function myMaintenanceRequests() {
+  return request<{ requests: MaintenanceRequestRecord[] }>('/facilities/maintenance/requests/mine');
+}
+
+export function maintenanceRequests() {
+  return request<{ requests: MaintenanceRequestRecord[] }>('/facilities/maintenance/requests');
+}
+
+export function maintenanceAssignees() {
+  return request<{ assignees: SupportPerson[] }>('/facilities/maintenance/assignees');
+}
+
+export function updateMaintenanceRequest(id: string, input: { status?: MaintenanceStatus; assignedTo?: string | null; estimatedCost?: number; actualCost?: number; note?: string }) {
+  return request<{ request: MaintenanceRequestRecord }>(`/facilities/maintenance/requests/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(input) });
+}
+
+export function myStaffClock() {
+  return request<{ activeShift: StaffClockRecord | null; recentShifts: StaffClockRecord[] }>('/staff-attendance/me');
+}
+
+export function staffClockIn() {
+  return request<{ record: StaffClockRecord }>('/staff-attendance/clock-in', { method: 'POST' });
+}
+
+export function staffClockOut() {
+  return request<{ record: StaffClockRecord }>('/staff-attendance/clock-out', { method: 'POST' });
+}
+
+export function recentStaffAttendance(hours = 24) {
+  return request<{ since: string; records: StaffClockRecord[]; currentlyClockedIn: number }>(`/staff-attendance/recent?hours=${encodeURIComponent(hours)}`);
+}
+
+export function welfareStudents(type: 'health' | 'conduct') {
+  return request<{ students: WelfareStudent[] }>(`/welfare/students?type=${encodeURIComponent(type)}`);
+}
+
+export function studentHealthRecords(studentId?: string) {
+  const query = studentId ? `?studentId=${encodeURIComponent(studentId)}` : '';
+  return request<{ records: StudentHealthRecord[] }>(`/welfare/health${query}`);
+}
+
+export function createStudentHealthRecord(input: { studentId: string; visitReason: string; medication?: string; allergyNote?: string; guardianSummary: string; internalNotes?: string }) {
+  return request<{ record: StudentHealthRecord }>('/welfare/health', { method: 'POST', body: JSON.stringify(input) });
+}
+
+export function studentConductRecords(filters: { studentId?: string; recordType?: StudentConductRecord['recordType'] } = {}) {
+  const query = new URLSearchParams(Object.entries(filters).filter((entry): entry is [string, string] => Boolean(entry[1])));
+  return request<{ records: StudentConductRecord[] }>(`/welfare/conduct${query.toString() ? `?${query}` : ''}`);
+}
+
+export function createStudentConductRecord(input: { studentId: string; recordType: StudentConductRecord['recordType']; category: string; occurredAt?: string; description: string; actionTaken?: string; guardianSummary: string; internalNotes?: string }) {
+  return request<{ record: StudentConductRecord }>('/welfare/conduct', { method: 'POST', body: JSON.stringify(input) });
+}
+
+export function myWelfareRecords() {
+  return request<MyWelfareRecords>('/welfare/mine');
 }
 
 export function login(identifier: string, password: string) {
@@ -209,13 +543,21 @@ export function adminDashboard() {
   return request<AdminDashboard>('/operations/dashboard');
 }
 
-export function recordsAttendance(filters: { classId?: string; date?: string } = {}) {
-  const query = new URLSearchParams(Object.entries(filters).filter((entry): entry is [string, string] => Boolean(entry[1]))).toString();
+export function recordsAttendance(filters: { classId?: string; date?: string; rollCall?: boolean } = {}) {
+  const query = new URLSearchParams(Object.entries(filters).filter((entry): entry is [string, string] => Boolean(entry[1])).map(([key, value]) => [key, String(value)]));
   return request<{ attendance: AttendanceRecord[] }>(`/records/attendance${query ? `?${query}` : ''}`);
 }
 
 export function saveAttendance(input: { studentId: string; classId: string; date: string; status: AttendanceRecord['status']; remarks?: string }) {
   return request<{ attendance: AttendanceRecord }>('/records/attendance', { method: 'POST', body: JSON.stringify(input) });
+}
+
+export function attendanceCommand(date: string) {
+  return request<AttendanceCommand>(`/records/attendance/command?date=${encodeURIComponent(date)}`);
+}
+
+export function saveAttendanceRollCall(input: { classId: string; date: string; entries: Array<{ studentId: string; status: AttendanceRecord['status']; remarks?: string }> }) {
+  return request<{ saved: number; date: string; classId: string }>('/records/attendance/roll-call', { method: 'POST', body: JSON.stringify(input) });
 }
 
 export function recordsAssignments(classId?: string) {
@@ -286,7 +628,7 @@ export function financePayments() {
   return request<{ payments: PaymentTransaction[] }>('/finance/payments');
 }
 
-export function createFeeStructure(input: { name: string; schoolYearId: string; classId: string; items: Array<{ name: string; amount: number }>; dueDate: string }) {
+export function createFeeStructure(input: { name: string; category: string; schoolYearId: string; classId: string; items: Array<{ name: string; amount: number }>; dueDate: string }) {
   return request<{ feeStructure: FeeStructureRecord }>('/finance/fee-structures', { method: 'POST', body: JSON.stringify(input) });
 }
 
@@ -312,6 +654,24 @@ export function verifyInvoicePayment(reference: string) {
   });
 }
 
+export function submitAdmissionsInquiry(input: { parentName: string; email?: string; phone?: string; yearOfEntry?: string; message: string }) {
+  return request<{ inquiry: { _id: string; status: AdmissionsInquiryRecord['status'] } }>('/admissions/inquiries', {
+    method: 'POST',
+    body: JSON.stringify(input)
+  });
+}
+
+export function admissionsInquiries() {
+  return request<{ inquiries: AdmissionsInquiryRecord[] }>('/admissions/inquiries');
+}
+
+export function updateAdmissionsInquiry(id: string, input: { status?: AdmissionsInquiryRecord['status']; note?: string }) {
+  return request<{ inquiry: AdmissionsInquiryRecord }>(`/admissions/inquiries/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(input)
+  });
+}
+
 export function managedUsers() {
   return request<{ users: ManagedUser[] }>('/admin/users');
 }
@@ -327,7 +687,11 @@ export function managedRoles() {
   return request<{ roles: ManagedRole[] }>('/admin/roles');
 }
 
-export type StaffRoleName = 'teacher' | 'bursar' | 'registrar' | 'secretary' | 'head_teacher' | 'school_nurse';
+export function auditLogs() {
+  return request<{ logs: AuditLogRecord[] }>('/admin/audit-logs');
+}
+
+export type StaffRoleName = 'teacher' | 'bursar' | 'registrar' | 'secretary' | 'head_teacher' | 'school_nurse' | 'pta_executive';
 
 export function createStaffAccount(input: { firstName: string; lastName: string; email: string; password: string; roleName: StaffRoleName; employeeNumber: string; jobTitle: string; department?: string; hireDate?: string }) {
   return request<{ user: { id: string; firstName: string; lastName: string; email: string } }>('/admin/users/staff', { method: 'POST', body: JSON.stringify(input) });
@@ -373,6 +737,22 @@ export function schoolStaff() {
 
 export function schoolStudents() {
   return request<{ students: SchoolStudent[] }>('/academics/students');
+}
+
+export function guardianRelationships() {
+  return request<{ relationships: GuardianRelationshipRecord[] }>('/academics/guardians');
+}
+
+export function guardianOptions() {
+  return request<{ students: GuardianOptionStudent[]; guardians: GuardianOptionUser[] }>('/academics/guardians/options');
+}
+
+export function createGuardianRelationship(input: { studentId: string; guardianId: string; relationship: string; phoneNumber?: string; isPrimaryContact: boolean }) {
+  return request<{ relationship: GuardianRelationshipRecord }>('/academics/guardians', { method: 'POST', body: JSON.stringify(input) });
+}
+
+export function updateGuardianRelationship(id: string, input: { relationship?: string; phoneNumber?: string | null; isPrimaryContact?: boolean }) {
+  return request<{ relationship: GuardianRelationshipRecord }>(`/academics/guardians/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(input) });
 }
 
 export function schoolReportCards() {
@@ -425,7 +805,7 @@ export function assignClassTeacher(classId: string, classTeacherId: string | nul
 
 export function myReportCards(filters: { schoolYearId?: string; term?: string; studentId?: string } = {}) {
   const query = new URLSearchParams(Object.entries(filters).filter((entry): entry is [string, string] => Boolean(entry[1]))).toString();
-  return request<{ reportCards: StudentReportCard[] }>(`/records/my-report-cards${query ? `?${query}` : ''}`);
+  return request<{ reportCards: StudentReportCard[]; blockedReportCards: BlockedReportCard[] }>(`/records/my-report-cards${query ? `?${query}` : ''}`);
 }
 
 export function publicContent() {

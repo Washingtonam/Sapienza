@@ -14,7 +14,11 @@ const envSchema = z.object({
   PAYSTACK_PUBLIC_KEY: z.string().optional(),
   CLOUDINARY_CLOUD_NAME: z.string().optional(),
   CLOUDINARY_API_KEY: z.string().optional(),
-  CLOUDINARY_API_SECRET: z.string().optional()
+  CLOUDINARY_API_SECRET: z.string().optional(),
+  ABSENCE_EMAIL_WEBHOOK_URL: z.string().url().optional(),
+  ABSENCE_EMAIL_WEBHOOK_TOKEN: z.string().optional(),
+  ABSENCE_SMS_WEBHOOK_URL: z.string().url().optional(),
+  ABSENCE_SMS_WEBHOOK_TOKEN: z.string().optional()
 });
 
 export const env = envSchema.parse(process.env);

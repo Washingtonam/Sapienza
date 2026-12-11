@@ -6,6 +6,7 @@ const notificationSchema = new Schema({
   title: { type: String, required: true, trim: true },
   message: { type: String, required: true },
   data: Schema.Types.Mixed,
+  dedupeKey: { type: String, sparse: true, unique: true },
   readAt: Date,
   deliveredAt: Date
 }, { timestamps: true });

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { classEnrollments, createRecordAssessment, createRecordAssignment, downloadOperationsReport, enrollmentClasses, recordsAssessments, recordsAssignments, recordsAttendance, recordsGrades, saveAttendance, saveRecordGrade, schoolSubjects, schoolYears, schoolTerms, submitRecordAssignment, type AssessmentRecord, type AttendanceRecord, type EnrollmentClass, type SchoolSubject } from './api';
+import { attendanceCommand, classEnrollments, createRecordAssessment, createRecordAssignment, downloadOperationsReport, enrollmentClasses, recordsAssessments, recordsAssignments, recordsAttendance, recordsGrades, saveAttendanceRollCall, saveRecordGrade, schoolSubjects, schoolYears, schoolTerms, submitRecordAssignment, type AssessmentRecord, type AttendanceCommand, type AttendanceRecord, type EnrollmentClass, type SchoolSubject } from './api';
 import './records-workspaces.css';
 
 type Enrollment = Awaited<ReturnType<typeof classEnrollments>>['enrollments'][number];
@@ -28,10 +28,8 @@ export function AttendanceWorkspace() {
   const [classId, setClassId] = useState('');
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
   const [attendance, setAttendance] = useState<AttendanceRecord[]>([]);
-  const [studentId, setStudentId] = useState('');
+  const [statuses, setStatuses] = useState<Record<string, AttendanceRecord['status']>>({});
   const [date, setDate] = useState(localDate());
-  const [status, setStatus] = useState<AttendanceRecord['status']>('present');
-  const [remarks, setRemarks] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -50,11 +48,14 @@ export function AttendanceWorkspace() {
     setLoading(true);
     Promise.all([
       classEnrollments(classId, selectedClass.schoolYearId._id),
-      recordsAttendance({ classId, date })
+      recordsAttendance({ classId, date, rollCall: true })
     ]).then(([roster, records]) => {
       setEnrollments(roster.enrollments);
-      setStudentId((current) => roster.enrollments.some((item) => item.studentId._id === current) ? current : roster.enrollments[0]?.studentId._id ?? '');
       setAttendance(records.attendance);
+      setStatuses(Object.fromEntries(roster.enrollments.map((item) => {
+        const existing = records.attendance.find((record) => (typeof record.studentId === 'string' ? record.studentId : record.studentId._id) === item.studentId._id);
+        return [item.studentId._id, existing?.status ?? 'present'];
+      })));
     }).catch((loadError) => setError(messageText(loadError, 'Unable to load attendance register'))).finally(() => setLoading(false));
   }, [classes, classId, date]);
 
@@ -64,10 +65,18 @@ export function AttendanceWorkspace() {
     setError('');
     setMessage('');
     try {
-      const result = await saveAttendance({ studentId, classId, date, status, remarks: remarks.trim() || undefined });
-      setAttendance((current) => [result.attendance, ...current.filter((record) => (typeof record.studentId === 'string' ? record.studentId : record.studentId._id) !== studentId)]);
-      setMessage('Attendance saved.');
-      setRemarks('');
+      const result = await saveAttendanceRollCall({
+        classId,
+        date,
+        entries: enrollments.map((item) => ({ studentId: item.studentId._id, status: statuses[item.studentId._id] ?? 'present' }))
+      });
+      setMessage(`Roll call saved for ${result.saved} students.`);
+      const selectedClass = classes.find((item) => item._id === classId);
+      if (selectedClass) {
+        const [roster, records] = await Promise.all([classEnrollments(classId, selectedClass.schoolYearId._id), recordsAttendance({ classId, date, rollCall: true })]);
+        setEnrollments(roster.enrollments);
+        setAttendance(records.attendance);
+      }
     } catch (saveError) { setError(messageText(saveError, 'Unable to save attendance')); }
     finally { setSaving(false); }
   }
@@ -78,12 +87,49 @@ export function AttendanceWorkspace() {
     <div className="records-filters"><ClassPicker classes={classes} value={classId} onChange={setClassId} /><label>Date<input type="date" value={date} onChange={(event) => setDate(event.target.value)} required /></label></div>
     {loading ? <p aria-live="polite">Loading class register...</p> : !classes.length ? <p className="records-empty">No classes are assigned to your account.</p> : !enrollments.length ? <p className="records-empty">No students are enrolled in this class for the selected school year.</p> : <>
       <form className="records-form" onSubmit={submit}>
-        <label>Student<select required value={studentId} onChange={(event) => setStudentId(event.target.value)}>{enrollments.map((item) => <option key={item.studentId._id} value={item.studentId._id}>{studentName(item)}</option>)}</select></label>
-        <label>Status<select value={status} onChange={(event) => setStatus(event.target.value as AttendanceRecord['status'])}><option value="present">Present</option><option value="absent">Absent</option><option value="late">Late</option><option value="excused">Excused</option></select></label>
-        <label className="records-wide">Remarks<input value={remarks} onChange={(event) => setRemarks(event.target.value)} /></label>
-        <button type="submit" disabled={saving || !studentId}>{saving ? 'Saving...' : 'Save attendance'}</button>
+        <div className="records-table-wrap records-wide"><table className="records-table"><thead><tr><th>Student</th><th>Status</th><th>Today</th></tr></thead><tbody>{enrollments.map((item) => {
+          const record = attendance.find((entry) => (typeof entry.studentId === 'string' ? entry.studentId : entry.studentId._id) === item.studentId._id);
+          return <tr key={item.studentId._id}><td>{studentName(item)}<small>{item.studentId.admissionNumber}</small></td><td><select aria-label={`Attendance status for ${studentName(item)}`} value={statuses[item.studentId._id] ?? 'present'} onChange={(event) => setStatuses((current) => ({ ...current, [item.studentId._id]: event.target.value as AttendanceRecord['status'] }))}><option value="present">Present</option><option value="absent">Absent</option><option value="late">Late</option><option value="excused">Excused</option></select></td><td>{record ? 'Saved' : 'Not submitted'}</td></tr>;
+        })}</tbody></table></div>
+        <button type="submit" disabled={saving || !enrollments.length}>{saving ? 'Saving roll call...' : 'Save class roll call'}</button>
       </form>
-      <div className="records-table-wrap"><table className="records-table"><thead><tr><th>Student</th><th>Status</th><th>Remarks</th></tr></thead><tbody>{attendance.map((record) => <tr key={record._id}><td>{typeof record.studentId === 'string' ? 'Student' : `${record.studentId.userId.firstName} ${record.studentId.userId.lastName}`}</td><td>{record.status}</td><td>{record.remarks || '—'}</td></tr>)}</tbody></table>{!attendance.length && <p className="records-empty">No attendance has been recorded for this date.</p>}</div>
+    </>}
+  </section>;
+}
+
+export function AttendanceCommandWorkspace() {
+  const [date, setDate] = useState(localDate());
+  const [data, setData] = useState<AttendanceCommand | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setError('');
+    attendanceCommand(date).then((result) => { if (active) setData(result); })
+      .catch((loadError) => { if (active) setError(messageText(loadError, 'Unable to load attendance command view')); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [date]);
+
+  const totals = data?.classes.reduce((sum, item) => ({
+    enrolled: sum.enrolled + item.enrolled,
+    present: sum.present + item.counts.present,
+    absent: sum.absent + item.counts.absent,
+    late: sum.late + item.counts.late,
+    excused: sum.excused + item.counts.excused,
+    unmarked: sum.unmarked + item.counts.unmarked
+  }), { enrolled: 0, present: 0, absent: 0, late: 0, excused: 0, unmarked: 0 });
+
+  return <section className="records-workspace">
+    <header className="records-heading"><div><small>ADMINISTRATIVE COMMAND CENTER</small><h2>Attendance pulse</h2><p>Class roll-call totals and students with consecutive recorded absences.</p></div></header>
+    <div className="records-filters"><label>Date<input type="date" value={date} onChange={(event) => setDate(event.target.value)} /></label></div>
+    {error && <p className="records-message error" role="alert">{error}</p>}
+    {loading ? <p className="muted" aria-live="polite">Loading attendance status...</p> : data && <>
+      <div className="results-summary"><div><small>ENROLLED</small><strong>{totals?.enrolled ?? 0}</strong></div><div><small>PRESENT</small><strong>{totals?.present ?? 0}</strong></div><div><small>ABSENT</small><strong>{totals?.absent ?? 0}</strong></div><div><small>UNMARKED</small><strong>{totals?.unmarked ?? 0}</strong></div></div>
+      <div className="records-table-wrap"><table className="records-table"><thead><tr><th>Class</th><th>Enrolled</th><th>Present</th><th>Absent</th><th>Late</th><th>Excused</th><th>Unmarked</th></tr></thead><tbody>{data.classes.map((schoolClass) => <tr key={schoolClass._id}><td><strong>{schoolClass.name}</strong><small>{schoolClass.level}</small></td><td>{schoolClass.enrolled}</td><td>{schoolClass.counts.present}</td><td>{schoolClass.counts.absent}</td><td>{schoolClass.counts.late}</td><td>{schoolClass.counts.excused}</td><td>{schoolClass.counts.unmarked}</td></tr>)}</tbody></table>{!data.classes.length && <p className="records-empty">No classes are in your authorized attendance scope.</p>}</div>
+      <section className="records-list"><header><small>FOLLOW-UP</small><h3>Consecutive absence alerts</h3></header>{data.absenceAlerts.map((alert) => <article className="records-item" key={alert.studentId}><div><small>{alert.admissionNumber}</small><h3>{alert.studentName}</h3><p>{alert.consecutiveRecordedAbsences} consecutive recorded absences</p></div>{alert.guardianContacts.length ? <ul className="records-guardian-contacts" aria-label={`Guardian contacts for ${alert.studentName}`}>{alert.guardianContacts.map((contact) => <li key={`${contact.email}-${contact.relationship}`}><strong>{contact.name}</strong><span>{contact.relationship}{contact.isPrimaryContact ? ' · Primary contact' : ''}</span>{contact.phoneNumber && <a href={`tel:${contact.phoneNumber}`}>{contact.phoneNumber}</a>}<a href={`mailto:${contact.email}`}>{contact.email}</a></li>)}</ul> : <p className="records-message">No active guardian account is linked. Update the student’s guardian records before follow-up.</p>}</article>)}{!data.absenceAlerts.length && <p className="records-empty">No students currently meet the alert threshold.</p>}</section>
     </>}
   </section>;
 }

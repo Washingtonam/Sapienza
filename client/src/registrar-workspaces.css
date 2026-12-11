@@ -19,4 +19,23 @@
 .registrar-table td small { margin-top: .25rem; color: var(--muted, #686b64); }
 .registrar-table .capitalize { text-transform: capitalize; }
 .registrar-notice { color: #286148; }
+.broadsheet-controls { display: grid; grid-template-columns: minmax(0, 1fr) minmax(200px, .7fr) auto; align-items: end; gap: .9rem; margin: 1.8rem 0 1rem; padding: 1rem 0; border-top: 2px solid #286148; border-bottom: 1px solid var(--line, #dedfd8); }
+.broadsheet-controls header { grid-column: 1 / -1; }
+.broadsheet-controls h3 { margin: .25rem 0; }
+.broadsheet-controls p { margin: .25rem 0 0; }
+.broadsheet-controls label { display: grid; gap: .4rem; color: var(--muted, #686b64); font-size: .86rem; }
+.broadsheet-controls select { box-sizing: border-box; width: 100%; min-height: 40px; border: 1px solid var(--line, #c8c9c1); background: var(--surface, #fff); color: inherit; padding: .5rem .6rem; font: inherit; }
+.broadsheet-controls>button { min-height: 40px; padding: .55rem .85rem; }
+.broadsheet-controls>button:disabled { opacity: .6; cursor: not-allowed; }
+.broadsheet-print { display: grid; gap: .8rem; margin: 1rem 0 1.8rem; padding: 1.25rem; border: 1px solid var(--line, #dedfd8); background: #fff; color: #18251f; }
+.broadsheet-heading { text-align: center; }
+.broadsheet-heading h1 { margin: .25rem 0; font-size: 1.5rem; }
+.broadsheet-heading p { margin: .2rem 0; }
+.broadsheet-table-wrap { overflow-x: auto; }
+.broadsheet-table { width: 100%; border-collapse: collapse; text-align: left; }
+.broadsheet-table th,.broadsheet-table td { padding: .45rem .5rem; border: 1px solid #9fa9a2; white-space: nowrap; }
+.broadsheet-table th { background: #edf2ed; font-size: .7rem; text-transform: uppercase; }
+.broadsheet-table td { font-size: .8rem; }
+.broadsheet-signatures { display: flex; justify-content: space-between; gap: 2rem; margin-top: 1.2rem; padding-top: .8rem; }
 @media (max-width: 720px) { .registrar-heading { align-items: stretch; flex-direction: column; } .registrar-heading input { min-width: 0; } .registrar-publish-grid { grid-template-columns: 1fr; } }
+@media (max-width: 720px) { .broadsheet-controls { grid-template-columns: 1fr; } .broadsheet-controls header { grid-column: auto; } .broadsheet-signatures { flex-direction: column; gap: 1rem; } }

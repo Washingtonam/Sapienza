@@ -8,21 +8,22 @@ const roleSchema = new Schema({
 
 export const Role = model('Role', roleSchema);
 export const defaultPermissions: Record<string, Permission[]> = {
-  super_admin: ['users:read', 'users:manage', 'roles:manage', 'audit:read', 'academics:read', 'academics:manage', 'academics:enroll', 'records:read', 'records:manage', 'records:publish', 'records:schoolwide', 'finance:read', 'finance:manage', 'cbt:read', 'cbt:manage', 'cbt:attempt', 'content:manage', 'media:manage', 'alumni:manage', 'reports:read'],
-  admin: ['users:read', 'users:manage', 'roles:manage', 'audit:read', 'academics:read', 'academics:manage', 'academics:enroll', 'records:read', 'records:manage', 'records:publish', 'records:schoolwide', 'finance:read', 'finance:manage', 'cbt:read', 'cbt:manage', 'cbt:attempt', 'content:manage', 'media:manage', 'alumni:manage', 'reports:read'],
-  head_teacher: ['academics:read', 'records:read', 'records:manage', 'records:publish', 'records:schoolwide', 'cbt:read', 'cbt:manage', 'reports:read'],
-  secretary: ['academics:read', 'academics:enroll'],
-  bursar: ['finance:read', 'finance:manage'],
-  registrar: ['academics:read', 'academics:manage', 'academics:enroll', 'records:read', 'records:manage', 'records:schoolwide'],
-  teacher: ['academics:read', 'academics:enroll', 'records:read', 'records:manage', 'cbt:read', 'cbt:manage'],
-  school_nurse: [],
+  super_admin: ['users:read', 'users:manage', 'roles:manage', 'audit:read', 'admissions:manage', 'guardians:manage', 'attendance:notifications:manage', 'academics:read', 'academics:manage', 'academics:enroll', 'records:read', 'records:manage', 'records:publish', 'records:schoolwide', 'finance:read', 'finance:manage', 'finance:gating:manage', 'cbt:read', 'cbt:manage', 'cbt:attempt', 'content:manage', 'media:manage', 'alumni:manage', 'support:manage', 'inventory:read', 'inventory:manage', 'maintenance:submit', 'maintenance:manage', 'staff:clock', 'staff:attendance:read', 'welfare:health:read', 'welfare:conduct:read', 'welfare:conduct:manage', 'reports:read'],
+  admin: ['users:read', 'users:manage', 'roles:manage', 'audit:read', 'admissions:manage', 'guardians:manage', 'attendance:notifications:manage', 'academics:read', 'academics:manage', 'academics:enroll', 'records:read', 'records:manage', 'records:publish', 'records:schoolwide', 'finance:read', 'finance:manage', 'finance:gating:manage', 'cbt:read', 'cbt:manage', 'cbt:attempt', 'content:manage', 'media:manage', 'alumni:manage', 'support:manage', 'inventory:read', 'inventory:manage', 'maintenance:submit', 'maintenance:manage', 'staff:clock', 'staff:attendance:read', 'welfare:health:read', 'welfare:conduct:read', 'welfare:conduct:manage', 'reports:read'],
+  head_teacher: ['academics:read', 'records:read', 'records:manage', 'records:publish', 'records:schoolwide', 'attendance:notifications:manage', 'cbt:read', 'cbt:manage', 'support:manage', 'inventory:read', 'inventory:manage', 'maintenance:submit', 'maintenance:manage', 'staff:clock', 'staff:attendance:read', 'welfare:health:read', 'welfare:conduct:read', 'welfare:conduct:manage', 'reports:read'],
+  secretary: ['academics:read', 'academics:enroll', 'admissions:manage', 'guardians:manage', 'support:manage', 'inventory:read', 'maintenance:submit', 'staff:clock'],
+  bursar: ['finance:read', 'finance:manage', 'inventory:read', 'inventory:manage', 'maintenance:submit', 'staff:clock'],
+  registrar: ['academics:read', 'academics:manage', 'academics:enroll', 'guardians:manage', 'records:read', 'records:manage', 'records:publish', 'records:schoolwide', 'inventory:read', 'maintenance:submit', 'staff:clock'],
+  teacher: ['academics:read', 'academics:enroll', 'records:read', 'records:manage', 'cbt:read', 'cbt:manage', 'support:assigned', 'inventory:read', 'maintenance:submit', 'staff:clock', 'welfare:conduct:read', 'welfare:conduct:manage'],
+  pta_executive: ['support:assigned'],
+  school_nurse: ['inventory:read', 'maintenance:submit', 'staff:clock', 'welfare:health:read', 'welfare:health:manage'],
   student: ['records:read', 'records:submit', 'cbt:read', 'cbt:attempt'],
   parent: [],
   alumni: ['alumni:manage']
 };
 
 export function hasIncompatibleRoleCombination(roleNames: string[]) {
-  const staffRoles = new Set(['teacher', 'bursar', 'registrar', 'secretary', 'head_teacher', 'school_nurse', 'admin', 'super_admin']);
+  const staffRoles = new Set(['teacher', 'bursar', 'registrar', 'secretary', 'head_teacher', 'school_nurse', 'pta_executive', 'admin', 'super_admin']);
   return roleNames.includes('student') && roleNames.some((name) => staffRoles.has(name));
 }
 

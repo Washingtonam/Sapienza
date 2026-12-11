@@ -1,0 +1,59 @@
+# Attendance and result clearance
+
+## Attendance command view
+
+Class teachers can submit a daily class roll call from the attendance workspace. The batch endpoint is `POST /api/records/attendance/roll-call`; it records a roll-call entry for each student and writes an audit log for each entry.
+
+Administrators with `records:read` see a daily attendance pulse directly on the **Admin dashboard**: enrolled, present, absent, late, excused, and unmarked counts per class, plus the number of consecutive-absence alerts. The selected date defaults to the school operator’s local date, and the panel refreshes every 30 seconds. The detailed attendance command view remains available for alert follow-up.
+
+The attendance command view uses `GET /api/records/attendance/command?date=YYYY-MM-DD` to show present, absent, late, and excused totals by class. It flags a student after at least two consecutive absent entries across recorded roll-call days. A day without a submitted roll call is not counted as an absence; present, late, or excused entries break the streak. Administrators and the Head Teacher can see schoolwide classes, while teachers are restricted to their class-teacher scope. An alert includes email and, when recorded, phone links for active, explicitly linked guardian accounts, ordered with primary contacts first. The route follows the same class scope as the alert list; if no guardian is linked, staff are prompted to update the student’s guardian records.
+
+Super Admins, Administrators, and the Head Teacher can configure **Absence notifications**. Notifications are disabled by default; when enabled, the in-app channel is on by default and email/SMS are opt-in. A submitted roll call with a second or later consecutive absence creates one attempt per student, recipient, absence streak, and channel. Recipients are authorized schoolwide staff, that class's class teacher, and active explicitly linked guardian accounts. In-app messages contain no student name; guardian contacts are only used for the linked student's outbound notification. `GET|PUT /api/operations/absence-notifications` manages the setting, and `GET /api/operations/absence-notifications/deliveries` shows recent outcomes to authorized administrators. A provider response is recorded as **accepted**, not delivered; missing contacts or provider configuration are recorded as skipped, and request failures as failed. Unique delivery keys prevent duplicate alerts for a streak; skipped attempts may be retried on a later roll call. Email and SMS require the corresponding `ABSENCE_EMAIL_WEBHOOK_URL` / `ABSENCE_EMAIL_WEBHOOK_TOKEN` or `ABSENCE_SMS_WEBHOOK_URL` / `ABSENCE_SMS_WEBHOOK_TOKEN` environment variables and a webhook accepting a bearer-authenticated JSON `POST` with `to`, `subject`, and `text` fields. Keep credentials in deployment configuration, never source code. No provider credentials or integration endpoint are supplied by this repository.
+
+## Configurable result clearance
+
+No fee threshold is active by default. Super Admins and Administrators can configure result-clearance rules through **Result clearance** or `GET|PUT /api/finance/result-gating`. Rules can apply globally, to a class, to a fee category, or to a class/category pair. A threshold of `0%` turns that rule off; otherwise the threshold specifies the required paid percentage. The most specific matching rule takes precedence: class/category, class, category, then global.
+
+Fee structures can be assigned a category; existing or unspecified categories use `General`. Families cannot retrieve a published report card or student grades while the effective threshold is unmet. Publishing a report card is separate from clearance. Each report card stores its class snapshot and publishing recalculates class positions among published reports for that term; equal averages share a position and the next position is skipped. Staff can download an individual report card or class broadsheet as a PDF, or continue to use the existing browser print workflow. Family report PDFs are generated only from report cards returned by the existing server-authorized, result-gated endpoint. Broadsheet PDFs contain published results only and use persisted class positions. The PDFs include configured school-name branding where available and unsigned signature lines; no signature or stamp is fabricated. If school settings cannot be loaded, the report-card screen displays a branding warning and the broadsheet download labels branding as unavailable.
+
+Authorized administrators can grant, view, or revoke student exceptions with `POST|GET /api/finance/result-gating/exceptions` and `DELETE /api/finance/result-gating/exceptions/:id`. An exception is for one student, school year, and term. A reason is required, and both grants and revocations are audit logged.
+
+## Suggestion and incident desk
+
+Authenticated school community members can submit suggestions, complaints, and incidents from **Support desk**. Submitters can choose to hide their identity from the school ticket queue; anonymous tickets remain linked to the submitter's account only for private status tracking. Ticket numbers and a timestamped activity history are created on submission.
+
+Super Admins, Administrators, the Head Teacher, and Secretary can view the queue, assign a ticket to an authorized staff account, and update its status. A resolution note is required to mark a ticket resolved. Teachers and PTA Executives can view and update tickets assigned to them, but cannot browse the full queue or reassign work. Updates are recorded in the activity history and the audit log.
+
+## Inventory and facilities maintenance
+
+Authorized staff use **Inventory** to register school assets and supplies with category, quantity, unit, location, condition, and a low-stock level. Stock receipts, usage, damage, and disposal are recorded as reason-required quantity adjustments; adjustments are rejected if they would make stock negative. Item edits, stock movements, and archival are audit logged. No purchase prices or school-specific spending rules are assumed.
+
+Staff with `maintenance:submit` can file a repair request and optionally link it to an inventory item. Super Admins, Administrators, and the Head Teacher can approve, reject, assign, and track requests through the sequence submitted → approved → in progress → completed (or rejected). Rejections and completions require a note; the manager can record an estimated cost and record actual cost when completing work. Every update is timestamped in the request history and AuditLog. Staff can review their own submitted requests; the admin overview counts unresolved maintenance.
+
+## Staff time clock
+
+Staff accounts with `staff:clock` can clock in and out from **My time clock**. Times are set by the server; staff cannot edit or backdate them, and a partial unique index prevents more than one open shift per account. Every punch is written to the audit log. The Head Teacher, Super Admin, and Administrators can view current clock-ins and recent shift history from **Staff clock-in log**; the live overview refreshes every 30 seconds. No shift schedule or lateness tolerance is configured, so the time clock records work periods only and does not apply automatic lateness or payroll rules.
+
+## Verification and external setup
+
+The API build and test suite and the frontend production build are validated locally. Automated database-backed authorization tests and a signed-in browser workflow were not run in this environment; verify the notification, family result-gating, and PDF download flows against the school's configured database before operational rollout. Configure external email/SMS webhook URLs and credentials only if those channels are enabled. The existing time-clock behavior requires no schedule configuration.
+
+## Student health and conduct records
+
+The School Nurse can create health-visit records, including visit reason, medication, allergy/care notes, a parent-facing update, and a separate restricted clinical note. Health records are append-only and creation is audit logged without copying clinical note contents into the audit log. Administrators and the Head Teacher can review the protected health log; only the Nurse can create entries. A linked parent/guardian or the student can view the family-safe health trail, but never the restricted clinical note.
+
+Teachers can create discipline and commendation records only for students in their assigned classes; the Head Teacher and Administrators can review and manage schoolwide conduct records. Every conduct record requires a parent/guardian summary and is audit logged. Family accounts see that summary rather than restricted staff notes or internal incident details. Family access is resolved from the student’s own account or an explicitly recorded `StudentGuardian` relationship.
+
+## Audit trail
+
+Administrators with `audit:read` can review **Audit trail** from the admin navigation. It shows the latest 100 activity records with the actor, action, record type, record ID, and timestamp, refreshes every 30 seconds, and supports searching those recent entries. The screen does not display raw before/after payloads.
+
+## Admissions inquiries
+
+Prospective families can submit an initial question from the public **Admissions** page. The form collects a parent/guardian name, an email address or phone number, an optional intended year/class of entry, and the question; it does not request the child's name or sensitive records. Submissions are available only to users with `admissions:manage` (the Secretary, Administrators, and Super Admins by default). Staff can search the queue, record follow-up notes, and move inquiries through New, Contacted, and Closed; closing requires a note. Status changes and submissions are audit logged without copying contact details or message contents into the audit record.
+
+The admin dashboard counts new admissions inquiries that still need an initial response and links directly to the restricted inquiry queue.
+
+## Guardian contact records
+
+The Secretary, Registrar, Administrators, and Super Admins can manage active student-to-parent account links from **Guardian contacts**. Each link stores the relationship, optional phone number, and primary-contact flag; existing links can be updated. New links require an active parent account and an active student. The list and updates are permission-protected by `guardians:manage`. Phone numbers are not copied into audit entries. Attendance follow-up only exposes these linked contact methods for students already visible within the staff member’s authorized class scope.

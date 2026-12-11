@@ -13,7 +13,14 @@ const router = Router();
 router.use(authenticate);
 
 router.get('/audit-logs', requirePermission('audit:read'), async (request, response, next) => {
-  try { response.json({ logs: await AuditLog.find().sort({ createdAt: -1 }).limit(100).lean() }); } catch (error) { next(error); }
+  try {
+    const logs = await AuditLog.find()
+      .populate('actorId', 'firstName lastName')
+      .sort({ createdAt: -1 })
+      .limit(100)
+      .lean();
+    response.json({ logs });
+  } catch (error) { next(error); }
 });
 
 router.get('/users', requirePermission('users:read'), async (_request, response, next) => {
@@ -31,7 +38,7 @@ router.post('/users/staff', requirePermission('users:manage'), async (request: A
       lastName: z.string().trim().min(1),
       email: z.string().email(),
       password: z.string().min(8),
-      roleName: z.enum(['teacher', 'bursar', 'registrar', 'secretary', 'head_teacher', 'school_nurse']),
+      roleName: z.enum(['teacher', 'bursar', 'registrar', 'secretary', 'head_teacher', 'school_nurse', 'pta_executive']),
       employeeNumber: z.string().trim().min(1),
       jobTitle: z.string().trim().min(1),
       department: z.string().trim().optional(),
