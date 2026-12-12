@@ -58,7 +58,7 @@ async function findActiveTeacherStaff(staffId: string) {
   const teacherRole = await Role.findOne({ name: 'teacher' }).select('_id');
   if (!teacherRole) return null;
   const staff = await Staff.findOne({ _id: staffId, employmentStatus: 'active' }).select('_id userId');
-  if (!staff || !await User.exists({ _id: staff.userId, roleIds: teacherRole._id })) return null;
+  if (!staff || !await User.exists({ _id: staff.userId, roleIds: teacherRole._id, status: 'active' })) return null;
   return staff;
 }
 
@@ -207,7 +207,7 @@ router.get('/classes', requirePermission('academics:read'), async (request: Auth
 router.get('/teachers', requirePermission('academics:manage'), async (_request, response, next) => {
   try {
     const teacherRole = await Role.findOne({ name: 'teacher' }).select('_id');
-    const teacherUsers = teacherRole ? await User.find({ roleIds: teacherRole._id }).distinct('_id') : [];
+    const teacherUsers = teacherRole ? await User.find({ roleIds: teacherRole._id, status: 'active' }).distinct('_id') : [];
     const teachers = await Staff.find({ userId: { $in: teacherUsers }, employmentStatus: 'active' }).populate('userId', 'firstName lastName').sort({ employeeNumber: 1 }).lean();
     response.json({ teachers });
   } catch (error) { next(error); }
@@ -355,9 +355,11 @@ router.patch('/students/:id/password', requirePermission('academics:manage'), as
     const input = studentPasswordInput.parse(request.body);
     const student = await Student.findById(request.params.id).select('userId');
     if (!student) { response.status(404).json({ error: 'Student not found' }); return; }
-    const user = await User.findById(student.userId).select('+passwordHash');
+    const user = await User.findById(student.userId).select('+passwordHash authVersion');
     if (!user) { response.status(404).json({ error: 'Student account not found' }); return; }
     user.passwordHash = await bcrypt.hash(input.password, 12);
+    user.mustChangePassword = true;
+    user.authVersion = (user.authVersion ?? 0) + 1;
     await user.save();
     await writeAuditLog({ request, actorId: request.user!.id, action: 'student.password_reset', entityType: 'Student', entityId: student.id, after: { userId: user.id } });
     response.json({ success: true });
@@ -421,6 +423,7 @@ router.post('/enrollments', requirePermission('academics:enroll'), async (reques
       email: `${loginCode.toLowerCase()}@student.sapienza.invalid`,
       loginCode,
       passwordHash: await bcrypt.hash(input.password, 12),
+      mustChangePassword: true,
       firstName: input.firstName,
       ...(input.middleName ? { middleName: input.middleName } : {}),
       lastName: input.lastName,
@@ -519,6 +522,23 @@ router.post('/staff', requirePermission('academics:manage'), async (request: Aut
     const input = staffInput.parse(request.body);
     const user = await User.findById(input.userId).select('_id');
     if (!user) { response.status(404).json({ error: 'Staff user account not found' }); return; }
+    const existingStaff = await Staff.findOne({ userId: input.userId });
+    if (existingStaff) {
+      if (existingStaff.employmentStatus !== 'ended') {
+        response.status(409).json({ error: 'This account already has a staff profile that is not ended' });
+        return;
+      }
+      const before = { employeeNumber: existingStaff.employeeNumber, jobTitle: existingStaff.jobTitle, employmentStatus: existingStaff.employmentStatus };
+      existingStaff.employeeNumber = input.employeeNumber;
+      existingStaff.jobTitle = input.jobTitle;
+      existingStaff.department = input.department;
+      existingStaff.hireDate = input.hireDate;
+      existingStaff.employmentStatus = 'active';
+      await existingStaff.save();
+      await writeAuditLog({ request, actorId: request.user!.id, action: 'staff.reactivated', entityType: 'Staff', entityId: existingStaff.id, before, after: { employeeNumber: existingStaff.employeeNumber, jobTitle: existingStaff.jobTitle, employmentStatus: existingStaff.employmentStatus } });
+      response.json({ staff: existingStaff });
+      return;
+    }
     const staff = await Staff.create(input);
     await writeAuditLog({ request, actorId: request.user!.id, action: 'staff.created', entityType: 'Staff', entityId: staff.id, after: input });
     response.status(201).json({ staff });

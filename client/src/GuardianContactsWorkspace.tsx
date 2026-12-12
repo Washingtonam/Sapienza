@@ -8,6 +8,7 @@ import {
   type GuardianOptionUser,
   type GuardianRelationshipRecord
 } from './api';
+import { downloadCsv, parseCsv } from './csv-utils';
 import './guardian-contacts.css';
 
 type ContactDraft = { relationship: string; phoneNumber: string; isPrimaryContact: boolean };
@@ -29,6 +30,7 @@ export function GuardianContactsWorkspace() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [savingId, setSavingId] = useState('');
+  const [bulkImporting, setBulkImporting] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
@@ -102,6 +104,66 @@ export function GuardianContactsWorkspace() {
     }
   }
 
+  async function importRelationships(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    setBulkImporting(true);
+    setError('');
+    setNotice('');
+    try {
+      const rows = parseCsv(await file.text());
+      const headers = rows.shift()?.map((header) => header.trim().toLowerCase().replace(/[\s_-]/g, '')) ?? [];
+      const requiredHeaders = ['studentadmissionnumber', 'guardianemail', 'relationship'];
+      const missingHeaders = requiredHeaders.filter((header) => !headers.includes(header));
+      if (missingHeaders.length) throw new Error(`Missing required CSV columns: ${missingHeaders.join(', ')}`);
+      if (!rows.length) throw new Error('The CSV has no guardian contact rows');
+      if (rows.length > 250) throw new Error('Import up to 250 guardian links at a time');
+      if (!window.confirm(`Import up to ${rows.length} student-family links? Existing links will be skipped and reported.`)) return;
+
+      const failures: string[] = [];
+      const linkedPairs = new Set(relationships.map((record) => `${record.studentId._id}:${record.guardianId._id}`));
+      let linkedCount = 0;
+      for (const [index, values] of rows.entries()) {
+        const row = Object.fromEntries(headers.map((header, column) => [header, values[column] ?? '']));
+        const student = students.find((item) => item.admissionNumber.toLowerCase() === row.studentadmissionnumber.toLowerCase());
+        const guardian = guardians.find((item) => item.email.toLowerCase() === row.guardianemail.toLowerCase());
+        if (!student || !guardian || !row.relationship) {
+          failures.push(`Row ${index + 2}: ${!student ? 'student admission number not found' : !guardian ? 'active parent account email not found' : 'relationship is required'}`);
+          continue;
+        }
+        const pair = `${student._id}:${guardian._id}`;
+        if (linkedPairs.has(pair)) {
+          failures.push(`Row ${index + 2}: this guardian is already linked to that student`);
+          continue;
+        }
+        try {
+          const primaryValue = (row.isprimarycontact ?? '').toLowerCase();
+          await createGuardianRelationship({
+            studentId: student._id,
+            guardianId: guardian._id,
+            relationship: row.relationship,
+            ...(row.phonenumber ? { phoneNumber: row.phonenumber } : {}),
+            isPrimaryContact: ['true', 'yes', '1'].includes(primaryValue)
+          });
+          linkedPairs.add(pair);
+          linkedCount += 1;
+        } catch (importError) {
+          failures.push(`Row ${index + 2}: ${importError instanceof Error ? importError.message : 'Unable to link guardian'}`);
+        }
+      }
+
+      const failureSummary = failures.slice(0, 6).join('; ');
+      const remainingFailures = failures.length > 6 ? `; and ${failures.length - 6} more` : '';
+      setNotice(`${linkedCount} guardian link${linkedCount === 1 ? '' : 's'} created.${failures.length ? ` ${failures.length} row${failures.length === 1 ? '' : 's'} need attention: ${failureSummary}${remainingFailures}` : ''}`);
+      setRefreshKey((key) => key + 1);
+    } catch (importError) {
+      setError(importError instanceof Error ? importError.message : 'Unable to import guardian contacts');
+    } finally {
+      setBulkImporting(false);
+    }
+  }
+
   const isAlreadyLinked = (candidateId: string) => relationships.some((record) =>
     record.studentId._id === studentId && record.guardianId._id === candidateId
   );
@@ -123,6 +185,11 @@ export function GuardianContactsWorkspace() {
       <button type="submit" disabled={saving || !studentId || !guardianId}>{saving ? 'Saving...' : 'Add guardian'}</button>
       {!guardians.length && <p className="guardian-contacts-hint">No active parent accounts are available. An administrator must provision a parent account before it can be linked.</p>}
     </form>
+    <section className="guardian-contact-list guardian-contact-import">
+      <header><small>BULK ONBOARDING</small><h3>Import student-family links</h3></header>
+      <p className="guardian-contacts-hint">Use the student's admission number and the email of an existing parent account. Download the parent-account roster from Users &amp; roles to create accounts first.</p>
+      <div className="guardian-import-actions"><button type="button" onClick={() => downloadCsv('student-guardian-template.csv', [['studentAdmissionNumber', 'guardianEmail', 'relationship', 'phoneNumber', 'isPrimaryContact']])}>Download guardian-link template</button><label>Choose completed CSV<input type="file" accept=".csv,text/csv" onChange={(event) => void importRelationships(event)} disabled={bulkImporting || loading || !students.length || !guardians.length} /></label></div>
+    </section>
     <section className="guardian-contact-list">
       <header><small>ACTIVE STUDENTS</small><h3>Linked contacts</h3></header>
       {loading && !relationships.length ? <p className="guardian-contacts-hint" aria-live="polite">Loading guardian records...</p> : relationships.length ? relationships.map((record) => {

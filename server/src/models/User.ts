@@ -8,6 +8,8 @@ const userSchema = new Schema({
   middleName: { type: String, trim: true },
   lastName: { type: String, required: true, trim: true },
   status: { type: String, enum: ['active', 'suspended', 'archived'], default: 'active' },
+  mustChangePassword: { type: Boolean, default: false },
+  authVersion: { type: Number, default: 0 },
   roleIds: [{ type: Schema.Types.ObjectId, ref: 'Role', required: true }],
   lastLoginAt: Date
 }, { timestamps: true });

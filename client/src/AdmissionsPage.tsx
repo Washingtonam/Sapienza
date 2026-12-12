@@ -54,7 +54,7 @@ export function PublicAdmissionsPage() {
 
   return <section className="admissions admissions-page">
     <small>ADMISSIONS</small>
-    <h2>Begin your Sapienza journey.</h2>
+    <h2>Begin your school journey.</h2>
     <p>Ask our admissions team about the application process, school programmes, or entry planning. A team member can follow up using the contact detail you provide.</p>
     <form className="admissions-inquiry-form" onSubmit={(event) => void submit(event)}>
       <label>Parent or guardian name<input value={draft.parentName} onChange={(event) => setDraft((current) => ({ ...current, parentName: event.target.value }))} autoComplete="name" minLength={2} maxLength={120} required /></label>

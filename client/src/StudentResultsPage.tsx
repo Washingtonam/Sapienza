@@ -6,7 +6,7 @@ import './student-results-print.css';
 export function StudentResultsPage() {
   const [reportCards, setReportCards] = useState<StudentReportCard[]>([]);
   const [blockedReportCards, setBlockedReportCards] = useState<BlockedReportCard[]>([]);
-  const [schoolName, setSchoolName] = useState('SAPIENZA Catholic School');
+  const [schoolName, setSchoolName] = useState('School Name · Tagline');
   const [schoolCrest, setSchoolCrest] = useState('');
   const [printBrandingError, setPrintBrandingError] = useState('');
   const [studentId, setStudentId] = useState('');

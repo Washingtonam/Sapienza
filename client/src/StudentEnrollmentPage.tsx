@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { classEnrollments, currentUser, enrollmentClasses, enrollStudent, reenrollStudent, schoolTerms, updateStudentPassword, type ClassEnrollment, type EnrollmentClass, type SchoolTerm } from './api';
+import { downloadCsv, parseCsv } from './csv-utils';
+import { generateTemporaryPassword } from './temporary-password';
 import './student-enrollment.css';
 
 function localDateInput() {
@@ -8,49 +10,8 @@ function localDateInput() {
   return date.toISOString().slice(0, 10);
 }
 
-function parseCsv(source: string) {
-  const rows: string[][] = [];
-  let row: string[] = [];
-  let cell = '';
-  let quoted = false;
-  const text = source.replace(/^\uFEFF/, '');
-  for (let index = 0; index < text.length; index += 1) {
-    const character = text[index];
-    if (quoted && character === '"' && text[index + 1] === '"') { cell += '"'; index += 1; }
-    else if (character === '"') quoted = !quoted;
-    else if (character === ',' && !quoted) { row.push(cell.trim()); cell = ''; }
-    else if ((character === '\n' || character === '\r') && !quoted) {
-      if (character === '\r' && text[index + 1] === '\n') index += 1;
-      row.push(cell.trim());
-      if (row.some(Boolean)) rows.push(row);
-      row = []; cell = '';
-    } else cell += character;
-  }
-  if (quoted) throw new Error('The CSV contains an unclosed quoted value');
-  row.push(cell.trim());
-  if (row.some(Boolean)) rows.push(row);
-  return rows;
-}
-
-function csvCell(value: string) {
-  const safeValue = /^[\t\r ]*[=+\-@]/.test(value) ? `'${value}` : value;
-  return `"${safeValue.replace(/"/g, '""')}"`;
-}
-
-function downloadCsv(filename: string, rows: string[][]) {
-  const content = rows.map((row) => row.map(csvCell).join(',')).join('\r\n');
-  const url = URL.createObjectURL(new Blob([content], { type: 'text/csv;charset=utf-8' }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  document.body.append(link);
-  link.click();
-  link.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 0);
-}
-
 function temporaryPassword() {
-  return `Sap-${crypto.randomUUID().replace(/-/g, '')}`;
+  return generateTemporaryPassword();
 }
 
 export function StudentEnrollmentPage() {
@@ -165,6 +126,7 @@ export function StudentEnrollmentPage() {
       if (missingHeaders.length) throw new Error(`Missing required CSV columns: ${missingHeaders.join(', ')}`);
       if (!rows.length) throw new Error('The CSV has no student rows');
       if (rows.length > 250) throw new Error('Import up to 250 students at a time');
+      if (!window.confirm(`Import up to ${rows.length} students into ${selectedClass.name} for ${selectedTermId ? terms.find((term) => term._id === selectedTermId)?.name : 'the selected term'}? Temporary credentials will be downloaded separately.`)) return;
 
       const imported: string[][] = [['firstName', 'middleName', 'lastName', 'loginCode', 'temporaryPassword']];
       const failures: string[] = [];
@@ -231,7 +193,7 @@ export function StudentEnrollmentPage() {
     setPasswordMessage('');
     try {
       await updateStudentPassword(studentId, newStudentPassword);
-      setPasswordMessage('Student password updated. Share it securely with the student.');
+      setPasswordMessage('Temporary student password updated. The student must change it at next sign-in.');
       setEditingPasswordId('');
       setNewStudentPassword('');
     } catch (passwordError) {

@@ -79,7 +79,30 @@ router.post('/login', async (request, response, next) => {
     await user.save();
     const token = createAccessToken({ id: String(user._id), email: user.email, roleIds: user.roleIds });
     await writeAuditLog({ request, actorId: String(user._id), action: 'user.logged_in', entityType: 'User', entityId: String(user._id) });
-    response.json({ token, user: { id: user.id, email: user.email, firstName: user.firstName, lastName: user.lastName } });
+    response.json({ token, user: { id: user.id, email: user.email, firstName: user.firstName, lastName: user.lastName, mustChangePassword: user.mustChangePassword } });
+  } catch (error) { next(error); }
+});
+
+router.put('/password', authenticate, async (request: AuthenticatedRequest, response, next) => {
+  try {
+    const input = z.object({ currentPassword: z.string().min(1), newPassword: z.string().min(8) }).parse(request.body);
+    const user = await User.findById(request.user!.id).select('+passwordHash authVersion');
+    if (!user || user.status !== 'active') { response.status(401).json({ error: 'Account unavailable' }); return; }
+    if (!await bcrypt.compare(input.currentPassword, user.passwordHash)) {
+      response.status(400).json({ error: 'Current password is incorrect' });
+      return;
+    }
+    if (await bcrypt.compare(input.newPassword, user.passwordHash)) {
+      response.status(400).json({ error: 'Choose a password different from your current password' });
+      return;
+    }
+    user.passwordHash = await bcrypt.hash(input.newPassword, 12);
+    user.mustChangePassword = false;
+    user.authVersion = (user.authVersion ?? 0) + 1;
+    await user.save();
+    await writeAuditLog({ request, actorId: user.id, action: 'user.password_changed', entityType: 'User', entityId: user.id });
+    const token = createAccessToken({ id: user.id, email: user.email, roleIds: user.roleIds, authVersion: user.authVersion });
+    response.json({ success: true, token });
   } catch (error) { next(error); }
 });
 
@@ -87,7 +110,7 @@ router.get('/me', authenticate, async (request: AuthenticatedRequest, response, 
   try {
     const user = await User.findById(request.user!.id).populate('roleIds', 'name permissions').lean();
     if (!user || user.status !== 'active') { response.status(401).json({ error: 'Account unavailable' }); return; }
-    response.json({ user: { id: user._id, email: user.email, firstName: user.firstName, lastName: user.lastName, roles: user.roleIds } });
+    response.json({ user: { id: user._id, email: user.email, firstName: user.firstName, lastName: user.lastName, mustChangePassword: user.mustChangePassword, roles: user.roleIds } });
   } catch (error) { next(error); }
 });
 

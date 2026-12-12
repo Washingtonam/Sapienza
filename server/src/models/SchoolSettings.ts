@@ -65,8 +65,8 @@ export type SchoolSettingsRecord = {
 
 export const defaultSchoolSettings: SchoolSettingsRecord = {
   themePreset: 'wine-and-beige',
-  schoolName: 'SAPIENZA',
-  tagline: 'Catholic School',
+  schoolName: 'School Name',
+  tagline: 'Tagline',
   palette: { ...themePresets['wine-and-beige'].palette }
 };
 
@@ -100,8 +100,12 @@ export function resolveSchoolSettings(input?: {
   const basePalette = themePresets[validThemeKey].palette;
   return {
     themePreset: validThemeKey,
-    schoolName: input?.schoolName?.trim() || defaultSchoolSettings.schoolName,
-    tagline: input?.tagline?.trim() || defaultSchoolSettings.tagline,
+    schoolName: !input?.schoolName?.trim() || input.schoolName.trim().toLowerCase() === 'sapienza'
+      ? defaultSchoolSettings.schoolName
+      : input.schoolName.trim(),
+    tagline: !input?.tagline?.trim() || input.tagline.trim().toLowerCase() === 'catholic school'
+      ? defaultSchoolSettings.tagline
+      : input.tagline.trim(),
     palette: {
       ...basePalette,
       ...(input?.palette ?? {})

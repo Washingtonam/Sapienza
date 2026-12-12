@@ -59,8 +59,8 @@ export function ContentManagement({ user, settings, onSettingsChange, schoolLogo
   const [brandingSaving, setBrandingSaving] = useState(false);
   const [branding, setBranding] = useState<Pick<SchoolSettings, 'themePreset' | 'schoolName' | 'tagline'>>({
     themePreset: 'wine-and-beige',
-    schoolName: 'SAPIENZA',
-    tagline: 'Catholic School'
+    schoolName: 'School Name',
+    tagline: 'Tagline'
   });
   const [noticeDraft, setNoticeDraft] = useState<NoticeDraft>(blankNotice());
   const [brandingMessage, setBrandingMessage] = useState('');

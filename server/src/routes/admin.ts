@@ -12,6 +12,15 @@ import type { AuthenticatedRequest } from '../types/auth.js';
 const router = Router();
 router.use(authenticate);
 
+async function isSuperAdminAccount(userId: string) {
+  const superAdminRole = await Role.findOne({ name: 'super_admin' }).select('_id');
+  return Boolean(superAdminRole && await User.exists({ _id: userId, roleIds: superAdminRole._id }));
+}
+
+async function isSuperAdminActor(roleIds: unknown[]) {
+  return Boolean(await Role.exists({ _id: { $in: roleIds }, name: 'super_admin' }));
+}
+
 router.get('/audit-logs', requirePermission('audit:read'), async (request, response, next) => {
   try {
     const logs = await AuditLog.find()
@@ -25,8 +34,18 @@ router.get('/audit-logs', requirePermission('audit:read'), async (request, respo
 
 router.get('/users', requirePermission('users:read'), async (_request, response, next) => {
   try {
-    const users = await User.find().select('firstName lastName email loginCode status roleIds').populate('roleIds', 'name').sort({ lastName: 1, firstName: 1 }).lean();
+    const users = await User.find().select('firstName lastName email loginCode status mustChangePassword roleIds').populate('roleIds', 'name').sort({ lastName: 1, firstName: 1 }).lean();
     response.json({ users });
+  } catch (error) { next(error); }
+});
+
+router.get('/staff', requirePermission('users:read'), async (_request, response, next) => {
+  try {
+    const staff = await Staff.find()
+      .populate('userId', 'firstName lastName email')
+      .sort({ employeeNumber: 1 })
+      .lean();
+    response.json({ staff });
   } catch (error) { next(error); }
 });
 
@@ -58,6 +77,8 @@ router.post('/users/staff', requirePermission('users:manage'), async (request: A
       roleIds: [role._id]
     });
     userId = user.id;
+    user.mustChangePassword = true;
+    await user.save();
     const staff = await Staff.create({ userId: user._id, employeeNumber: input.employeeNumber, jobTitle: input.jobTitle, department: input.department, hireDate: input.hireDate });
     await writeAuditLog({ request, actorId: request.user!.id, action: 'staff.account_created', entityType: 'Staff', entityId: staff.id, after: { userId: user.id, email: user.email, role: input.roleName, employeeNumber: staff.employeeNumber, jobTitle: staff.jobTitle } });
     response.status(201).json({ user: { id: user.id, firstName: user.firstName, lastName: user.lastName, email: user.email }, staff });
@@ -68,6 +89,92 @@ router.post('/users/staff', requirePermission('users:manage'), async (request: A
     }
     next(error);
   }
+});
+
+router.post('/users/parents', requirePermission('users:manage'), async (request: AuthenticatedRequest, response, next) => {
+  let userId: string | undefined;
+  try {
+    const input = z.object({
+      firstName: z.string().trim().min(1),
+      lastName: z.string().trim().min(1),
+      email: z.string().email(),
+      password: z.string().min(8)
+    }).parse(request.body);
+    const [existing, role] = await Promise.all([
+      User.findOne({ email: input.email.toLowerCase() }).select('_id'),
+      Role.findOne({ name: 'parent' }).select('_id')
+    ]);
+    if (existing) { response.status(409).json({ error: 'An account with that email already exists' }); return; }
+    if (!role) { response.status(500).json({ error: 'Parent role is not configured' }); return; }
+    const user = await User.create({
+      firstName: input.firstName,
+      lastName: input.lastName,
+      email: input.email.toLowerCase(),
+      passwordHash: await bcrypt.hash(input.password, 12),
+      roleIds: [role._id],
+      mustChangePassword: true
+    });
+    userId = user.id;
+    await writeAuditLog({ request, actorId: request.user!.id, action: 'parent.account_created', entityType: 'User', entityId: user.id, after: { email: user.email } });
+    response.status(201).json({ user: { id: user.id, firstName: user.firstName, lastName: user.lastName, email: user.email } });
+  } catch (error) {
+    if (userId) await User.findByIdAndDelete(userId);
+    next(error);
+  }
+});
+
+router.patch('/users/:id/password', requirePermission('users:manage'), async (request: AuthenticatedRequest, response, next) => {
+  try {
+    const input = z.object({ password: z.string().min(8) }).parse(request.body);
+    const targetUserId = request.params.id;
+    if (typeof targetUserId !== 'string') {
+      response.status(400).json({ error: 'Invalid user ID' });
+      return;
+    }
+    if (targetUserId === request.user!.id) {
+      response.status(400).json({ error: 'Use the password-change screen to update your own password' });
+      return;
+    }
+    if (await isSuperAdminAccount(targetUserId) && !await isSuperAdminActor(request.user!.roleIds)) {
+      response.status(403).json({ error: 'Only a Super Admin can reset another Super Admin password' });
+      return;
+    }
+    const user = await User.findById(targetUserId).select('+passwordHash authVersion');
+    if (!user) { response.status(404).json({ error: 'User not found' }); return; }
+    user.passwordHash = await bcrypt.hash(input.password, 12);
+    user.mustChangePassword = true;
+    user.authVersion = (user.authVersion ?? 0) + 1;
+    await user.save();
+    await writeAuditLog({ request, actorId: request.user!.id, action: 'user.password_reset', entityType: 'User', entityId: user.id });
+    response.json({ success: true });
+  } catch (error) { next(error); }
+});
+
+router.patch('/users/:id/status', requirePermission('users:manage'), async (request: AuthenticatedRequest, response, next) => {
+  try {
+    const input = z.object({ status: z.enum(['active', 'suspended', 'archived']) }).parse(request.body);
+    const targetUserId = request.params.id;
+    if (typeof targetUserId !== 'string') {
+      response.status(400).json({ error: 'Invalid user ID' });
+      return;
+    }
+    if (targetUserId === request.user!.id && input.status !== 'active') {
+      response.status(400).json({ error: 'You cannot suspend or archive your own account' });
+      return;
+    }
+    if (await isSuperAdminAccount(targetUserId) && !await isSuperAdminActor(request.user!.roleIds)) {
+      response.status(403).json({ error: 'Only a Super Admin can change another Super Admin account status' });
+      return;
+    }
+    const user = await User.findById(targetUserId).select('status authVersion');
+    if (!user) { response.status(404).json({ error: 'User not found' }); return; }
+    const before = user.status;
+    user.status = input.status;
+    user.authVersion = (user.authVersion ?? 0) + 1;
+    await user.save();
+    await writeAuditLog({ request, actorId: request.user!.id, action: 'user.status_updated', entityType: 'User', entityId: user.id, before: { status: before }, after: { status: user.status } });
+    response.json({ userId: user.id, status: user.status });
+  } catch (error) { next(error); }
 });
 
 router.get('/roles', requirePermission('users:read'), async (request: AuthenticatedRequest, response, next) => {
@@ -89,6 +196,10 @@ router.patch('/users/:id/roles', requirePermission('users:manage'), async (reque
     if (!isSuperAdmin && roles.some((role) => role.name === 'super_admin' || role.name === 'admin')) { response.status(403).json({ error: 'Only a super admin can assign administrator roles' }); return; }
     if (hasIncompatibleRoleCombination(roles.map((role) => role.name))) {
       response.status(400).json({ error: 'Student and staff roles cannot be assigned to the same account' });
+      return;
+    }
+    if (roles.some((role) => role.name === 'teacher') && !await Staff.exists({ userId: user._id, employmentStatus: 'active' })) {
+      response.status(400).json({ error: 'Create an active staff profile before assigning the teacher role' });
       return;
     }
     const before = user.roleIds.map(String);

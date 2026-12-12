@@ -48,6 +48,14 @@ Teachers can create discipline and commendation records only for students in the
 
 Administrators with `audit:read` can review **Audit trail** from the admin navigation. It shows the latest 100 activity records with the actor, action, record type, record ID, and timestamp, refreshes every 30 seconds, and supports searching those recent entries. The screen does not display raw before/after payloads.
 
+## User registers and account onboarding
+
+Administrators can open **Registers** to browse accounts by role, or use **Users & roles** to update role assignments, reset passwords, suspend accounts, and archive accounts. Archiving disables sign-in while preserving historical records; accounts are not hard-deleted from this workflow. Assigning the Teacher role requires an active staff profile because class-teacher assignment and academic access are linked to that profile.
+
+Staff and parent/guardian CSV roster templates are available from **Users & roles**. Staff rows include first name, last name, email, employee number, role, job title, department, and optional hire date. Parent/guardian account rows include first name, last name, and email; link imported accounts to students separately through **Guardian contacts**, using the student admission number and guardian email. Student registration has its own class/session-aware CSV template in the student register.
+
+Bulk onboarding generates temporary passwords and downloads them in a separate credentials CSV. Store and share that file securely, then delete local copies after distribution. Temporary passwords must be changed at first sign-in; protected API operations remain blocked until the user completes the password change. Administrators can issue a new temporary password from **Users & roles**; it is only shown at reset time and is never retrievable from the account record. Password resets and account-status changes revoke existing sessions.
+
 ## Admissions inquiries
 
 Prospective families can submit an initial question from the public **Admissions** page. The form collects a parent/guardian name, an email address or phone number, an optional intended year/class of entry, and the question; it does not request the child's name or sensitive records. Submissions are available only to users with `admissions:manage` (the Secretary, Administrators, and Super Admins by default). Staff can search the queue, record follow-up notes, and move inquiries through New, Contacted, and Closed; closing requires a note. Status changes and submissions are audit logged without copying contact details or message contents into the audit record.

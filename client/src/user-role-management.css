@@ -13,4 +13,17 @@
 .role-checkboxes { display: grid; grid-template-columns: repeat(2, minmax(115px, 1fr)); gap: .55rem .8rem; }
 .role-checkboxes label { display: flex; align-items: center; gap: .45rem; text-transform: capitalize; white-space: nowrap; }
 .role-management-notice { color: #286148; }
+.temporary-credential { display: grid; gap: .55rem; margin: 0 0 1rem; padding: 1rem; border: 1px solid var(--line, #c8c9c1); background: var(--surface, #fff); }
+.temporary-credential code { width: fit-content; padding: .45rem .6rem; background: var(--color-secondary, #f4e9d8); font-size: 1rem; user-select: all; }
+.temporary-credential small { color: var(--muted, #686b64); }
+.temporary-password-control, .staff-roster-actions { display: flex; align-items: center; gap: .5rem; }
+.temporary-password-control input { min-width: 0; flex: 1; }
+.staff-roster-actions label { display: grid; gap: .4rem; }
+.user-account-actions { min-width: 190px; }
+.user-account-actions button { margin: 0 .25rem .35rem 0; }
+.existing-staff-profile { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: .8rem; margin: 1rem 0; padding: 1rem; border: 1px solid var(--line, #dedfd8); background: var(--surface, #fff); }
+.existing-staff-profile header { grid-column: 1 / -1; }
+.existing-staff-profile h3 { margin: .2rem 0; }
+.existing-staff-profile label { display: grid; gap: .35rem; }
+.existing-staff-profile button { width: fit-content; align-self: end; }
 @media (max-width: 700px) { .role-management-heading { align-items: center; } }

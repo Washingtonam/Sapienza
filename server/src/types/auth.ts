@@ -44,6 +44,7 @@ export type AuthenticatedUser = {
   id: string;
   email: string;
   roleIds: Types.ObjectId[];
+  authVersion?: number;
 };
 
 export type AuthenticatedRequest = Request & { user?: AuthenticatedUser };
