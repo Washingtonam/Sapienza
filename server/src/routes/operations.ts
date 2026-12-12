@@ -13,6 +13,7 @@ import { StaffClockRecord } from '../models/StaffClockRecord.js';
 import { AdmissionsInquiry } from '../models/AdmissionsInquiry.js';
 import { Student } from '../models/Student.js';
 import { User } from '../models/User.js';
+import { formatAttendanceReportRecord } from '../services/attendance-report.js';
 import { createNotification } from '../services/notifications.js';
 import { writeAuditLog } from '../services/audit.js';
 import type { AuthenticatedRequest } from '../types/auth.js';
@@ -27,15 +28,54 @@ const absenceNotificationPolicyInput = z.object({
 });
 
 function csvEscape(value: unknown) {
-  const text = value === null || value === undefined ? '' : String(value);
+  const rawText = value === null || value === undefined ? '' : String(value);
+  const text = /^[\t\r ]*[=+\-@]/.test(rawText) ? `'${rawText}` : rawText;
   return `"${text.replaceAll('"', '""')}"`;
 }
 
 function csvResponse(response: import('express').Response, filename: string, headers: string[], rows: unknown[][]) {
-  const csv = [headers, ...rows].map((row) => row.map(csvEscape).join(',')).join('\n');
+  const csv = [headers, ...rows].map((row) => row.map(csvEscape).join(',')).join('\r\n');
   response.setHeader('Content-Type', 'text/csv; charset=utf-8');
   response.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-  response.send(csv);
+  response.send(`\uFEFF${csv}`);
+}
+
+const attendanceReportFilters = z.object({
+  date: z.string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .refine((date) => {
+      const parsed = new Date(`${date}T00:00:00.000Z`);
+      return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date;
+    })
+    .optional(),
+  status: z.enum(['all', 'present', 'absent', 'late', 'excused']).default('all')
+});
+
+async function loadAttendanceReport(filter: Record<string, unknown>, limit?: number) {
+  let query = AttendanceRecord.find(filter)
+    .populate<{ studentId: { admissionNumber: string; userId: { firstName: string; middleName?: string; lastName: string } } | null }>({
+      path: 'studentId',
+      select: 'admissionNumber userId',
+      populate: { path: 'userId', select: 'firstName middleName lastName' }
+    })
+    .populate<{ classId: { name: string; level: string } | null }>('classId', 'name level')
+    .populate<{ subjectId: { name: string; code: string } | null }>('subjectId', 'name code')
+    .sort({ date: -1, createdAt: -1 });
+  if (limit) query = query.limit(limit);
+  const records = await query.lean();
+  return records.map(formatAttendanceReportRecord);
+}
+
+function attendanceFilterFromQuery(query: unknown) {
+  const parsed = attendanceReportFilters.safeParse(query);
+  if (!parsed.success) return parsed;
+  const filter: Record<string, unknown> = {};
+  if (parsed.data.status !== 'all') filter.status = parsed.data.status;
+  if (parsed.data.date) {
+    const start = new Date(`${parsed.data.date}T00:00:00.000Z`);
+    filter.date = { $gte: start, $lt: new Date(start.getTime() + 86400000) };
+  }
+  return { success: true as const, data: { filters: parsed.data, filter } };
 }
 
 router.get('/notifications', async (request: AuthenticatedRequest, response, next) => {
@@ -112,10 +152,33 @@ router.get('/dashboard', requirePermission('reports:read'), async (_request, res
   } catch (error) { next(error); }
 });
 
-router.get('/exports/attendance.csv', requirePermission('reports:read'), async (_request, response, next) => {
+router.get('/attendance-report', requirePermission('reports:read'), async (request, response, next) => {
   try {
-    const records = await AttendanceRecord.find().populate('studentId', 'admissionNumber userId').lean();
-    csvResponse(response, 'attendance.csv', ['Student', 'Date', 'Status', 'Class', 'Subject'], records.map((record) => [record.studentId, record.date.toISOString(), record.status, record.classId, record.subjectId]));
+    const parsed = attendanceFilterFromQuery(request.query);
+    if (!parsed.success) { response.status(400).json({ error: 'Provide a valid date and attendance status' }); return; }
+    const records = await loadAttendanceReport(parsed.data.filter, 1001);
+    response.json({
+      filters: parsed.data.filters,
+      records: records.slice(0, 1000),
+      truncated: records.length > 1000
+    });
+  } catch (error) { next(error); }
+});
+
+router.get('/exports/attendance.csv', requirePermission('reports:read'), async (request, response, next) => {
+  try {
+    const parsed = attendanceFilterFromQuery(request.query);
+    if (!parsed.success) { response.status(400).json({ error: 'Provide a valid date and attendance status' }); return; }
+    const records = await loadAttendanceReport(parsed.data.filter);
+    csvResponse(response, 'attendance.csv', ['Student', 'Admission number', 'Date', 'Recorded at (UTC)', 'Status', 'Class', 'Subject'], records.map((record) => [
+      record.studentName,
+      record.admissionNumber,
+      record.date,
+      record.recordedAt,
+      record.status,
+      record.className,
+      record.subjectName
+    ]));
   } catch (error) { next(error); }
 });
 

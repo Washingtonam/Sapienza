@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { attendanceCommand, classEnrollments, createRecordAssessment, createRecordAssignment, downloadOperationsReport, enrollmentClasses, recordsAssessments, recordsAssignments, recordsAttendance, recordsGrades, saveAttendanceRollCall, saveRecordGrade, schoolSubjects, schoolYears, schoolTerms, submitRecordAssignment, type AssessmentRecord, type AttendanceCommand, type AttendanceRecord, type EnrollmentClass, type SchoolSubject } from './api';
+import { attendanceCommand, classEnrollments, createRecordAssessment, createRecordAssignment, currentSchoolSettings, downloadOperationsReport, enrollmentClasses, operationsAttendanceReport, publicMedia, recordsAssessments, recordsAssignments, recordsAttendance, recordsGrades, saveAttendanceRollCall, saveRecordGrade, schoolSubjects, schoolYears, schoolTerms, submitRecordAssignment, type AssessmentRecord, type AttendanceCommand, type AttendanceReportRow, type AttendanceReportStatus, type AttendanceRecord, type EnrollmentClass, type SchoolSubject } from './api';
 import './records-workspaces.css';
 
 type Enrollment = Awaited<ReturnType<typeof classEnrollments>>['enrollments'][number];
@@ -129,6 +129,10 @@ export function AttendanceCommandWorkspace() {
     {loading ? <p className="muted" aria-live="polite">Loading attendance status...</p> : data && <>
       <div className="results-summary"><div><small>ENROLLED</small><strong>{totals?.enrolled ?? 0}</strong></div><div><small>PRESENT</small><strong>{totals?.present ?? 0}</strong></div><div><small>ABSENT</small><strong>{totals?.absent ?? 0}</strong></div><div><small>UNMARKED</small><strong>{totals?.unmarked ?? 0}</strong></div></div>
       <div className="records-table-wrap"><table className="records-table"><thead><tr><th>Class</th><th>Enrolled</th><th>Present</th><th>Absent</th><th>Late</th><th>Excused</th><th>Unmarked</th></tr></thead><tbody>{data.classes.map((schoolClass) => <tr key={schoolClass._id}><td><strong>{schoolClass.name}</strong><small>{schoolClass.level}</small></td><td>{schoolClass.enrolled}</td><td>{schoolClass.counts.present}</td><td>{schoolClass.counts.absent}</td><td>{schoolClass.counts.late}</td><td>{schoolClass.counts.excused}</td><td>{schoolClass.counts.unmarked}</td></tr>)}</tbody></table>{!data.classes.length && <p className="records-empty">No classes are in your authorized attendance scope.</p>}</div>
+      <section className="records-list">
+        <header><small>DAILY FOLLOW-UP</small><h3>Students marked absent · {data.date}</h3></header>
+        <div className="records-table-wrap"><table className="records-table"><thead><tr><th>Student</th><th>Class</th><th>Parent / guardian contacts</th></tr></thead><tbody>{data.absentStudents.map((student) => <tr key={student.studentId}><td><strong>{student.studentName}</strong><small>{student.admissionNumber}</small></td><td>{student.className}</td><td>{student.guardianContacts.length ? <ul className="records-guardian-contacts">{student.guardianContacts.map((contact) => <li key={`${contact.email}-${contact.relationship}`}><strong>{contact.name}</strong><span>{contact.relationship}{contact.isPrimaryContact ? ' · Primary contact' : ''}</span>{contact.phoneNumber && <a href={`tel:${contact.phoneNumber}`}>{contact.phoneNumber}</a>}<a href={`mailto:${contact.email}`}>{contact.email}</a></li>)}</ul> : <span>No active guardian linked</span>}</td></tr>)}</tbody></table>{!data.absentStudents.length && <p className="records-empty">No students are marked absent for this date.</p>}</div>
+      </section>
       <section className="records-list"><header><small>FOLLOW-UP</small><h3>Consecutive absence alerts</h3></header>{data.absenceAlerts.map((alert) => <article className="records-item" key={alert.studentId}><div><small>{alert.admissionNumber}</small><h3>{alert.studentName}</h3><p>{alert.consecutiveRecordedAbsences} consecutive recorded absences</p></div>{alert.guardianContacts.length ? <ul className="records-guardian-contacts" aria-label={`Guardian contacts for ${alert.studentName}`}>{alert.guardianContacts.map((contact) => <li key={`${contact.email}-${contact.relationship}`}><strong>{contact.name}</strong><span>{contact.relationship}{contact.isPrimaryContact ? ' · Primary contact' : ''}</span>{contact.phoneNumber && <a href={`tel:${contact.phoneNumber}`}>{contact.phoneNumber}</a>}<a href={`mailto:${contact.email}`}>{contact.email}</a></li>)}</ul> : <p className="records-message">No active guardian account is linked. Update the student’s guardian records before follow-up.</p>}</article>)}{!data.absenceAlerts.length && <p className="records-empty">No students currently meet the alert threshold.</p>}</section>
     </>}
   </section>;
@@ -316,15 +320,76 @@ export function GradesWorkspace() {
 export function ReportsWorkspace() {
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
-  async function download(report: 'attendance' | 'invoices' | 'cbt-results') {
+  const [attendanceDate, setAttendanceDate] = useState(localDate());
+  const [attendanceStatus, setAttendanceStatus] = useState<AttendanceReportStatus>('absent');
+  const [attendanceRows, setAttendanceRows] = useState<AttendanceReportRow[] | null>(null);
+  const [truncated, setTruncated] = useState(false);
+  const [schoolName, setSchoolName] = useState('School Name');
+  const [tagline, setTagline] = useState('Tagline');
+  const [schoolLogo, setSchoolLogo] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([currentSchoolSettings(), publicMedia()])
+      .then(([settingsResult, mediaResult]) => {
+        if (!active) return;
+        setSchoolName(settingsResult.settings.schoolName);
+        setTagline(settingsResult.settings.tagline);
+        setSchoolLogo(mediaResult.media.find((asset) => asset.key === 'school.logo')?.url ?? '');
+      })
+      .catch((loadError) => { if (active) setError(messageText(loadError, 'Unable to load school branding')); });
+    return () => { active = false; };
+  }, []);
+
+  async function download(report: 'invoices' | 'cbt-results') {
     setBusy(report); setError('');
     try { await downloadOperationsReport(report); }
     catch (downloadError) { setError(messageText(downloadError, 'Unable to download report')); }
     finally { setBusy(''); }
   }
+
+  async function previewAttendance() {
+    setBusy('attendance-preview'); setError('');
+    try {
+      const result = await operationsAttendanceReport(attendanceDate, attendanceStatus);
+      setAttendanceRows(result.records);
+      setTruncated(result.truncated);
+    } catch (previewError) {
+      setError(messageText(previewError, 'Unable to prepare attendance report'));
+      setAttendanceRows(null);
+    } finally { setBusy(''); }
+  }
+
+  async function downloadAttendanceCsv() {
+    setBusy('attendance-csv'); setError('');
+    try { await downloadOperationsReport('attendance', { date: attendanceDate, status: attendanceStatus }); }
+    catch (downloadError) { setError(messageText(downloadError, 'Unable to download attendance CSV')); }
+    finally { setBusy(''); }
+  }
+
   return <section className="records-workspace">
-    <header className="records-heading"><div><small>OPERATIONS</small><h2>Reports</h2><p>Download current school records as CSV files.</p></div></header>
+    <header className="records-heading"><div><small>OPERATIONS</small><h2>Reports</h2><p>Preview school-branded reports, then print or download the data.</p></div></header>
     {error && <p className="records-message error" role="alert">{error}</p>}
-    <div className="report-downloads">{([['attendance', 'Attendance records'], ['invoices', 'Invoices'], ['cbt-results', 'CBT results']] as const).map(([report, label]) => <div className="report-download" key={report}><div><strong>{label}</strong><small>{report}.csv</small></div><button type="button" onClick={() => void download(report)} disabled={Boolean(busy)} aria-label={`Download ${label} CSV`}>{busy === report ? 'Preparing...' : 'Download CSV'}</button></div>)}</div>
+    <section className="attendance-report-controls">
+      <h3>Attendance report</h3>
+      <div className="records-filters">
+        <label>Date<input type="date" value={attendanceDate} onChange={(event) => setAttendanceDate(event.target.value)} /></label>
+        <label>Status<select value={attendanceStatus} onChange={(event) => setAttendanceStatus(event.target.value as AttendanceReportStatus)}><option value="absent">Absent only</option><option value="all">All statuses</option><option value="present">Present</option><option value="late">Late</option><option value="excused">Excused</option></select></label>
+        <button type="button" onClick={() => void previewAttendance()} disabled={Boolean(busy)}>{busy === 'attendance-preview' ? 'Preparing...' : 'Preview report'}</button>
+      </div>
+    </section>
+    {attendanceRows && <section className="attendance-report-preview">
+      <header className="attendance-report-brand">
+        {schoolLogo && <img src={schoolLogo} alt={`${schoolName} logo`} />}
+        <div><h2>{schoolName}</h2><p>{tagline}</p><small>Attendance report · {attendanceDate} · {attendanceStatus === 'all' ? 'All statuses' : attendanceStatus}</small></div>
+      </header>
+      <div className="attendance-report-actions">
+        <button type="button" onClick={() => window.print()}>Print / Save as PDF</button>
+        <button type="button" onClick={() => void downloadAttendanceCsv()} disabled={Boolean(busy)}>{busy === 'attendance-csv' ? 'Preparing...' : 'Download CSV'}</button>
+      </div>
+      {truncated && <p className="records-message">Preview limited to the first 1,000 records. Download the CSV for the complete filtered report.</p>}
+      <div className="records-table-wrap"><table className="records-table"><thead><tr><th>Student</th><th>Admission number</th><th>Date</th><th>Recorded at (local time)</th><th>Status</th><th>Class</th><th>Subject</th></tr></thead><tbody>{attendanceRows.map((row) => <tr key={row.id}><td>{row.studentName}</td><td>{row.admissionNumber || '—'}</td><td>{row.date}</td><td>{row.recordedAt ? new Date(row.recordedAt).toLocaleTimeString(undefined, { timeZoneName: 'short' }) : '—'}</td><td>{row.status}</td><td>{row.className}</td><td>{row.subjectName}</td></tr>)}</tbody></table>{!attendanceRows.length && <p className="records-empty">No attendance records match these filters.</p>}</div>
+    </section>}
+    <div className="report-downloads">{([['invoices', 'Invoices'], ['cbt-results', 'CBT results']] as const).map(([report, label]) => <div className="report-download" key={report}><div><strong>{label}</strong><small>{report}.csv</small></div><button type="button" onClick={() => void download(report)} disabled={Boolean(busy)} aria-label={`Download ${label} CSV`}>{busy === report ? 'Preparing...' : 'Download CSV'}</button></div>)}</div>
   </section>;
 }

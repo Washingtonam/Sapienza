@@ -222,9 +222,11 @@ router.get('/attendance/command', requirePermission('records:read'), async (requ
       return { _id: schoolClass._id, name: schoolClass.name, level: schoolClass.level, enrolled: roster.length, counts };
     });
     const alertStudents = students.filter((student) => (streaks.get(String(student._id)) ?? 0) >= 2);
-    const guardianRelationships = alertStudents.length
-      ? await StudentGuardian.find({ studentId: { $in: alertStudents.map((student) => student._id) } })
-        .select('studentId guardianId relationship isPrimaryContact')
+    const absentStudents = students.filter((student) => attendanceByStudent.get(String(student._id))?.status === 'absent');
+    const followUpStudents = [...new Map([...alertStudents, ...absentStudents].map((student) => [String(student._id), student])).values()];
+    const guardianRelationships = followUpStudents.length
+      ? await StudentGuardian.find({ studentId: { $in: followUpStudents.map((student) => student._id) } })
+        .select('studentId guardianId relationship phoneNumber isPrimaryContact')
         .lean()
       : [];
     const guardianUsers = guardianRelationships.length
@@ -246,11 +248,24 @@ router.get('/attendance/command', requirePermission('records:read'), async (requ
         isPrimaryContact: relationship.isPrimaryContact
       }]);
     }
+    const contactsForStudent = (studentId: string) => (guardianContactsByStudent.get(studentId) ?? [])
+      .sort((left, right) => Number(right.isPrimaryContact) - Number(left.isPrimaryContact));
+    const absentStudentFollowUps = absentStudents.flatMap((student) => {
+      const user = usersById.get(String(student.userId));
+      if (!user) return [];
+      const schoolClass = classes.find((item) => String(item._id) === String(student.classId));
+      return [{
+        studentId: student._id,
+        admissionNumber: student.admissionNumber,
+        studentName: `${user.firstName} ${user.lastName}`,
+        className: schoolClass?.name ?? 'Unknown class',
+        guardianContacts: contactsForStudent(String(student._id))
+      }];
+    });
     const absenceAlerts = alertStudents.flatMap((student) => {
       const user = usersById.get(String(student.userId));
       if (!user) return [];
-      const guardianContacts = (guardianContactsByStudent.get(String(student._id)) ?? [])
-        .sort((left, right) => Number(right.isPrimaryContact) - Number(left.isPrimaryContact));
+      const guardianContacts = contactsForStudent(String(student._id));
       return [{
         studentId: student._id,
         admissionNumber: student.admissionNumber,
@@ -260,7 +275,7 @@ router.get('/attendance/command', requirePermission('records:read'), async (requ
         guardianContacts
       }];
     });
-    response.json({ date: parsedDate.data, classes: classesWithAttendance, absenceAlerts });
+    response.json({ date: parsedDate.data, classes: classesWithAttendance, absenceAlerts, absentStudents: absentStudentFollowUps });
   } catch (error) { next(error); }
 });
 

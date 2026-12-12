@@ -68,6 +68,25 @@ export type AttendanceCommand = {
     consecutiveRecordedAbsences: number;
     guardianContacts: Array<{ name: string; email: string; phoneNumber?: string; relationship: string; isPrimaryContact: boolean }>;
   }>;
+  absentStudents: Array<{
+    studentId: string;
+    admissionNumber: string;
+    studentName: string;
+    className: string;
+    guardianContacts: Array<{ name: string; email: string; phoneNumber?: string; relationship: string; isPrimaryContact: boolean }>;
+  }>;
+};
+
+export type AttendanceReportStatus = 'all' | 'present' | 'absent' | 'late' | 'excused';
+export type AttendanceReportRow = {
+  id: string;
+  studentName: string;
+  admissionNumber: string;
+  date: string;
+  recordedAt: string;
+  status: Exclude<AttendanceReportStatus, 'all'>;
+  className: string;
+  subjectName: string;
 };
 
 export type AssignmentRecord = {
@@ -596,9 +615,18 @@ export function saveRecordGrade(input: { assessmentId: string; studentId: string
   return request<{ grade: GradeRecord }>('/records/grades', { method: 'POST', body: JSON.stringify(input) });
 }
 
-export async function downloadOperationsReport(report: 'attendance' | 'invoices' | 'cbt-results') {
+export function operationsAttendanceReport(date: string, status: AttendanceReportStatus) {
+  const query = new URLSearchParams({ date, status });
+  return request<{ filters: { date?: string; status: AttendanceReportStatus }; records: AttendanceReportRow[]; truncated: boolean }>(`/operations/attendance-report?${query}`);
+}
+
+export async function downloadOperationsReport(
+  report: 'attendance' | 'invoices' | 'cbt-results',
+  filters?: { date: string; status: AttendanceReportStatus }
+) {
   const token = localStorage.getItem('sapienza.token');
-  const response = await fetch(`${API_URL}/operations/exports/${report}.csv`, {
+  const query = report === 'attendance' && filters ? `?${new URLSearchParams(filters)}` : '';
+  const response = await fetch(`${API_URL}/operations/exports/${report}.csv${query}`, {
     headers: token ? { Authorization: `Bearer ${token}` } : {}
   });
   if (!response.ok) {

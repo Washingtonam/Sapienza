@@ -14,6 +14,7 @@ import { Role } from '../models/Role.js';
 import { Assessment } from '../models/Assessment.js';
 import { Assignment } from '../models/Assignment.js';
 import { AttendanceRecord } from '../models/AttendanceRecord.js';
+import { SchoolSettings, defaultSchoolSettings, resolveSchoolSettings } from '../models/SchoolSettings.js';
 import { CbtExam } from '../models/CbtExam.js';
 import { FeeStructure } from '../models/FeeStructure.js';
 import { ReportCard } from '../models/ReportCard.js';
@@ -22,7 +23,7 @@ import { writeAuditLog } from '../services/audit.js';
 import { getTeacherScope, isTeacherScoped } from '../services/teacher-access.js';
 import type { AuthenticatedRequest } from '../types/auth.js';
 import bcrypt from 'bcryptjs';
-import { createStudentLoginCode } from '../services/student-login-codes.js';
+import { createSchoolCodePrefix, createStudentLoginCode } from '../services/student-login-codes.js';
 
 const router = Router();
 router.use(authenticate);
@@ -416,7 +417,10 @@ router.post('/enrollments', requirePermission('academics:enroll'), async (reques
       if (!staff || String(schoolClass.classTeacherId) !== String(staff._id)) { response.status(403).json({ error: 'You can only enroll students in your assigned class' }); return; }
     }
 
-    const loginCode = await createStudentLoginCode(async (code) => Boolean(await User.exists({ loginCode: code })));
+    const savedSettings = await SchoolSettings.findOne({ status: 'published' }).lean();
+    const settings = resolveSchoolSettings(savedSettings ?? defaultSchoolSettings);
+    const prefix = createSchoolCodePrefix(settings.schoolName, settings.tagline);
+    const loginCode = await createStudentLoginCode(async (code) => Boolean(await User.exists({ loginCode: code })), prefix);
     if (!loginCode) { response.status(503).json({ error: 'Unable to generate a student login code. Please try again.' }); return; }
 
     const user = await User.create({
