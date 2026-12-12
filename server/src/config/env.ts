@@ -18,7 +18,8 @@ const envSchema = z.object({
   ABSENCE_EMAIL_WEBHOOK_URL: z.string().url().optional(),
   ABSENCE_EMAIL_WEBHOOK_TOKEN: z.string().optional(),
   ABSENCE_SMS_WEBHOOK_URL: z.string().url().optional(),
-  ABSENCE_SMS_WEBHOOK_TOKEN: z.string().optional()
+  ABSENCE_SMS_WEBHOOK_TOKEN: z.string().optional(),
+  STAFF_NIN_ENCRYPTION_KEY: z.string().regex(/^[\da-f]{64}$/i).optional()
 });
 
 export const env = envSchema.parse(process.env);

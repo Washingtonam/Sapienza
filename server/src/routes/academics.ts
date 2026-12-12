@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { authenticate, requirePermission } from '../middleware/auth.js';
 import { SchoolYear } from '../models/SchoolYear.js';
@@ -23,7 +24,8 @@ import { writeAuditLog } from '../services/audit.js';
 import { getTeacherScope, isTeacherScoped } from '../services/teacher-access.js';
 import type { AuthenticatedRequest } from '../types/auth.js';
 import bcrypt from 'bcryptjs';
-import { createSchoolCodePrefix, createStudentLoginCode } from '../services/student-login-codes.js';
+import { createSchoolCodePrefix, createSchoolLoginCode } from '../services/login-codes.js';
+import { encryptStaffNin, isStaffNinEncryptionConfigured } from '../services/staff-national-id.js';
 
 const router = Router();
 router.use(authenticate);
@@ -39,9 +41,45 @@ const classUpdateInput = z.object({ name: z.string().trim().min(1).optional(), l
 const classTeacherInput = z.object({ classTeacherId: z.string().nullable() });
 const studentInput = z.object({ userId: z.string(), admissionNumber: z.string().min(1), dateOfBirth: z.coerce.date().optional(), gender: z.enum(['female', 'male', 'other', 'undisclosed']).optional(), address: z.string().optional(), classId: z.string().optional(), admissionDate: z.coerce.date() });
 const studentPasswordInput = z.object({ password: z.string().min(8) });
-const enrollmentInput = z.object({ firstName: z.string().trim().min(1), middleName: z.string().trim().optional(), lastName: z.string().trim().min(1), password: z.string().min(8), dateOfBirth: z.coerce.date().optional(), gender: z.enum(['female', 'male', 'other', 'undisclosed']).optional(), address: z.string().trim().optional(), admissionDate: z.coerce.date(), schoolYearId: z.string(), termId: z.string(), classId: z.string() });
+const enrollmentInput = z.object({
+  firstName: z.string().trim().min(1),
+  middleName: z.string().trim().optional(),
+  lastName: z.string().trim().min(1),
+  password: z.string().min(8),
+  dateOfBirth: z.coerce.date().optional(),
+  gender: z.enum(['female', 'male', 'other', 'undisclosed']).optional(),
+  address: z.string().trim().optional(),
+  admissionDate: z.coerce.date(),
+  schoolYearId: z.string(),
+  termId: z.string(),
+  classId: z.string(),
+  guardian: z.object({
+    firstName: z.string().trim().optional(),
+    lastName: z.string().trim().optional(),
+    email: z.string().email(),
+    phoneNumber: z.string().trim().max(40).optional(),
+    relationship: z.string().trim().min(1).max(80)
+  }).optional()
+});
+const studentProfileUpdateInput = z.object({
+  firstName: z.string().trim().min(1),
+  middleName: z.string().trim().optional(),
+  lastName: z.string().trim().min(1),
+  admissionDate: z.coerce.date().optional(),
+  dateOfBirth: z.coerce.date().optional(),
+  gender: z.enum(['female', 'male', 'other', 'undisclosed']).optional(),
+  address: z.string().trim().optional(),
+  guardian: enrollmentInput.shape.guardian
+});
 const returningEnrollmentInput = z.object({ loginCode: z.string().trim().min(1), schoolYearId: z.string(), termId: z.string(), classId: z.string() });
-const staffInput = z.object({ userId: z.string(), employeeNumber: z.string().min(1), department: z.string().optional(), jobTitle: z.string().min(1), hireDate: z.coerce.date().optional() });
+const staffInput = z.object({
+  userId: z.string(),
+  department: z.string().optional(),
+  jobTitle: z.string().min(1),
+  hireDate: z.coerce.date().optional(),
+  phoneNumber: z.string().trim().max(40).optional(),
+  nationalId: z.string().trim().min(1).max(64).optional()
+});
 export const guardianInput = z.object({
   studentId: objectIdInput,
   guardianId: objectIdInput,
@@ -54,6 +92,64 @@ const guardianUpdateInput = z.object({
   phoneNumber: z.string().trim().max(40).nullable().optional(),
   isPrimaryContact: z.boolean().optional()
 }).strict().refine((value) => Object.keys(value).length > 0, 'At least one contact update is required');
+
+type GuardianDetails = NonNullable<z.infer<typeof enrollmentInput>['guardian']>;
+type GuardianAccountResolution =
+  | { error: string; status: number }
+  | { accountId: string; accountCreated: boolean; temporaryPassword?: string };
+
+async function resolveGuardianAccount(input: GuardianDetails): Promise<GuardianAccountResolution> {
+  const parentRole = await Role.findOne({ name: 'parent' }).select('_id');
+  if (!parentRole) return { error: 'Parent role is not configured', status: 500 };
+  const existing = await User.findOne({ email: input.email.toLowerCase() }).select('firstName lastName email status roleIds');
+  if (existing) {
+    const isActiveParent = existing.status === 'active'
+      && existing.roleIds.some((roleId) => String(roleId) === String(parentRole._id));
+    if (!isActiveParent) return { error: 'That email belongs to an account that is not an active parent or guardian account', status: 409 };
+    return { accountId: String(existing._id), accountCreated: false };
+  }
+  if (!input.firstName || !input.lastName) {
+    return { error: 'Enter the guardian first name and surname to create a new guardian account', status: 400 };
+  }
+  const temporaryPassword = randomBytes(18).toString('base64url');
+  const account = await User.create({
+    firstName: input.firstName,
+    lastName: input.lastName,
+    email: input.email.toLowerCase(),
+    passwordHash: await bcrypt.hash(temporaryPassword, 12),
+    roleIds: [parentRole._id],
+    mustChangePassword: true
+  });
+  return { accountId: String(account._id), accountCreated: true, temporaryPassword };
+}
+
+async function linkPrimaryGuardian(studentId: string, guardianId: string, details: GuardianDetails) {
+  const existingLink = await StudentGuardian.findOne({ studentId, guardianId });
+  const previousPrimary = await StudentGuardian.find({ studentId, isPrimaryContact: true }).select('_id').lean();
+  await StudentGuardian.updateMany(
+    { studentId, isPrimaryContact: true, ...(existingLink ? { _id: { $ne: existingLink._id } } : {}) },
+    { $set: { isPrimaryContact: false } }
+  );
+  try {
+    if (existingLink) {
+      existingLink.relationship = details.relationship;
+      existingLink.phoneNumber = details.phoneNumber || undefined;
+      existingLink.isPrimaryContact = true;
+      await existingLink.save();
+      return existingLink;
+    }
+    return await StudentGuardian.create({
+      studentId,
+      guardianId,
+      relationship: details.relationship,
+      phoneNumber: details.phoneNumber || undefined,
+      isPrimaryContact: true
+    });
+  } catch (error) {
+    await StudentGuardian.updateMany({ _id: { $in: previousPrimary.map((link) => link._id) } }, { $set: { isPrimaryContact: true } });
+    throw error;
+  }
+}
 
 async function findActiveTeacherStaff(staffId: string) {
   const teacherRole = await Role.findOne({ name: 'teacher' }).select('_id');
@@ -351,6 +447,92 @@ router.get('/students', requirePermission('academics:read'), async (request: Aut
   } catch (error) { next(error); }
 });
 
+router.patch('/students/by-login-code/:loginCode', requirePermission('academics:enroll'), async (request: AuthenticatedRequest, response, next) => {
+  try {
+    const loginCode = request.params.loginCode;
+    if (typeof loginCode !== 'string' || !loginCode.trim()) {
+      response.status(400).json({ error: 'Provide a valid student login code' });
+      return;
+    }
+    const input = studentProfileUpdateInput.parse(request.body);
+    const studentRole = await Role.findOne({ name: 'student' }).select('_id');
+    if (!studentRole) { response.status(500).json({ error: 'Student role is not configured' }); return; }
+    const user = await User.findOne({ loginCode: loginCode.trim().toUpperCase(), roleIds: studentRole._id });
+    if (!user) { response.status(404).json({ error: 'Student login code was not found' }); return; }
+    const student = await Student.findOne({ userId: user._id }).select('admissionDate dateOfBirth gender address classId');
+    if (!student) { response.status(404).json({ error: 'Student profile was not found for this login code' }); return; }
+    if (!await canManageAllEnrollments(request.user!.roleIds)) {
+      const staff = await Staff.findOne({ userId: request.user!.id, employmentStatus: 'active' }).select('_id');
+      const schoolClass = staff && student.classId
+        ? await SchoolClass.findOne({ _id: student.classId, classTeacherId: staff._id }).select('_id')
+        : null;
+      if (!schoolClass) { response.status(403).json({ error: 'You can only update students in your assigned class' }); return; }
+    }
+
+    const guardianAccount = input.guardian ? await resolveGuardianAccount(input.guardian) : undefined;
+    if (guardianAccount && 'error' in guardianAccount) {
+      response.status(guardianAccount.status).json({ error: guardianAccount.error });
+      return;
+    }
+
+    const updatedFields = ['firstName', 'lastName', ...Object.keys(input).filter((key) => key !== 'firstName' && key !== 'lastName')];
+    user.firstName = input.firstName;
+    if (input.middleName !== undefined) user.middleName = input.middleName || undefined;
+    user.lastName = input.lastName;
+    student.admissionDate = input.admissionDate ?? student.admissionDate;
+    if (input.dateOfBirth !== undefined) student.dateOfBirth = input.dateOfBirth;
+    if (input.gender !== undefined) student.gender = input.gender;
+    if (input.address !== undefined) student.address = input.address;
+    await Promise.all([user.save(), student.save()]);
+
+    if (input.guardian && guardianAccount && 'accountId' in guardianAccount) {
+      const relationship = await linkPrimaryGuardian(student.id, guardianAccount.accountId, input.guardian);
+      if (guardianAccount.accountCreated) {
+        await writeAuditLog({
+          request,
+          actorId: request.user!.id,
+          action: 'parent.account_created',
+          entityType: 'User',
+          entityId: guardianAccount.accountId,
+          after: { hasEmail: true, source: 'student_update' }
+        });
+      }
+      await writeAuditLog({
+        request,
+        actorId: request.user!.id,
+        action: 'student.guardian_updated',
+        entityType: 'StudentGuardian',
+        entityId: relationship.id,
+        after: { studentId: student.id, relationship: input.guardian.relationship, isPrimaryContact: true, hasPhoneNumber: Boolean(input.guardian.phoneNumber) }
+      });
+    }
+    await writeAuditLog({
+      request,
+      actorId: request.user!.id,
+      action: 'student.updated',
+      entityType: 'Student',
+      entityId: student.id,
+      after: { updatedFields }
+    });
+    response.json({
+      student: {
+        id: student.id,
+        firstName: user.firstName,
+        middleName: user.middleName,
+        lastName: user.lastName,
+        loginCode: user.loginCode
+      },
+      ...(input.guardian && guardianAccount && 'accountId' in guardianAccount ? {
+        guardian: {
+          email: input.guardian.email.toLowerCase(),
+          accountCreated: guardianAccount.accountCreated,
+          ...(guardianAccount.temporaryPassword ? { temporaryPassword: guardianAccount.temporaryPassword } : {})
+        }
+      } : {})
+    });
+  } catch (error) { next(error); }
+});
+
 router.patch('/students/:id/password', requirePermission('academics:manage'), async (request: AuthenticatedRequest, response, next) => {
   try {
     const input = studentPasswordInput.parse(request.body);
@@ -400,6 +582,8 @@ router.post('/enrollments', requirePermission('academics:enroll'), async (reques
   let createdUserId: string | undefined;
   let createdStudentId: string | undefined;
   let createdEnrollmentId: string | undefined;
+  let createdGuardianUserId: string | undefined;
+  let createdGuardianRelationshipId: string | undefined;
   try {
     const input = enrollmentInput.parse(request.body);
     const [schoolClass, term, schoolYear, studentRole] = await Promise.all([
@@ -420,11 +604,19 @@ router.post('/enrollments', requirePermission('academics:enroll'), async (reques
     const savedSettings = await SchoolSettings.findOne({ status: 'published' }).lean();
     const settings = resolveSchoolSettings(savedSettings ?? defaultSchoolSettings);
     const prefix = createSchoolCodePrefix(settings.schoolName, settings.tagline);
-    const loginCode = await createStudentLoginCode(async (code) => Boolean(await User.exists({ loginCode: code })), prefix);
+    const loginCode = await createSchoolLoginCode(async (code) => Boolean(
+      await User.exists({ loginCode: code }) || await Staff.exists({ employeeNumber: code })
+    ), prefix);
     if (!loginCode) { response.status(503).json({ error: 'Unable to generate a student login code. Please try again.' }); return; }
+    const guardianAccount = input.guardian ? await resolveGuardianAccount(input.guardian) : undefined;
+    if (guardianAccount && 'error' in guardianAccount) {
+      response.status(guardianAccount.status).json({ error: guardianAccount.error });
+      return;
+    }
+    if (guardianAccount?.accountCreated) createdGuardianUserId = guardianAccount.accountId;
 
     const user = await User.create({
-      email: `${loginCode.toLowerCase()}@student.sapienza.invalid`,
+      email: `${loginCode.toLowerCase()}@student.school.invalid`,
       loginCode,
       passwordHash: await bcrypt.hash(input.password, 12),
       mustChangePassword: true,
@@ -452,9 +644,43 @@ router.post('/enrollments', requirePermission('academics:enroll'), async (reques
       registeredBy: request.user!.id
     });
     createdEnrollmentId = enrollment.id;
+    if (input.guardian && guardianAccount && 'accountId' in guardianAccount) {
+      const guardianRelationship = await linkPrimaryGuardian(student.id, guardianAccount.accountId, input.guardian);
+      createdGuardianRelationshipId = guardianRelationship.id;
+      if (guardianAccount.accountCreated) {
+        await writeAuditLog({
+          request,
+          actorId: request.user!.id,
+          action: 'parent.account_created',
+          entityType: 'User',
+          entityId: guardianAccount.accountId,
+          after: { hasEmail: true, source: 'student_enrollment' }
+        });
+      }
+      await writeAuditLog({
+        request,
+        actorId: request.user!.id,
+        action: 'student.guardian_added',
+        entityType: 'StudentGuardian',
+        entityId: guardianRelationship.id,
+        after: { studentId: student.id, relationship: input.guardian.relationship, isPrimaryContact: true, hasPhoneNumber: Boolean(input.guardian.phoneNumber) }
+      });
+    }
     await writeAuditLog({ request, actorId: request.user!.id, action: 'student.enrolled', entityType: 'StudentEnrollment', entityId: enrollment.id, after: { studentId: student.id, schoolYearId: input.schoolYearId, termId: input.termId, classId: input.classId, loginCode } });
-    response.status(201).json({ enrollment, student: { id: student.id, firstName: user.firstName, lastName: user.lastName, loginCode } });
+    response.status(201).json({
+      enrollment,
+      student: { id: student.id, firstName: user.firstName, lastName: user.lastName, loginCode },
+    ...(input.guardian && guardianAccount && 'accountId' in guardianAccount ? {
+        guardian: {
+          email: input.guardian.email.toLowerCase(),
+        accountCreated: guardianAccount.accountCreated,
+        ...(guardianAccount.temporaryPassword ? { temporaryPassword: guardianAccount.temporaryPassword } : {})
+        }
+      } : {})
+    });
   } catch (error) {
+    if (createdGuardianRelationshipId) await StudentGuardian.findByIdAndDelete(createdGuardianRelationshipId);
+    if (createdGuardianUserId) await User.findByIdAndDelete(createdGuardianUserId);
     if (createdEnrollmentId) await StudentEnrollment.findByIdAndDelete(createdEnrollmentId);
     if (createdStudentId) await Student.findByIdAndDelete(createdStudentId);
     if (createdUserId) await User.findByIdAndDelete(createdUserId);
@@ -524,28 +750,54 @@ router.get('/staff', requirePermission('academics:read'), async (_request, respo
 router.post('/staff', requirePermission('academics:manage'), async (request: AuthenticatedRequest, response, next) => {
   try {
     const input = staffInput.parse(request.body);
-    const user = await User.findById(input.userId).select('_id');
+    if (input.nationalId && !isStaffNinEncryptionConfigured()) {
+      response.status(503).json({ error: 'NIN storage is unavailable until STAFF_NIN_ENCRYPTION_KEY is configured' });
+      return;
+    }
+    const user = await User.findById(input.userId).select('_id loginCode');
     if (!user) { response.status(404).json({ error: 'Staff user account not found' }); return; }
     const existingStaff = await Staff.findOne({ userId: input.userId });
+    if (existingStaff && existingStaff.employmentStatus !== 'ended') {
+      response.status(409).json({ error: 'This account already has a staff profile that is not ended' });
+      return;
+    }
+    let loginCode = user.loginCode;
+    if (!loginCode || await Staff.exists({ employeeNumber: loginCode, ...(existingStaff ? { _id: { $ne: existingStaff._id } } : {}) })) {
+      const savedSettings = await SchoolSettings.findOne({ status: 'published' }).lean();
+      const settings = resolveSchoolSettings(savedSettings ?? defaultSchoolSettings);
+      const prefix = createSchoolCodePrefix(settings.schoolName, settings.tagline);
+      loginCode = await createSchoolLoginCode(async (code) => Boolean(
+        await User.exists({ loginCode: code }) || await Staff.exists({ employeeNumber: code })
+      ), prefix);
+      if (!loginCode) { response.status(503).json({ error: 'Unable to generate a staff login code. Please try again.' }); return; }
+      user.loginCode = loginCode;
+      await user.save();
+    }
     if (existingStaff) {
-      if (existingStaff.employmentStatus !== 'ended') {
-        response.status(409).json({ error: 'This account already has a staff profile that is not ended' });
-        return;
-      }
       const before = { employeeNumber: existingStaff.employeeNumber, jobTitle: existingStaff.jobTitle, employmentStatus: existingStaff.employmentStatus };
-      existingStaff.employeeNumber = input.employeeNumber;
+      existingStaff.employeeNumber = loginCode;
       existingStaff.jobTitle = input.jobTitle;
       existingStaff.department = input.department;
       existingStaff.hireDate = input.hireDate;
+      if (input.phoneNumber) existingStaff.phoneNumber = input.phoneNumber;
+      if (input.nationalId) existingStaff.nationalIdEncrypted = encryptStaffNin(input.nationalId);
       existingStaff.employmentStatus = 'active';
       await existingStaff.save();
-      await writeAuditLog({ request, actorId: request.user!.id, action: 'staff.reactivated', entityType: 'Staff', entityId: existingStaff.id, before, after: { employeeNumber: existingStaff.employeeNumber, jobTitle: existingStaff.jobTitle, employmentStatus: existingStaff.employmentStatus } });
-      response.json({ staff: existingStaff });
+      await writeAuditLog({ request, actorId: request.user!.id, action: 'staff.reactivated', entityType: 'Staff', entityId: existingStaff.id, before, after: { employeeNumber: existingStaff.employeeNumber, jobTitle: existingStaff.jobTitle, employmentStatus: existingStaff.employmentStatus, hasPhoneNumber: Boolean(existingStaff.phoneNumber), hasNationalId: Boolean(input.nationalId) } });
+      response.json({ staff: existingStaff, loginCode });
       return;
     }
-    const staff = await Staff.create(input);
-    await writeAuditLog({ request, actorId: request.user!.id, action: 'staff.created', entityType: 'Staff', entityId: staff.id, after: input });
-    response.status(201).json({ staff });
+    const staff = await Staff.create({
+      userId: input.userId,
+      employeeNumber: loginCode,
+      department: input.department,
+      jobTitle: input.jobTitle,
+      hireDate: input.hireDate,
+      phoneNumber: input.phoneNumber,
+      ...(input.nationalId ? { nationalIdEncrypted: encryptStaffNin(input.nationalId) } : {})
+    });
+    await writeAuditLog({ request, actorId: request.user!.id, action: 'staff.created', entityType: 'Staff', entityId: staff.id, after: { userId: input.userId, employeeNumber: loginCode, jobTitle: input.jobTitle, department: input.department, hireDate: input.hireDate, hasPhoneNumber: Boolean(input.phoneNumber), hasNationalId: Boolean(input.nationalId) } });
+    response.status(201).json({ staff, loginCode });
   } catch (error) { next(error); }
 });
 

@@ -14,7 +14,7 @@ export function createSchoolCodePrefix(schoolName?: string, tagline?: string) {
   return words.length ? words.map((word) => word[0]).join('').toUpperCase().slice(0, 6) : 'SCH';
 }
 
-export async function createStudentLoginCode(
+export async function createSchoolLoginCode(
   codeExists: (code: string) => Promise<boolean>,
   prefix = 'SCH',
   nextNumber: () => number = () => randomInt(10000000, 100000000)

@@ -1,0 +1,5 @@
+.student-guardian-fields{display:grid;gap:14px;min-width:0;margin:0;padding:16px;border:1px solid #d2dcd2;background:#fbfaf6}
+.student-guardian-fields legend{padding:0 7px;color:#18322d;font-size:14px;font-weight:700}
+.student-guardian-fields small,.staff-account-form small{color:#667c70;line-height:1.5}
+.temporary-credential>span{font-size:12px;font-weight:650;color:var(--muted,#686b64)}
+.temporary-credential button{justify-self:start}

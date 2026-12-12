@@ -6,6 +6,9 @@ import { AuditLog } from '../models/AuditLog.js';
 import { hasIncompatibleRoleCombination, Role } from '../models/Role.js';
 import { User } from '../models/User.js';
 import { Staff } from '../models/Staff.js';
+import { SchoolSettings, defaultSchoolSettings, resolveSchoolSettings } from '../models/SchoolSettings.js';
+import { createSchoolCodePrefix, createSchoolLoginCode } from '../services/login-codes.js';
+import { decryptStaffNin, encryptStaffNin, isStaffNinEncryptionConfigured } from '../services/staff-national-id.js';
 import { writeAuditLog } from '../services/audit.js';
 import type { AuthenticatedRequest } from '../types/auth.js';
 
@@ -39,12 +42,21 @@ router.get('/users', requirePermission('users:read'), async (_request, response,
   } catch (error) { next(error); }
 });
 
-router.get('/staff', requirePermission('users:read'), async (_request, response, next) => {
+router.get('/staff', requirePermission('users:read'), async (request: AuthenticatedRequest, response, next) => {
   try {
-    const staff = await Staff.find()
+    const canViewNin = Boolean(await Role.exists({ _id: { $in: request.user!.roleIds }, name: { $in: ['admin', 'super_admin'] } }));
+    let staffQuery = Staff.find()
       .populate('userId', 'firstName lastName email')
-      .sort({ employeeNumber: 1 })
-      .lean();
+      .sort({ employeeNumber: 1 });
+    if (canViewNin) staffQuery = staffQuery.select('+nationalIdEncrypted');
+    const staffProfiles = await staffQuery.lean();
+    const staff = staffProfiles.map((profile) => {
+      const { nationalIdEncrypted, ...visibleProfile } = profile;
+      return {
+        ...visibleProfile,
+        ...(canViewNin && nationalIdEncrypted ? { nationalId: decryptStaffNin(nationalIdEncrypted) } : {})
+      };
+    });
     response.json({ staff });
   } catch (error) { next(error); }
 });
@@ -58,30 +70,69 @@ router.post('/users/staff', requirePermission('users:manage'), async (request: A
       email: z.string().email(),
       password: z.string().min(8),
       roleName: z.enum(['teacher', 'bursar', 'registrar', 'secretary', 'head_teacher', 'school_nurse', 'pta_executive']),
-      employeeNumber: z.string().trim().min(1),
       jobTitle: z.string().trim().min(1),
       department: z.string().trim().optional(),
-      hireDate: z.coerce.date().optional()
+      hireDate: z.coerce.date().optional(),
+      phoneNumber: z.string().trim().max(40).optional(),
+      nationalId: z.string().trim().min(1).max(64).optional()
     }).parse(request.body);
+    if (input.nationalId && !isStaffNinEncryptionConfigured()) {
+      response.status(503).json({ error: 'NIN storage is unavailable until STAFF_NIN_ENCRYPTION_KEY is configured' });
+      return;
+    }
     const [existing, role] = await Promise.all([
       User.findOne({ email: input.email.toLowerCase() }).select('_id'),
       Role.findOne({ name: input.roleName }).select('_id')
     ]);
     if (existing) { response.status(409).json({ error: 'An account with that email already exists' }); return; }
     if (!role) { response.status(500).json({ error: 'Staff role is not configured' }); return; }
+    const savedSettings = await SchoolSettings.findOne({ status: 'published' }).lean();
+    const settings = resolveSchoolSettings(savedSettings ?? defaultSchoolSettings);
+    const prefix = createSchoolCodePrefix(settings.schoolName, settings.tagline);
+    const loginCode = await createSchoolLoginCode(async (code) => Boolean(
+      await User.exists({ loginCode: code }) || await Staff.exists({ employeeNumber: code })
+    ), prefix);
+    if (!loginCode) { response.status(503).json({ error: 'Unable to generate a staff login code. Please try again.' }); return; }
     const user = await User.create({
       firstName: input.firstName,
       lastName: input.lastName,
       email: input.email.toLowerCase(),
+      loginCode,
       passwordHash: await bcrypt.hash(input.password, 12),
       roleIds: [role._id]
     });
     userId = user.id;
     user.mustChangePassword = true;
     await user.save();
-    const staff = await Staff.create({ userId: user._id, employeeNumber: input.employeeNumber, jobTitle: input.jobTitle, department: input.department, hireDate: input.hireDate });
-    await writeAuditLog({ request, actorId: request.user!.id, action: 'staff.account_created', entityType: 'Staff', entityId: staff.id, after: { userId: user.id, email: user.email, role: input.roleName, employeeNumber: staff.employeeNumber, jobTitle: staff.jobTitle } });
-    response.status(201).json({ user: { id: user.id, firstName: user.firstName, lastName: user.lastName, email: user.email }, staff });
+    const staff = await Staff.create({
+      userId: user._id,
+      employeeNumber: loginCode,
+      jobTitle: input.jobTitle,
+      department: input.department,
+      hireDate: input.hireDate,
+      phoneNumber: input.phoneNumber || undefined,
+      ...(input.nationalId ? { nationalIdEncrypted: encryptStaffNin(input.nationalId) } : {})
+    });
+    await writeAuditLog({
+      request,
+      actorId: request.user!.id,
+      action: 'staff.account_created',
+      entityType: 'Staff',
+      entityId: staff.id,
+      after: {
+        userId: user.id,
+        email: user.email,
+        role: input.roleName,
+        employeeNumber: staff.employeeNumber,
+        jobTitle: staff.jobTitle,
+        hasPhoneNumber: Boolean(input.phoneNumber),
+        hasNationalId: Boolean(input.nationalId)
+      }
+    });
+    response.status(201).json({
+      user: { id: user.id, firstName: user.firstName, lastName: user.lastName, email: user.email, loginCode: user.loginCode },
+      staff
+    });
   } catch (error) {
     if (userId) {
       await Staff.deleteOne({ userId });

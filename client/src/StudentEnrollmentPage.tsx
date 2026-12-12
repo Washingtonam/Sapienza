@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
-import { classEnrollments, currentUser, enrollmentClasses, enrollStudent, reenrollStudent, schoolTerms, updateStudentPassword, type ClassEnrollment, type EnrollmentClass, type SchoolTerm } from './api';
-import { downloadCsv, parseCsv } from './csv-utils';
+import { classEnrollments, currentUser, enrollmentClasses, enrollStudent, reenrollStudent, schoolTerms, updateStudentByLoginCode, updateStudentPassword, type ClassEnrollment, type EnrollmentClass, type SchoolTerm } from './api';
+import { downloadCsv } from './csv-utils';
 import { generateTemporaryPassword } from './temporary-password';
+import { downloadRosterWorkbook, readRosterFile } from './roster-workbooks';
 import './student-enrollment.css';
+import './roster-details.css';
 
 function localDateInput() {
   const date = new Date();
@@ -29,6 +31,11 @@ export function StudentEnrollmentPage() {
   const [dateOfBirth, setDateOfBirth] = useState('');
   const [gender, setGender] = useState('');
   const [address, setAddress] = useState('');
+  const [guardianFirstName, setGuardianFirstName] = useState('');
+  const [guardianLastName, setGuardianLastName] = useState('');
+  const [guardianEmail, setGuardianEmail] = useState('');
+  const [guardianPhone, setGuardianPhone] = useState('');
+  const [guardianRelationship, setGuardianRelationship] = useState('');
   const [enrollmentMessage, setEnrollmentMessage] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -81,6 +88,11 @@ export function StudentEnrollmentPage() {
     setError('');
     setEnrollmentMessage('');
     try {
+      const hasGuardianDetails = [guardianFirstName, guardianLastName, guardianEmail, guardianPhone, guardianRelationship].some((value) => value.trim());
+      if (hasGuardianDetails && (!guardianEmail.trim() || !guardianRelationship.trim())) {
+        setError('To link guardian details, enter the guardian email and relationship. Leave all guardian fields blank if not available.');
+        return;
+      }
       const result = await enrollStudent({
         firstName,
         ...(middleName.trim() ? { middleName: middleName.trim() } : {}),
@@ -92,9 +104,18 @@ export function StudentEnrollmentPage() {
         classId: selectedClass._id,
         ...(dateOfBirth ? { dateOfBirth } : {}),
         ...(gender ? { gender: gender as 'female' | 'male' | 'other' | 'undisclosed' } : {}),
-        ...(address.trim() ? { address: address.trim() } : {})
+        ...(address.trim() ? { address: address.trim() } : {}),
+        ...(guardianEmail.trim() && guardianRelationship.trim() ? {
+          guardian: {
+            ...(guardianFirstName.trim() ? { firstName: guardianFirstName.trim() } : {}),
+            ...(guardianLastName.trim() ? { lastName: guardianLastName.trim() } : {}),
+            email: guardianEmail.trim(),
+            ...(guardianPhone.trim() ? { phoneNumber: guardianPhone.trim() } : {}),
+            relationship: guardianRelationship.trim()
+          }
+        } : {})
       });
-      setEnrollmentMessage(`${result.student.firstName} ${result.student.lastName} registered. Login code: ${result.student.loginCode}. Initial password: ${password}`);
+      setEnrollmentMessage(`${result.student.firstName} ${result.student.lastName} registered. Login code: ${result.student.loginCode}. Initial password: ${password}.${result.guardian ? result.guardian.accountCreated ? ` Guardian account created for ${result.guardian.email}; temporary password: ${result.guardian.temporaryPassword}.` : ` Linked to existing guardian account ${result.guardian.email}.` : ''}`);
       setFirstName('');
       setMiddleName('');
       setLastName('');
@@ -102,6 +123,11 @@ export function StudentEnrollmentPage() {
       setDateOfBirth('');
       setGender('');
       setAddress('');
+      setGuardianFirstName('');
+      setGuardianLastName('');
+      setGuardianEmail('');
+      setGuardianPhone('');
+      setGuardianRelationship('');
       const refreshed = await classEnrollments(selectedClass._id, selectedClass.schoolYearId._id);
       setEnrollments(refreshed.enrollments);
     } catch (submitError) {
@@ -119,45 +145,80 @@ export function StudentEnrollmentPage() {
     setError('');
     setBulkMessage('');
     try {
-      const rows = parseCsv(await file.text());
-      const headers = rows.shift()?.map((header) => header.trim().toLowerCase()) ?? [];
+      const { headers, rows, rowNumbers } = await readRosterFile(file);
       const requiredHeaders = ['firstname', 'lastname'];
       const missingHeaders = requiredHeaders.filter((header) => !headers.includes(header));
       if (missingHeaders.length) throw new Error(`Missing required CSV columns: ${missingHeaders.join(', ')}`);
       if (!rows.length) throw new Error('The CSV has no student rows');
       if (rows.length > 250) throw new Error('Import up to 250 students at a time');
-      if (!window.confirm(`Import up to ${rows.length} students into ${selectedClass.name} for ${selectedTermId ? terms.find((term) => term._id === selectedTermId)?.name : 'the selected term'}? Temporary credentials will be downloaded separately.`)) return;
+      if (!window.confirm(`Import up to ${rows.length} rows into ${selectedClass.name} for ${selectedTermId ? terms.find((term) => term._id === selectedTermId)?.name : 'the selected term'}? Rows with a loginCode update existing students; blank loginCode values create new students.`)) return;
 
-      const imported: string[][] = [['firstName', 'middleName', 'lastName', 'loginCode', 'temporaryPassword']];
+      const studentCredentials: string[][] = [['firstName', 'middleName', 'lastName', 'loginCode', 'temporaryPassword']];
+      const guardianCredentials: string[][] = [['firstName', 'lastName', 'email', 'temporaryPassword']];
       const failures: string[] = [];
+      const missingGuardianRows: number[] = [];
+      let createdCount = 0;
+      let updatedCount = 0;
       for (const [index, values] of rows.entries()) {
         const student = Object.fromEntries(headers.map((header, column) => [header, values[column] ?? '']));
-        if (!student.firstname || !student.lastname) { failures.push(`Row ${index + 2}: firstName and lastName are required`); continue; }
+        const rowNumber = rowNumbers[index] ?? index + 2;
+        if (!student.firstname || !student.lastname) { failures.push(`Row ${rowNumber}: firstName and lastName are required`); continue; }
+        const guardianFields = ['guardianfirstname', 'guardianlastname', 'guardianemail', 'guardianphone', 'guardianrelationship'];
+        const hasGuardianDetails = guardianFields.some((field) => student[field]?.trim());
+        if (hasGuardianDetails && (!student.guardianemail?.trim() || !student.guardianrelationship?.trim())) {
+          failures.push(`Row ${rowNumber}: guardian email and relationship are required when guardian details are entered`);
+          continue;
+        }
+        if (!student.logincode && !hasGuardianDetails) missingGuardianRows.push(rowNumber);
+        const guardian = student.guardianemail && student.guardianrelationship ? {
+          ...(student.guardianfirstname ? { firstName: student.guardianfirstname } : {}),
+          ...(student.guardianlastname ? { lastName: student.guardianlastname } : {}),
+          email: student.guardianemail,
+          ...(student.guardianphone ? { phoneNumber: student.guardianphone } : {}),
+          relationship: student.guardianrelationship
+        } : undefined;
+        const studentDetails = {
+          firstName: student.firstname,
+          ...(student.middlename ? { middleName: student.middlename } : {}),
+          lastName: student.lastname,
+          ...(student.admissiondate ? { admissionDate: student.admissiondate } : {}),
+          ...(student.dateofbirth ? { dateOfBirth: student.dateofbirth } : {}),
+          ...(student.gender ? { gender: student.gender.toLowerCase() as 'female' | 'male' | 'other' | 'undisclosed' } : {}),
+          ...(student.address ? { address: student.address } : {}),
+          ...(guardian ? { guardian } : {})
+        };
         const password = temporaryPassword();
         try {
-          const result = await enrollStudent({
-            firstName: student.firstname,
-            ...(student.middlename ? { middleName: student.middlename } : {}),
-            lastName: student.lastname,
-            password,
-            admissionDate: student.admissiondate || localDateInput(),
-            schoolYearId: selectedClass.schoolYearId._id,
-            termId: selectedTermId,
-            classId: selectedClass._id,
-            ...(student.dateofbirth ? { dateOfBirth: student.dateofbirth } : {}),
-            ...(student.gender ? { gender: student.gender.toLowerCase() as 'female' | 'male' | 'other' | 'undisclosed' } : {}),
-            ...(student.address ? { address: student.address } : {})
-          });
-          imported.push([student.firstname, student.middlename ?? '', student.lastname, result.student.loginCode, password]);
+          const result = student.logincode
+            ? await updateStudentByLoginCode(student.logincode.trim(), studentDetails)
+            : await enrollStudent({
+              ...studentDetails,
+              password,
+              admissionDate: student.admissiondate || localDateInput(),
+              schoolYearId: selectedClass.schoolYearId._id,
+              termId: selectedTermId,
+              classId: selectedClass._id
+            });
+          if (student.logincode) {
+            updatedCount += 1;
+          } else {
+            createdCount += 1;
+            studentCredentials.push([student.firstname, student.middlename ?? '', student.lastname, result.student.loginCode ?? '', password ?? '']);
+          }
+          if (result.guardian?.accountCreated && result.guardian.temporaryPassword) {
+            guardianCredentials.push([student.guardianfirstname ?? '', student.guardianlastname ?? '', result.guardian.email, result.guardian.temporaryPassword]);
+          }
         } catch (importError) {
-          failures.push(`Row ${index + 2}: ${importError instanceof Error ? importError.message : 'Unable to register student'}`);
+          failures.push(`Row ${rowNumber}: ${importError instanceof Error ? importError.message : 'Unable to register or update student'}`);
         }
       }
 
-      if (imported.length > 1) downloadCsv('student-login-credentials.csv', imported);
+      if (studentCredentials.length > 1) downloadCsv('student-login-credentials.csv', studentCredentials);
+      if (guardianCredentials.length > 1) downloadCsv('parent-temporary-credentials.csv', guardianCredentials);
       const failureSummary = failures.slice(0, 8).join('; ');
       const remainingFailures = failures.length > 8 ? `; and ${failures.length - 8} more` : '';
-      setBulkMessage(`${imported.length - 1} student${imported.length === 2 ? '' : 's'} registered.${failures.length ? ` ${failures.length} row${failures.length === 1 ? '' : 's'} need attention: ${failureSummary}${remainingFailures}` : ' Login credentials downloaded.'}`);
+      const missingGuardianSummary = missingGuardianRows.length ? ` ${missingGuardianRows.length} student row${missingGuardianRows.length === 1 ? ' has' : 's have'} no guardian details (rows ${missingGuardianRows.join(', ')}); add guardians later from Guardian contacts.` : '';
+      setBulkMessage(`${createdCount} student${createdCount === 1 ? '' : 's'} created and ${updatedCount} updated.${studentCredentials.length > 1 ? ' New student credentials downloaded separately.' : ''}${guardianCredentials.length > 1 ? ' New guardian credentials downloaded separately.' : ''}${missingGuardianSummary}${failures.length ? ` ${failures.length} row${failures.length === 1 ? '' : 's'} need attention: ${failureSummary}${remainingFailures}` : ''}`);
       const refreshed = await classEnrollments(selectedClass._id, selectedClass.schoolYearId._id);
       setEnrollments(refreshed.enrollments);
     } catch (importError) {
@@ -210,7 +271,7 @@ export function StudentEnrollmentPage() {
     {loading ? <p className="muted" aria-live="polite">Loading your class registers...</p> : !classes.length ? <div className="student-register-empty"><h3>No class register is assigned</h3><p className="muted">Ask an administrator to assign you as the class teacher before enrolling students.</p></div> : <>
       <form className="student-returning-form" onSubmit={submitReturningStudent}>
         <div><small>RETURNING STUDENT</small><h3>Enroll an existing student</h3></div>
-        <label>Student login code<input value={returningLoginCode} onChange={(event) => setReturningLoginCode(event.target.value.toUpperCase())} placeholder="SAP12345678" required /></label>
+        <label>Student login code<input value={returningLoginCode} onChange={(event) => setReturningLoginCode(event.target.value.toUpperCase())} placeholder="SchoolCode12345678" required /></label>
         <button type="submit" disabled={saving || !selectedTermId}>{saving ? 'Saving...' : 'Enroll for this session'}</button>
       </form>
       <form className="student-register-form" onSubmit={submit}>
@@ -225,14 +286,25 @@ export function StudentEnrollmentPage() {
           <label>Gender<select value={gender} onChange={(event) => setGender(event.target.value)}><option value="">Not specified</option><option value="female">Female</option><option value="male">Male</option><option value="other">Other</option><option value="undisclosed">Prefer not to say</option></select></label>
           <label>Address<input value={address} onChange={(event) => setAddress(event.target.value)} autoComplete="street-address" /></label>
         </div>
+        <fieldset className="student-guardian-fields">
+          <legend>Primary parent / guardian (optional)</legend>
+          <div className="student-register-fields">
+            <label>First name<input value={guardianFirstName} onChange={(event) => setGuardianFirstName(event.target.value)} /></label>
+            <label>Surname<input value={guardianLastName} onChange={(event) => setGuardianLastName(event.target.value)} /></label>
+            <label>Email<input type="email" value={guardianEmail} onChange={(event) => setGuardianEmail(event.target.value)} /></label>
+            <label>Phone<input type="tel" value={guardianPhone} onChange={(event) => setGuardianPhone(event.target.value)} /></label>
+            <label>Relationship<input value={guardianRelationship} onChange={(event) => setGuardianRelationship(event.target.value)} placeholder="Mother, father, guardian..." /></label>
+          </div>
+          <small>We’ll link an existing parent account by email or create one if it doesn’t exist. New account credentials are shown once.</small>
+        </fieldset>
         <button className="primary" disabled={saving || !selectedTermId}>{saving ? 'Registering...' : 'Register student'}</button>
       </form>
       <section className="student-bulk-import">
         <div><small>BULK REGISTRATION</small><h3>Register from a spreadsheet</h3></div>
-        <p>Use the CSV template in Excel. Dates should use YYYY-MM-DD. Each successful student receives a temporary password in the credentials download.</p>
+        <p>Download the formatted Excel workbook, or continue to upload CSV files. Add one optional primary guardian per student. Dates use YYYY-MM-DD. Student and newly created guardian credentials are downloaded separately.</p>
         <div className="student-bulk-actions">
-          <button type="button" onClick={() => downloadCsv('student-registration-template.csv', [['firstName', 'middleName', 'lastName', 'admissionDate', 'dateOfBirth', 'gender', 'address']])}>Download Excel-compatible CSV template</button>
-          <label>Choose completed CSV<input type="file" accept=".csv,text/csv" onChange={(event) => void importStudents(event)} disabled={saving || !selectedTermId} /></label>
+          <button type="button" onClick={() => void downloadRosterWorkbook('students').catch((downloadError) => setError(downloadError instanceof Error ? downloadError.message : 'Unable to prepare the student workbook'))}>Download formatted Excel template</button>
+          <label>Choose completed CSV or Excel file<input type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={(event) => void importStudents(event)} disabled={saving || !selectedTermId} /></label>
         </div>
         {bulkMessage && <p className="student-login-code" role="status">{bulkMessage}</p>}
       </section>

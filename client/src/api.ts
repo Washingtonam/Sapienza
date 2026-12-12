@@ -131,7 +131,7 @@ export type TeachingAssignmentRecord = {
   classId: { _id: string; name: string; level: string };
   subjectId: { _id: string; name: string; code: string };
 };
-export type StaffRecord = { _id: string; employeeNumber: string; department?: string; jobTitle: string; employmentStatus: 'active' | 'on_leave' | 'ended'; hireDate?: string; userId: { _id: string; firstName: string; lastName: string; email: string } };
+export type StaffRecord = { _id: string; employeeNumber: string; department?: string; jobTitle: string; phoneNumber?: string; nationalId?: string; employmentStatus: 'active' | 'on_leave' | 'ended'; hireDate?: string; userId: { _id: string; firstName: string; lastName: string; email: string } };
 export type SchoolStudent = { _id: string; admissionNumber: string; userId: { firstName: string; lastName: string; email?: string }; classId?: { _id: string; name: string; level: string } };
 export type GuardianRelationshipRecord = {
   _id: string;
@@ -548,8 +548,12 @@ export function classEnrollments(classId: string, schoolYearId: string) {
   return request<{ enrollments: ClassEnrollment[] }>(`/academics/enrollments?${query}`);
 }
 
-export function enrollStudent(input: { firstName: string; middleName?: string; lastName: string; password: string; admissionDate: string; schoolYearId: string; termId: string; classId: string; dateOfBirth?: string; gender?: 'female' | 'male' | 'other' | 'undisclosed'; address?: string }) {
-  return request<{ student: { id: string; firstName: string; lastName: string; loginCode: string } }>('/academics/enrollments', { method: 'POST', body: JSON.stringify(input) });
+export function enrollStudent(input: { firstName: string; middleName?: string; lastName: string; password: string; admissionDate: string; schoolYearId: string; termId: string; classId: string; dateOfBirth?: string; gender?: 'female' | 'male' | 'other' | 'undisclosed'; address?: string; guardian?: { firstName?: string; lastName?: string; email: string; phoneNumber?: string; relationship: string } }) {
+  return request<{ student: { id: string; firstName: string; lastName: string; loginCode: string }; guardian?: { email: string; accountCreated: boolean; temporaryPassword?: string } }>('/academics/enrollments', { method: 'POST', body: JSON.stringify(input) });
+}
+
+export function updateStudentByLoginCode(loginCode: string, input: { firstName: string; middleName?: string; lastName: string; admissionDate?: string; dateOfBirth?: string; gender?: 'female' | 'male' | 'other' | 'undisclosed'; address?: string; guardian?: { firstName?: string; lastName?: string; email: string; phoneNumber?: string; relationship: string } }) {
+  return request<{ student: { id: string; firstName: string; middleName?: string; lastName: string; loginCode?: string }; guardian?: { email: string; accountCreated: boolean; temporaryPassword?: string } }>(`/academics/students/by-login-code/${encodeURIComponent(loginCode)}`, { method: 'PATCH', body: JSON.stringify(input) });
 }
 
 export function reenrollStudent(input: { loginCode: string; schoolYearId: string; termId: string; classId: string }) {
@@ -735,8 +739,8 @@ export function auditLogs() {
 
 export type StaffRoleName = 'teacher' | 'bursar' | 'registrar' | 'secretary' | 'head_teacher' | 'school_nurse' | 'pta_executive';
 
-export function createStaffAccount(input: { firstName: string; lastName: string; email: string; password: string; roleName: StaffRoleName; employeeNumber: string; jobTitle: string; department?: string; hireDate?: string }) {
-  return request<{ user: { id: string; firstName: string; lastName: string; email: string } }>('/admin/users/staff', { method: 'POST', body: JSON.stringify(input) });
+export function createStaffAccount(input: { firstName: string; lastName: string; email: string; password: string; roleName: StaffRoleName; jobTitle: string; department?: string; hireDate?: string; phoneNumber?: string; nationalId?: string }) {
+  return request<{ user: { id: string; firstName: string; lastName: string; email: string; loginCode: string }; staff: { _id: string; employeeNumber: string } }>('/admin/users/staff', { method: 'POST', body: JSON.stringify(input) });
 }
 
 export function createParentAccount(input: { firstName: string; lastName: string; email: string; password: string }) {
@@ -785,8 +789,8 @@ export function managedStaffProfiles() {
   return request<{ staff: StaffRecord[] }>('/admin/staff');
 }
 
-export function createStaffProfile(input: { userId: string; employeeNumber: string; jobTitle: string; department?: string; hireDate?: string }) {
-  return request<{ staff: StaffRecord }>('/academics/staff', { method: 'POST', body: JSON.stringify(input) });
+export function createStaffProfile(input: { userId: string; jobTitle: string; department?: string; hireDate?: string; phoneNumber?: string; nationalId?: string }) {
+  return request<{ staff: StaffRecord; loginCode: string }>('/academics/staff', { method: 'POST', body: JSON.stringify(input) });
 }
 
 export function schoolStudents() {
