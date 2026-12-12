@@ -9,5 +9,31 @@ body{font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-seri
 .portal-header-top{display:flex;align-items:center;justify-content:space-between;gap:16px}.portal-header-top .menu-toggle{display:grid;place-items:center;min-width:44px;min-height:44px;background:transparent;color:#18322d;padding:9px;line-height:1;border:1px solid #aab8ad}.portal-shell.nav-collapsed .sidebar-top{display:none}.portal-nav-backdrop{display:none}
 @media(max-width:700px){.portal-shell aside{position:fixed;inset:0 auto 0 0;z-index:30;width:min(300px,85vw);height:100vh;height:100dvh;overflow-y:auto;box-shadow:8px 0 28px rgba(24,50,45,.2);transition:transform .22s ease,visibility 0s}.portal-shell.nav-collapsed aside{transform:translateX(-100%);visibility:hidden;transition:transform .22s ease,visibility 0s linear .22s}.portal-shell:not(.nav-collapsed) aside{transform:translateX(0);visibility:visible}.portal-shell:not(.nav-collapsed) .sidebar-top{display:flex}.portal-shell:not(.nav-collapsed) .side-links{display:grid;overflow:visible}.portal-shell:not(.nav-collapsed) .signout{display:block}.portal-nav-backdrop{display:block;position:fixed;inset:0;z-index:20;border:0;background:rgba(12,28,25,.45)}}
 @media(prefers-reduced-motion:reduce){.portal-shell{transition:none}.portal-shell aside{transition:none!important}}
+
+.sidebar-top{min-width:0}
+.sidebar-top .brand{min-width:0;align-items:center}
+.portal-brand-logo,.portal-brand-mark{width:38px;height:38px;flex:0 0 38px;border-radius:10px}
+.portal-brand-logo{object-fit:contain;background:#f7f2e9;padding:4px}
+.portal-brand-mark{display:grid;place-items:center;background:#d28a67;color:#18322d;font-size:19px;font-weight:800}
+.sidebar-toggle{display:grid;place-items:center;width:42px;height:42px;flex:0 0 42px;border:1px solid #557066;border-radius:9px;background:transparent;color:#f7f2e9;font-size:25px;line-height:1;cursor:pointer}
+.sidebar-toggle:hover,.sidebar-toggle:focus-visible{background:#29463f}
+.portal-mode-switch{display:grid;gap:7px;color:#c8a47e;font-size:12px}
+.portal-mode-switch select{width:100%;padding:9px 10px;border:1px solid #557066;border-radius:7px;background:#203d36;color:#f7f2e9;font:inherit}
+.office-preview-notice{margin:-16px 0 0;padding:10px;border:1px solid #d28a67;border-radius:7px;background:#422f29;color:#f7dfc7;font-size:12px;line-height:1.4}
+.portal-shell.nav-collapsed .sidebar-top{display:flex;flex-direction:column;justify-content:center;gap:12px}
+.portal-shell.nav-collapsed .sidebar-top .portal-brand-copy,.portal-shell.nav-collapsed .portal-mode-switch,.portal-shell.nav-collapsed .office-preview-notice{display:none}
+.portal-shell.nav-collapsed .sidebar-top .brand{justify-content:center}
+.portal-shell.nav-collapsed .sidebar-top .brand .portal-brand-mark{display:grid}
+.portal-header-top .menu-toggle{display:none}
+@media(max-width:700px){
+  .portal-shell.nav-collapsed .sidebar-top{display:flex}
+  .portal-shell .sidebar-top{flex-direction:row}
+  .portal-shell .sidebar-top .brand{display:flex}
+  .portal-shell .sidebar-top .portal-brand-copy{display:grid}
+  .portal-shell .sidebar-top .portal-brand-mark{display:grid}
+  .portal-shell .portal-header-top .menu-toggle{display:grid}
+  .portal-shell.nav-collapsed .portal-header-top .menu-toggle{display:grid}
+  .portal-shell .sidebar-toggle{display:grid}
+}
 .overview-action{display:inline-block;margin-top:3px;color:#8f432f;font-size:12px;font-weight:650;line-height:1.4;text-decoration:underline;text-underline-offset:3px}.overview-action:hover,.overview-action:focus-visible{color:#18322d}
 .overview-metrics .overview-metric{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:18px 14px;border:0;border-right:1px solid #d2dcd2;background:transparent;color:#18322d;text-decoration:none;transition:background .15s ease}.overview-metrics .overview-metric:first-child{padding-left:0}.overview-metrics .overview-metric:last-child{border-right:0}.overview-metric:hover,.overview-metric:focus-visible{background:#eef3ed}.overview-metric:focus-visible{outline:2px solid #b25b42;outline-offset:-2px}.overview-metric span{color:#426057}.overview-metric:hover span,.overview-metric:focus-visible span{color:#8f432f}

@@ -9,6 +9,7 @@ import {
   type GuardianRelationshipRecord
 } from './api';
 import { downloadCsv, parseCsv } from './csv-utils';
+import { buildWhatsAppUrl, emailUrl, phoneCallUrl } from './contact-links';
 import './guardian-contacts.css';
 
 type ContactDraft = { relationship: string; phoneNumber: string; isPrimaryContact: boolean };
@@ -34,6 +35,7 @@ export function GuardianContactsWorkspace() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
+  const [messageDrafts, setMessageDrafts] = useState<Record<string, string>>({});
 
   useEffect(() => {
     let active = true;
@@ -195,12 +197,24 @@ export function GuardianContactsWorkspace() {
       {loading && !relationships.length ? <p className="guardian-contacts-hint" aria-live="polite">Loading guardian records...</p> : relationships.length ? relationships.map((record) => {
         const draft = drafts[record._id] ?? { relationship: record.relationship, phoneNumber: record.phoneNumber ?? '', isPrimaryContact: record.isPrimaryContact };
         const name = `${record.guardianId.firstName} ${record.guardianId.lastName}`;
+        const guardianPhone = record.guardianId.phoneNumber ?? record.phoneNumber;
+        const message = messageDrafts[record.guardianId._id] ?? `Hello ${record.guardianId.firstName}, I would like to follow up with you. Please let me know a convenient time to talk.`;
+        const whatsappUrl = buildWhatsAppUrl(record.guardianId.whatsappNumber ?? guardianPhone, message);
+        const callUrl = phoneCallUrl(guardianPhone);
+        const mailtoUrl = emailUrl(record.guardianId.email);
         return <article className="guardian-contact-card" key={record._id}>
           <div className="guardian-contact-person">
             <small>{record.studentId.admissionNumber}{record.studentId.classId ? ` · ${record.studentId.classId.name}` : ''}</small>
             <h4>{record.studentId.userId.firstName} {record.studentId.userId.lastName}</h4>
             <strong>{name}{record.isPrimaryContact ? ' · Primary contact' : ''}</strong>
-            <a href={`mailto:${record.guardianId.email}`}>{record.guardianId.email}</a>
+            <div className="guardian-contact-actions">
+              {mailtoUrl && <a href={mailtoUrl}>Email {record.guardianId.email}</a>}
+              {callUrl && <a href={callUrl}>Call {guardianPhone}</a>}
+              {whatsappUrl ? <a href={whatsappUrl} target="_blank" rel="noreferrer">Open WhatsApp draft</a> : <span>WhatsApp number unavailable or invalid</span>}
+            </div>
+            {record.guardianId.householdAddress && <p><strong>Household address</strong><br />{record.guardianId.householdAddress}</p>}
+            <label className="guardian-message-draft">WhatsApp draft<textarea value={message} maxLength={1000} onChange={(event) => setMessageDrafts((current) => ({ ...current, [record.guardianId._id]: event.target.value }))} /></label>
+            <small>Opening WhatsApp creates an editable draft; it does not send the message.</small>
           </div>
           <form onSubmit={(event) => { event.preventDefault(); void saveRelationship(record); }}>
             <label>Relationship<input value={draft.relationship} onChange={(event) => setDrafts((current) => ({ ...current, [record._id]: { ...draft, relationship: event.target.value } }))} maxLength={80} required /></label>

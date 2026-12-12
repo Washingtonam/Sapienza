@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { assignUserRoles, createParentAccount, createStaffAccount, createStaffProfile, managedRoles, managedStaffProfiles, managedUsers, resetUserPassword, updateUserStatus, type ManagedRole, type ManagedUser, type StaffRecord, type StaffRoleName } from './api';
+import { Link } from 'react-router-dom';
+import { createParentAccount, createStaffAccount, createStaffProfile, managedStaffProfiles, managedUsers, resetUserPassword, updateUserStatus, type ManagedUser, type StaffRecord, type StaffRoleName } from './api';
 import { downloadCsv } from './csv-utils';
 import { generateTemporaryPassword } from './temporary-password';
 import { downloadRosterWorkbook, readRosterFile } from './roster-workbooks';
@@ -7,14 +8,11 @@ import './user-role-management.css';
 import './staff-account.css';
 import './roster-details.css';
 
-const staffRoleNames = new Set(['teacher', 'bursar', 'registrar', 'secretary', 'head_teacher', 'school_nurse', 'pta_executive', 'admin', 'super_admin']);
 const assignableStaffRoles = new Set<StaffRoleName>(['teacher', 'bursar', 'registrar', 'secretary', 'head_teacher', 'school_nurse', 'pta_executive']);
 
 export function UserRoleManagement() {
   const [users, setUsers] = useState<ManagedUser[]>([]);
-  const [roles, setRoles] = useState<ManagedRole[]>([]);
   const [staffProfiles, setStaffProfiles] = useState<StaffRecord[]>([]);
-  const [selectedRoles, setSelectedRoles] = useState<Record<string, string[]>>({});
   const [loading, setLoading] = useState(true);
   const [savingId, setSavingId] = useState('');
   const [error, setError] = useState('');
@@ -25,16 +23,16 @@ export function UserRoleManagement() {
   const [credentialCopied, setCredentialCopied] = useState(false);
   const [profileDraft, setProfileDraft] = useState<{ userId: string; jobTitle: string; department: string; hireDate: string; phoneNumber: string; nationalId: string } | null>(null);
   const [staffDraft, setStaffDraft] = useState({ firstName: '', lastName: '', email: '', password: '', roleName: 'teacher' as StaffRoleName, jobTitle: '', department: '', hireDate: '', phoneNumber: '', nationalId: '' });
+  const [roleFilter, setRoleFilter] = useState('all');
+  const [sortBy, setSortBy] = useState<'name' | 'role'>('name');
 
   async function load() {
     setLoading(true);
     setError('');
     try {
-      const [userData, roleData, staffData] = await Promise.all([managedUsers(), managedRoles(), managedStaffProfiles()]);
+      const [userData, staffData] = await Promise.all([managedUsers(), managedStaffProfiles()]);
       setUsers(userData.users);
-      setRoles(roleData.roles);
       setStaffProfiles(staffData.staff);
-      setSelectedRoles(Object.fromEntries(userData.users.map((user) => [user._id, user.roleIds.map((role) => role._id)])));
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : 'Unable to load user roles');
     } finally {
@@ -43,37 +41,6 @@ export function UserRoleManagement() {
   }
 
   useEffect(() => { void load(); }, []);
-
-  function updateRoleSelection(user: ManagedUser, role: ManagedRole, checked: boolean) {
-    setNotice('');
-    setSelectedRoles((current) => {
-      const selected = current[user._id] ?? [];
-      const selectedNames = roles.filter((item) => selected.includes(item._id)).map((item) => item.name);
-      if (role.name === 'student' && checked && selectedNames.some((name) => staffRoleNames.has(name))) return current;
-      if (staffRoleNames.has(role.name) && checked && selectedNames.includes('student')) return current;
-      return { ...current, [user._id]: checked ? [...selected, role._id] : selected.filter((id) => id !== role._id) };
-    });
-  }
-
-  async function saveRoles(user: ManagedUser) {
-    const roleIds = selectedRoles[user._id] ?? [];
-    if (!roleIds.length) {
-      setError('Every account must have at least one role.');
-      return;
-    }
-    setSavingId(user._id);
-    setError('');
-    setNotice('');
-    try {
-      await assignUserRoles(user._id, roleIds);
-      setNotice(`Roles updated for ${user.firstName} ${user.lastName}.`);
-      await load();
-    } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : 'Unable to update roles');
-    } finally {
-      setSavingId('');
-    }
-  }
 
   async function saveStaffProfile(event: React.FormEvent) {
     event.preventDefault();
@@ -268,6 +235,13 @@ export function UserRoleManagement() {
     }
   }
 
+  const availableRoles = [...new Set(users.flatMap((user) => user.roleIds.map((role) => role.name)))].sort();
+  const visibleUsers = users
+    .filter((user) => roleFilter === 'all' || user.roleIds.some((role) => role.name === roleFilter))
+    .sort((first, second) => sortBy === 'name'
+      ? `${first.lastName} ${first.firstName}`.localeCompare(`${second.lastName} ${second.firstName}`)
+      : first.roleIds.map((role) => role.name).join(',').localeCompare(second.roleIds.map((role) => role.name).join(',')));
+
   return <section className="user-role-management">
     <div className="role-management-heading"><div><small>ACCESS CONTROL</small><h2>Users &amp; roles</h2></div><button type="button" onClick={() => void load()} disabled={loading}>Refresh</button></div>
     {error && <p className="form-error" role="alert">{error}</p>}
@@ -309,19 +283,15 @@ export function UserRoleManagement() {
       <button type="submit" disabled={savingId === profileDraft.userId}>{savingId === profileDraft.userId ? 'Saving...' : 'Create staff profile'}</button>
       <button type="button" onClick={() => setProfileDraft(null)}>Cancel</button>
     </form>}
-    {loading ? <p className="muted" aria-live="polite">Loading users and roles...</p> : users.length === 0 ? <p className="muted">No accounts have been created yet.</p> : <div className="role-table-wrap"><table className="role-table"><thead><tr><th>Account</th><th>Current access</th><th>Assign roles</th><th>Account actions</th></tr></thead><tbody>{users.map((user) => {
-      const selected = selectedRoles[user._id] ?? [];
-      const selectedNames = roles.filter((role) => selected.includes(role._id)).map((role) => role.name);
+    {loading ? <p className="muted" aria-live="polite">Loading users and roles...</p> : users.length === 0 ? <p className="muted">No accounts have been created yet.</p> : <>
+      <div className="role-table-controls"><label>Filter by access level<select value={roleFilter} onChange={(event) => setRoleFilter(event.target.value)}><option value="all">All roles</option>{availableRoles.map((role) => <option key={role} value={role}>{role.replace(/_/g, ' ')}</option>)}</select></label><label>Sort accounts by<select value={sortBy} onChange={(event) => setSortBy(event.target.value as typeof sortBy)}><option value="name">Name</option><option value="role">Role</option></select></label></div>
+      <div className="role-table-wrap"><table className="role-table"><thead><tr><th>Account</th><th>Current access</th><th>Account actions</th></tr></thead><tbody>{visibleUsers.map((user) => {
+      const selectedNames = user.roleIds.map((role) => role.name);
       return <tr key={user._id}>
-        <td><strong>{user.firstName} {user.lastName}</strong><span>{user.loginCode ?? user.email}</span><small>{user.status}{user.mustChangePassword ? ' · password change required' : ''}</small>{staffProfiles.find((profile) => profile.userId._id === user._id)?.jobTitle && <small>{staffProfiles.find((profile) => profile.userId._id === user._id)?.jobTitle}</small>}{staffProfiles.find((profile) => profile.userId._id === user._id)?.phoneNumber && <small>Phone: {staffProfiles.find((profile) => profile.userId._id === user._id)?.phoneNumber}</small>}{staffProfiles.find((profile) => profile.userId._id === user._id)?.nationalId && <small>National ID: {staffProfiles.find((profile) => profile.userId._id === user._id)?.nationalId}</small>}</td>
+        <td><Link className="user-account-link" to={`/admin/users/${user._id}`}><strong>{user.firstName} {user.lastName}</strong><span>{user.loginCode ?? user.email}</span></Link><small>{user.status}{user.mustChangePassword ? ' · password change required' : ''}</small>{staffProfiles.find((profile) => profile.userId._id === user._id)?.jobTitle && <small>{staffProfiles.find((profile) => profile.userId._id === user._id)?.jobTitle}</small>}</td>
         <td>{user.roleIds.map((role) => role.name).join(', ')}</td>
-        <td><div className="role-checkboxes">{roles.map((role) => {
-          const isStudentConflict = role.name === 'student' && selectedNames.some((name) => staffRoleNames.has(name));
-          const isStaffConflict = staffRoleNames.has(role.name) && selectedNames.includes('student');
-          return <label key={role._id} title={role.permissions.length ? role.permissions.join(', ') : 'No permissions'}><input type="checkbox" checked={selected.includes(role._id)} disabled={savingId === user._id || (!selected.includes(role._id) && (isStudentConflict || isStaffConflict))} onChange={(event) => updateRoleSelection(user, role, event.target.checked)} />{role.name.replace(/_/g, ' ')}</label>;
-        })}</div></td>
-        <td className="user-account-actions">{selectedNames.includes('teacher') && (!staffProfiles.some((profile) => profile.userId._id === user._id) || staffProfiles.some((profile) => profile.userId._id === user._id && profile.employmentStatus === 'ended')) && <button type="button" disabled={savingId === user._id || Boolean(profileDraft)} onClick={() => { const profile = staffProfiles.find((item) => item.userId._id === user._id); setProfileDraft({ userId: user._id, jobTitle: profile?.jobTitle ?? 'Teacher', department: profile?.department ?? '', hireDate: profile?.hireDate?.slice(0, 10) ?? '', phoneNumber: profile?.phoneNumber ?? '', nationalId: profile?.nationalId ?? '' }); }}>{staffProfiles.some((profile) => profile.userId._id === user._id) ? 'Reactivate staff profile' : 'Create staff profile'}</button>}<button type="button" disabled={savingId === user._id} onClick={() => void resetPassword(user)}>{savingId === user._id ? 'Working...' : 'Reset password'}</button><button type="button" disabled={savingId === user._id || user.status === 'archived'} onClick={() => void changeStatus(user, user.status === 'suspended' ? 'active' : 'suspended')}>{user.status === 'suspended' ? 'Reactivate' : 'Suspend'}</button><button type="button" disabled={savingId === user._id || user.status === 'archived'} onClick={() => void changeStatus(user, 'archived')}>Archive</button><button type="button" disabled={savingId === user._id || selected.length === 0} onClick={() => void saveRoles(user)}>{savingId === user._id ? 'Saving...' : 'Save roles'}</button></td>
+        <td className="user-account-actions">{selectedNames.includes('teacher') && (!staffProfiles.some((profile) => profile.userId._id === user._id) || staffProfiles.some((profile) => profile.userId._id === user._id && profile.employmentStatus === 'ended')) && <button type="button" disabled={savingId === user._id || Boolean(profileDraft)} onClick={() => { const profile = staffProfiles.find((item) => item.userId._id === user._id); setProfileDraft({ userId: user._id, jobTitle: profile?.jobTitle ?? 'Teacher', department: profile?.department ?? '', hireDate: profile?.hireDate?.slice(0, 10) ?? '', phoneNumber: profile?.phoneNumber ?? '', nationalId: profile?.nationalId ?? '' }); }}>{staffProfiles.some((profile) => profile.userId._id === user._id) ? 'Reactivate staff profile' : 'Create staff profile'}</button>}<Link className="button-link" to={`/admin/users/${user._id}`}>Manage account</Link><button type="button" disabled={savingId === user._id} onClick={() => void resetPassword(user)}>{savingId === user._id ? 'Working...' : 'Reset password'}</button><button type="button" disabled={savingId === user._id || user.status === 'archived'} onClick={() => void changeStatus(user, user.status === 'suspended' ? 'active' : 'suspended')}>{user.status === 'suspended' ? 'Reactivate' : 'Suspend'}</button><button type="button" disabled={savingId === user._id || user.status === 'archived'} onClick={() => void changeStatus(user, 'archived')}>Archive</button></td>
       </tr>;
-    })}</tbody></table></div>}
+    })}</tbody></table></div></>}
   </section>;
 }

@@ -7,6 +7,8 @@ export type SessionUser = {
   lastName: string;
   mustChangePassword?: boolean;
   roles?: Array<{ name: string; permissions: string[] }>;
+  officeModes?: string[];
+  officeMode?: string;
 };
 
 export type ManagedUser = {
@@ -136,7 +138,7 @@ export type SchoolStudent = { _id: string; admissionNumber: string; userId: { fi
 export type GuardianRelationshipRecord = {
   _id: string;
   studentId: { _id: string; admissionNumber: string; userId: { firstName: string; lastName: string }; classId?: { name: string; level: string } };
-  guardianId: { _id: string; firstName: string; lastName: string; email: string; status: string };
+  guardianId: { _id: string; firstName: string; lastName: string; email: string; status: string; phoneNumber?: string; whatsappNumber?: string; whatsappSameAsPhone?: boolean; householdAddress?: string };
   relationship: string;
   phoneNumber?: string;
   isPrimaryContact: boolean;
@@ -274,10 +276,11 @@ export type EnrollmentClass = { _id: string; name: string; level: string; school
 export type ClassEnrollment = { _id: string; studentId: { _id: string; admissionNumber: string; userId: { firstName: string; middleName?: string; lastName: string; loginCode: string } }; termId: string };
 export type FinanceClass = { _id: string; name: string; level: string; schoolYearId: { _id: string; name: string; status: SchoolYear['status'] } };
 export type FinanceStudent = { _id: string; admissionNumber: string; userId: { firstName: string; lastName: string }; classId?: { _id: string; name: string; level: string } };
-export type FeeStructureRecord = { _id: string; name: string; category: string; schoolYearId: { _id: string; name: string; status: SchoolYear['status'] }; classId: { _id: string; name: string; level: string }; items: Array<{ name: string; amount: number }>; totalAmount: number; dueDate: string };
-export type FinanceInvoice = { _id: string; studentId: FinanceStudent; feeStructureId: { _id: string; name: string; totalAmount: number }; amount: number; amountPaid: number; balance: number; status: 'unpaid' | 'partial' | 'paid' | 'overdue'; dueDate: string };
+export type FeeStructureRecord = { _id: string; name: string; category: string; schoolYearId: { _id: string; name: string; status: SchoolYear['status'] }; termId?: { _id: string; name: string; order: number } | null; classId: { _id: string; name: string; level: string }; items: Array<{ name: string; amount: number }>; totalAmount: number; dueDate: string };
+export type FinanceInvoice = { _id: string; studentId: FinanceStudent; feeStructureId: { _id: string; name: string; totalAmount: number; termId?: string | { _id: string; name: string } }; amount: number; amountPaid: number; balance: number; status: 'unpaid' | 'partial' | 'paid' | 'overdue'; approvalStatus?: 'pending' | 'approved' | 'rejected'; createdBy?: { firstName: string; lastName: string }; reviewedBy?: { firstName: string; lastName: string }; dueDate: string };
 export type StudentInvoice = { _id: string; feeStructureId: { _id: string; name: string; totalAmount: number }; amount: number; amountPaid: number; balance: number; status: 'unpaid' | 'partial' | 'paid' | 'overdue'; dueDate: string };
-export type PaymentTransaction = { _id: string; studentId: FinanceStudent | null; invoiceId: { _id: string; amount: number; amountPaid: number; balance: number; status: string; dueDate: string; feeStructureId?: { name: string } } | null; amount: number; provider: string; transactionReference: string; status: 'pending' | 'successful' | 'failed' | 'refunded'; paidAt?: string; createdAt: string };
+export type PaymentTransaction = { _id: string; studentId: FinanceStudent | null; invoiceId: { _id: string; amount: number; amountPaid: number; balance: number; status: string; dueDate: string; feeStructureId?: { name: string } } | null; amount: number; provider: string; transactionReference: string; status: 'pending' | 'successful' | 'failed' | 'refunded'; approvalStatus?: 'not_required' | 'pending' | 'approved' | 'rejected'; paidAt?: string; createdAt: string };
+export type InvoiceOptionEnrollment = { _id: string; studentId: { _id: string; admissionNumber: string; userId: { firstName: string; lastName: string } }; classId: { _id: string; name: string; level: string }; schoolYearId: { _id: string; name: string; status: SchoolYear['status'] }; termId: { _id: string; name: string; order: number } };
 export type StudentReportCard = {
   _id: string;
   studentId: { _id: string; userId?: { firstName: string; lastName: string }; admissionNumber?: string };
@@ -318,6 +321,9 @@ export type SchoolSettings = {
   themePreset: ThemePresetId;
   schoolName: string;
   tagline: string;
+  bankName?: string;
+  bankAccountName?: string;
+  bankAccountNumber?: string;
   palette: {
     primary: string;
     secondary: string;
@@ -369,9 +375,13 @@ export type AdmissionsInquiryRecord = {
 
 async function request<T>(path: string, options: RequestInit = {}) {
   const token = localStorage.getItem('sapienza.token');
+  const officeMode = localStorage.getItem('sapienza.officeMode');
+  if (officeMode && !['GET', 'HEAD', 'OPTIONS'].includes((options.method ?? 'GET').toUpperCase())) {
+    throw new Error('Changes are unavailable while previewing an office. Switch to your own access to continue.');
+  }
   const response = await fetch(`${API_URL}${path}`, {
     ...options,
-    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...options.headers }
+    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(officeMode && path !== '/auth/me' ? { 'X-Office-Mode': officeMode } : {}), ...options.headers }
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.error ?? 'Something went wrong');
@@ -629,9 +639,10 @@ export async function downloadOperationsReport(
   filters?: { date: string; status: AttendanceReportStatus }
 ) {
   const token = localStorage.getItem('sapienza.token');
+  const officeMode = localStorage.getItem('sapienza.officeMode');
   const query = report === 'attendance' && filters ? `?${new URLSearchParams(filters)}` : '';
   const response = await fetch(`${API_URL}/operations/exports/${report}.csv${query}`, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {}
+    headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(officeMode ? { 'X-Office-Mode': officeMode } : {}) }
   });
   if (!response.ok) {
     const data = await response.json().catch(() => ({})) as { error?: string };
@@ -666,12 +677,36 @@ export function financePayments() {
   return request<{ payments: PaymentTransaction[] }>('/finance/payments');
 }
 
-export function createFeeStructure(input: { name: string; category: string; schoolYearId: string; classId: string; items: Array<{ name: string; amount: number }>; dueDate: string }) {
+export function financeInvoiceOptions() {
+  return request<{ classes: FinanceClass[]; terms: SchoolTerm[]; feeStructures: FeeStructureRecord[]; enrollments: InvoiceOptionEnrollment[] }>('/finance/invoice-options');
+}
+
+export function myInvoiceSubmissions() {
+  return request<{ invoices: FinanceInvoice[] }>('/finance/my-invoice-submissions');
+}
+
+export function createFeeStructure(input: { name: string; category: string; schoolYearId: string; termId: string; classId: string; items: Array<{ name: string; amount: number }>; dueDate: string }) {
   return request<{ feeStructure: FeeStructureRecord }>('/finance/fee-structures', { method: 'POST', body: JSON.stringify(input) });
 }
 
 export function createFinanceInvoice(studentId: string, feeStructureId: string) {
   return request<{ invoice: FinanceInvoice }>('/finance/invoices', { method: 'POST', body: JSON.stringify({ studentId, feeStructureId }) });
+}
+
+export function createBulkFinanceInvoices(feeStructureId: string) {
+  return request<{ createdCount: number; skippedCount: number; totalStudents: number }>('/finance/invoices/bulk', { method: 'POST', body: JSON.stringify({ feeStructureId }) });
+}
+
+export function reviewFinanceInvoice(invoiceId: string, status: 'approved' | 'rejected', reviewNote?: string) {
+  return request<{ invoice: FinanceInvoice }>(`/finance/invoices/${encodeURIComponent(invoiceId)}/approval`, { method: 'PATCH', body: JSON.stringify({ status, reviewNote }) });
+}
+
+export function recordOfflinePayment(input: { invoiceId: string; amount: number; provider: 'cash' | 'bank_transfer' | 'other' }) {
+  return request<{ payment: PaymentTransaction }>('/finance/payments/offline', { method: 'POST', body: JSON.stringify(input) });
+}
+
+export function reviewOfflinePayment(paymentId: string, status: 'approved' | 'rejected', reviewNote?: string) {
+  return request<{ payment: PaymentTransaction }>(`/finance/payments/${encodeURIComponent(paymentId)}/approval`, { method: 'PATCH', body: JSON.stringify({ status, reviewNote }) });
 }
 
 export function myInvoices() {
@@ -712,6 +747,10 @@ export function updateAdmissionsInquiry(id: string, input: { status?: Admissions
 
 export function managedUsers() {
   return request<{ users: ManagedUser[] }>('/admin/users');
+}
+
+export function updateManagedUserProfile(userId: string, input: { firstName: string; lastName: string; email: string }) {
+  return request<{ user: Pick<ManagedUser, '_id' | 'firstName' | 'lastName' | 'email'> }>(`/admin/users/${encodeURIComponent(userId)}/profile`, { method: 'PATCH', body: JSON.stringify(input) });
 }
 
 export function resetUserPassword(userId: string, password: string) {
@@ -798,7 +837,49 @@ export function schoolStudents() {
 }
 
 export function guardianRelationships() {
-  return request<{ relationships: GuardianRelationshipRecord[] }>('/academics/guardians');
+  return request<{ relationships: GuardianRelationshipRecord[] }>('/contacts/guardians');
+}
+
+export type ContactProfile = {
+  kind: 'guardian' | 'staff';
+  email: string;
+  firstName?: string;
+  lastName?: string;
+  phoneNumber?: string;
+  whatsappNumber?: string;
+  whatsappSameAsPhone: boolean;
+  householdAddress?: string;
+};
+export type ContactFields = { phoneNumber: string; whatsappNumber: string; whatsappSameAsPhone: boolean; householdAddress?: string };
+export type StaffContactRecord = {
+  _id: string;
+  employeeNumber: string;
+  department?: string;
+  jobTitle: string;
+  phoneNumber?: string;
+  whatsappNumber?: string;
+  whatsappSameAsPhone: boolean;
+  employmentStatus: 'active' | 'on_leave' | 'ended';
+  userId: { _id: string; firstName: string; lastName: string; email: string; status: string };
+};
+
+export function myContactProfile() {
+  return request<{ profile: ContactProfile }>('/contacts/me');
+}
+
+export function updateMyContactProfile(input: ContactFields) {
+  return request<{ profile: ContactProfile }>('/contacts/me', { method: 'PUT', body: JSON.stringify(input) });
+}
+
+export function staffContactDirectory() {
+  return request<{ staff: StaffContactRecord[] }>('/contacts/staff');
+}
+
+export function updateStaffContact(id: string, input: Omit<ContactFields, 'householdAddress'>) {
+  return request<{ staff: Omit<StaffContactRecord, '_id' | 'employeeNumber' | 'department' | 'jobTitle' | 'employmentStatus' | 'userId'> }>(`/contacts/staff/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(input)
+  });
 }
 
 export function guardianOptions() {
@@ -887,6 +968,10 @@ export function publicMedia() {
 
 export function currentSchoolSettings() {
   return request<{ settings: SchoolSettings }>('/content/settings');
+}
+
+export function saveSchoolBankAccount(input: { bankName: string; bankAccountName: string; bankAccountNumber: string }) {
+  return request<{ settings: SchoolSettings }>('/content/settings/bank-account', { method: 'PUT', body: JSON.stringify(input) });
 }
 
 export function saveSchoolSettings(input: Partial<SchoolSettings>) {

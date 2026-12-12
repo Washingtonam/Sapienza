@@ -9,6 +9,7 @@ import { ContentPage } from '../models/ContentPage.js';
 import { MediaAsset } from '../models/MediaAsset.js';
 import { buildPublicNoticeQuery, Notice } from '../models/Notice.js';
 import { defaultSchoolSettings, resolveSchoolSettings, SchoolSettings, themePresets } from '../models/SchoolSettings.js';
+import { Role } from '../models/Role.js';
 import { writeAuditLog } from '../services/audit.js';
 import type { AuthenticatedRequest } from '../types/auth.js';
 
@@ -77,6 +78,34 @@ router.put('/settings', authenticate, requirePermission('content:manage'), async
     const settings = await SchoolSettings.findOneAndUpdate({ status: 'published' }, { ...nextSettings, status: 'published' }, { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true });
     await writeAuditLog({ request, actorId: request.user!.id, action: 'school_settings.updated', entityType: 'SchoolSettings', entityId: settings!.id, after: settings!.toObject() });
     response.json({ settings: resolveSchoolSettings(settings?.toObject() ?? nextSettings) });
+  } catch (error) { next(error); }
+});
+
+router.put('/settings/bank-account', authenticate, requirePermission('users:manage'), async (request: AuthenticatedRequest, response, next) => {
+  try {
+    if (!await Role.exists({ _id: { $in: request.user!.roleIds }, name: 'super_admin' })) {
+      response.status(403).json({ error: 'Only a Super Admin can update school bank details' });
+      return;
+    }
+    const input = z.object({
+      bankName: z.string().trim().min(1).max(120),
+      bankAccountName: z.string().trim().min(1).max(120),
+      bankAccountNumber: z.string().trim().min(1).max(34).regex(/^[A-Za-z0-9 -]+$/)
+    }).parse(request.body);
+    const settings = await SchoolSettings.findOneAndUpdate(
+      { status: 'published' },
+      { $set: input, $setOnInsert: { ...defaultSchoolSettings, status: 'published' } },
+      { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true }
+    );
+    await writeAuditLog({
+      request,
+      actorId: request.user!.id,
+      action: 'school_bank_account.updated',
+      entityType: 'SchoolSettings',
+      entityId: settings.id,
+      after: { hasBankName: true, hasBankAccountName: true, hasBankAccountNumber: true }
+    });
+    response.json({ settings: resolveSchoolSettings(settings.toObject()) });
   } catch (error) { next(error); }
 });
 

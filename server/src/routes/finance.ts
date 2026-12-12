@@ -1,5 +1,6 @@
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { Router } from 'express';
+import type { NextFunction, Response } from 'express';
 import { z } from 'zod';
 import { env } from '../config/env.js';
 import { authenticate, requirePermission } from '../middleware/auth.js';
@@ -7,19 +8,25 @@ import { FeeStructure } from '../models/FeeStructure.js';
 import { Invoice } from '../models/Invoice.js';
 import { Payment } from '../models/Payment.js';
 import { Student } from '../models/Student.js';
+import { StudentEnrollment } from '../models/StudentEnrollment.js';
 import { StudentGuardian } from '../models/StudentGuardian.js';
+import { Role } from '../models/Role.js';
 import { ResultGateException } from '../models/ResultGateException.js';
 import { ResultGatePolicy } from '../models/ResultGatePolicy.js';
 import { SchoolYear } from '../models/SchoolYear.js';
 import { Term } from '../models/Term.js';
 import { SchoolClass } from '../models/Class.js';
 import { writeAuditLog } from '../services/audit.js';
+import { getTeacherScope } from '../services/teacher-access.js';
 import type { AuthenticatedRequest } from '../types/auth.js';
 
 const router = Router();
-const feeInput = z.object({ name: z.string().min(1), category: z.string().trim().min(1).default('General'), schoolYearId: z.string(), classId: z.string(), items: z.array(z.object({ name: z.string().min(1), amount: z.number().nonnegative() })).min(1), dueDate: z.coerce.date() });
+const feeInput = z.object({ name: z.string().min(1), category: z.string().trim().min(1).default('General'), schoolYearId: z.string(), termId: z.string(), classId: z.string(), items: z.array(z.object({ name: z.string().min(1), amount: z.number().nonnegative() })).min(1), dueDate: z.coerce.date() });
 const invoiceInput = z.object({ studentId: z.string(), feeStructureId: z.string() });
+const bulkInvoiceInput = z.object({ feeStructureId: z.string() });
 const paymentInput = z.object({ invoiceId: z.string(), amount: z.number().positive(), provider: z.string().min(1) });
+const offlinePaymentInput = z.object({ invoiceId: z.string(), amount: z.number().positive(), provider: z.enum(['cash', 'bank_transfer', 'other']) });
+const approvalInput = z.object({ status: z.enum(['approved', 'rejected']), reviewNote: z.string().trim().max(1000).optional() });
 const initializePaymentInput = z.object({ invoiceId: z.string(), amount: z.number().positive().optional() });
 const verifyPaymentInput = z.object({ reference: z.string().min(1) });
 const webhookInput = z.object({ transactionReference: z.string().min(1), status: z.enum(['successful', 'failed', 'refunded']), paidAt: z.coerce.date().optional(), metadata: z.unknown().optional() });
@@ -57,10 +64,57 @@ async function accessibleStudentIds(userId: string) {
   return [...owned.map((student) => student._id), ...guardianships.map((link) => link.studentId)];
 }
 
+async function invoiceClassScope(userId: string, roleIds: unknown[]) {
+  const roles = await Role.find({ _id: { $in: roleIds } }).select('permissions').lean();
+  if (roles.some((role) => role.permissions.includes('finance:read'))) return null;
+  if (!roles.some((role) => role.permissions.includes('finance:invoice:submit'))) return [];
+  const scope = await getTeacherScope(userId);
+  return [...new Set([...scope.classTeacherClassIds, ...scope.assignments.map((assignment) => assignment.classId)])];
+}
+
+async function requireInvoiceCreator(request: AuthenticatedRequest, response: Response, next: NextFunction) {
+  if (!request.user) { response.status(401).json({ error: 'Authentication required' }); return; }
+  const roles = await Role.find({ _id: { $in: request.user.roleIds } }).select('permissions').lean();
+  if (!roles.some((role) => role.permissions.includes('finance:manage') || role.permissions.includes('finance:invoice:submit'))) {
+    response.status(403).json({ error: 'Insufficient permissions to create invoices' });
+    return;
+  }
+  next();
+}
+
+async function canCreateInvoiceForClass(userId: string, roleIds: unknown[], classId: string) {
+  const roles = await Role.find({ _id: { $in: roleIds } }).select('permissions').lean();
+  if (roles.some((role) => role.permissions.includes('finance:manage'))) return true;
+  const scope = await getTeacherScope(userId);
+  return scope.classTeacherClassIds.includes(classId) || scope.assignments.some((assignment) => assignment.classId === classId);
+}
+
 router.get('/result-gating', authenticate, requirePermission('finance:gating:manage'), async (_request, response, next) => {
   try {
     const policy = await ResultGatePolicy.findById('school-result-gating').lean();
     response.json({ rules: policy?.rules ?? [] });
+  } catch (error) { next(error); }
+});
+
+router.get('/invoice-options', authenticate, async (request: AuthenticatedRequest, response, next) => {
+  try {
+    const classScope = await invoiceClassScope(request.user!.id, request.user!.roleIds);
+    const classFilter = classScope ? { _id: { $in: classScope } } : {};
+    const classes = await SchoolClass.find(classFilter).populate('schoolYearId', 'name status').sort({ schoolYearId: -1, level: 1, name: 1 }).lean();
+    const classIds = classes.map((schoolClass) => schoolClass._id);
+    const schoolYearIds = [...new Set(classes.map((schoolClass) => String(schoolClass.schoolYearId)))];
+    const [feeStructuresForClasses, enrollments, terms] = await Promise.all([
+      FeeStructure.find({ classId: { $in: classIds } }).populate('schoolYearId', 'name status').populate('termId', 'name order').populate('classId', 'name level').sort({ createdAt: -1 }).lean(),
+      StudentEnrollment.find({ classId: { $in: classIds } })
+        .populate({ path: 'studentId', match: { enrollmentStatus: 'active' }, select: 'admissionNumber userId', populate: { path: 'userId', select: 'firstName lastName' } })
+        .populate('classId', 'name level')
+        .populate('schoolYearId', 'name status')
+        .populate('termId', 'name order')
+        .sort({ createdAt: 1 })
+        .lean(),
+      Term.find({ schoolYearId: { $in: schoolYearIds } }).select('name schoolYearId order startsAt endsAt').sort({ schoolYearId: -1, order: 1 }).lean()
+    ]);
+    response.json({ classes, terms, feeStructures: feeStructuresForClasses, enrollments: enrollments.filter((enrollment) => enrollment.studentId) });
   } catch (error) { next(error); }
 });
 
@@ -122,7 +176,7 @@ router.delete('/result-gating/exceptions/:id', authenticate, requirePermission('
 });
 
 router.get('/fee-structures', authenticate, requirePermission('finance:read'), async (_request, response, next) => {
-  try { response.json({ feeStructures: await FeeStructure.find().populate('schoolYearId', 'name status').populate('classId', 'name level').sort({ createdAt: -1 }).lean() }); } catch (error) { next(error); }
+  try { response.json({ feeStructures: await FeeStructure.find().populate('schoolYearId', 'name status').populate('termId', 'name order').populate('classId', 'name level').sort({ createdAt: -1 }).lean() }); } catch (error) { next(error); }
 });
 
 router.get('/classes', authenticate, requirePermission('finance:read'), async (_request, response, next) => {
@@ -139,9 +193,13 @@ router.get('/students', authenticate, requirePermission('finance:read'), async (
 router.post('/fee-structures', authenticate, requirePermission('finance:manage'), async (request: AuthenticatedRequest, response, next) => {
   try {
     const input = feeInput.parse(request.body);
-    const schoolClass = await SchoolClass.findById(input.classId).select('schoolYearId');
-    if (!schoolClass) { response.status(404).json({ error: 'Class not found' }); return; }
+    const [schoolClass, term] = await Promise.all([
+      SchoolClass.findById(input.classId).select('schoolYearId'),
+      Term.findById(input.termId).select('schoolYearId')
+    ]);
+    if (!schoolClass || !term) { response.status(404).json({ error: 'Class or term not found' }); return; }
     if (String(schoolClass.schoolYearId) !== input.schoolYearId) { response.status(400).json({ error: 'The selected class does not belong to this school year' }); return; }
+    if (String(term.schoolYearId) !== input.schoolYearId) { response.status(400).json({ error: 'The selected term does not belong to this school year' }); return; }
     const totalAmount = input.items.reduce((total, item) => total + item.amount, 0);
     const feeStructure = await FeeStructure.create({ ...input, totalAmount });
     await writeAuditLog({ request, actorId: request.user!.id, action: 'fee_structure.created', entityType: 'FeeStructure', entityId: feeStructure.id, after: feeStructure.toObject() });
@@ -151,7 +209,7 @@ router.post('/fee-structures', authenticate, requirePermission('finance:manage')
 
 router.get('/invoices', authenticate, requirePermission('finance:read'), async (_request, response, next) => {
   try {
-    const invoices = await Invoice.find().populate({ path: 'studentId', select: 'admissionNumber userId classId', populate: [{ path: 'userId', select: 'firstName lastName' }, { path: 'classId', select: 'name level' }] }).populate('feeStructureId', 'name totalAmount').sort({ dueDate: 1 }).lean();
+    const invoices = await Invoice.find().populate({ path: 'studentId', select: 'admissionNumber userId classId', populate: [{ path: 'userId', select: 'firstName lastName' }, { path: 'classId', select: 'name level' }] }).populate('feeStructureId', 'name totalAmount termId').populate('createdBy', 'firstName lastName').populate('reviewedBy', 'firstName lastName').sort({ dueDate: 1 }).lean();
     response.json({ invoices });
   } catch (error) { next(error); }
 });
@@ -169,7 +227,25 @@ router.get('/payments', authenticate, requirePermission('finance:read'), async (
 });
 
 router.get('/my-invoices', authenticate, async (request: AuthenticatedRequest, response, next) => {
-  try { response.json({ invoices: await Invoice.find({ studentId: { $in: await accessibleStudentIds(request.user!.id) } }).populate('feeStructureId').sort({ dueDate: 1 }).lean() }); } catch (error) { next(error); }
+  try {
+    response.json({
+      invoices: await Invoice.find({
+        studentId: { $in: await accessibleStudentIds(request.user!.id) },
+        $or: [{ approvalStatus: 'approved' }, { approvalStatus: { $exists: false } }]
+      }).populate('feeStructureId').sort({ dueDate: 1 }).lean()
+    });
+  } catch (error) { next(error); }
+});
+
+router.get('/my-invoice-submissions', authenticate, requirePermission('finance:invoice:submit'), async (request: AuthenticatedRequest, response, next) => {
+  try {
+    const invoices = await Invoice.find({ createdBy: request.user!.id })
+      .populate({ path: 'studentId', select: 'admissionNumber userId classId', populate: [{ path: 'userId', select: 'firstName lastName' }, { path: 'classId', select: 'name level' }] })
+      .populate({ path: 'feeStructureId', select: 'name totalAmount termId', populate: { path: 'termId', select: 'name' } })
+      .sort({ createdAt: -1 })
+      .lean();
+    response.json({ invoices });
+  } catch (error) { next(error); }
 });
 
 router.post('/payments/initialize', authenticate, async (request: AuthenticatedRequest, response, next) => {
@@ -177,6 +253,7 @@ router.post('/payments/initialize', authenticate, async (request: AuthenticatedR
     const input = initializePaymentInput.parse(request.body);
     const invoice = await Invoice.findById(input.invoiceId).populate({ path: 'studentId', select: 'userId' }).lean();
     if (!invoice) { response.status(404).json({ error: 'Invoice not found' }); return; }
+    if (invoice.approvalStatus && invoice.approvalStatus !== 'approved') { response.status(409).json({ error: 'This invoice is waiting for approval' }); return; }
     const permittedStudents = (await accessibleStudentIds(request.user!.id)).map(String);
     if (!permittedStudents.includes(String(invoice.studentId))) { response.status(403).json({ error: 'You cannot pay this invoice' }); return; }
     const amount = Math.round((input.amount ?? invoice.balance) * 100);
@@ -282,19 +359,107 @@ router.post('/payments/verify', authenticate, async (request: AuthenticatedReque
   } catch (error) { next(error); }
 });
 
-router.post('/invoices', authenticate, requirePermission('finance:manage'), async (request: AuthenticatedRequest, response, next) => {
+router.post('/invoices', authenticate, requireInvoiceCreator, async (request: AuthenticatedRequest, response, next) => {
   try {
     const input = invoiceInput.parse(request.body);
     const [feeStructure, student] = await Promise.all([
-      FeeStructure.findById(input.feeStructureId).select('totalAmount dueDate classId'),
+      FeeStructure.findById(input.feeStructureId).select('totalAmount dueDate classId schoolYearId termId'),
       Student.findById(input.studentId).select('classId enrollmentStatus')
     ]);
     if (!feeStructure || !student) { response.status(404).json({ error: 'Fee structure or student not found' }); return; }
-    if (student.enrollmentStatus !== 'active' || String(student.classId) !== String(feeStructure.classId)) { response.status(400).json({ error: 'The selected student is not active in the fee structure class' }); return; }
+    if (!await canCreateInvoiceForClass(request.user!.id, request.user!.roleIds, String(feeStructure.classId))) {
+      response.status(403).json({ error: 'You can only create invoices for classes assigned to you' });
+      return;
+    }
+    if (!feeStructure.termId) { response.status(400).json({ error: 'This fee structure is not linked to a term' }); return; }
+    if (student.enrollmentStatus !== 'active' || !await StudentEnrollment.exists({
+      studentId: student._id,
+      classId: feeStructure.classId,
+      schoolYearId: feeStructure.schoolYearId
+    })) { response.status(400).json({ error: 'The selected student is not active in this class and school year' }); return; }
     if (await Invoice.exists({ studentId: student._id, feeStructureId: feeStructure._id })) { response.status(409).json({ error: 'An invoice already exists for this student and fee structure' }); return; }
-    const invoice = await Invoice.create({ ...input, amount: feeStructure.totalAmount, amountPaid: 0, balance: feeStructure.totalAmount, dueDate: feeStructure.dueDate });
-    await writeAuditLog({ request, actorId: request.user!.id, action: 'invoice.created', entityType: 'Invoice', entityId: invoice.id, after: invoice.toObject() });
+    const invoice = await Invoice.create({
+      ...input,
+      amount: feeStructure.totalAmount,
+      amountPaid: 0,
+      balance: feeStructure.totalAmount,
+      dueDate: feeStructure.dueDate,
+      approvalStatus: 'pending',
+      createdBy: request.user!.id
+    });
+    await writeAuditLog({ request, actorId: request.user!.id, action: 'invoice.submitted', entityType: 'Invoice', entityId: invoice.id, after: { studentId: input.studentId, feeStructureId: input.feeStructureId, approvalStatus: invoice.approvalStatus } });
     response.status(201).json({ invoice });
+  } catch (error) { next(error); }
+});
+
+router.post('/invoices/bulk', authenticate, requireInvoiceCreator, async (request: AuthenticatedRequest, response, next) => {
+  try {
+    const input = bulkInvoiceInput.parse(request.body);
+    const feeStructure = await FeeStructure.findById(input.feeStructureId).select('totalAmount dueDate classId schoolYearId termId');
+    if (!feeStructure) { response.status(404).json({ error: 'Fee structure not found' }); return; }
+    if (!feeStructure.termId) { response.status(400).json({ error: 'This fee structure is not linked to a term' }); return; }
+    if (!await canCreateInvoiceForClass(request.user!.id, request.user!.roleIds, String(feeStructure.classId))) {
+      response.status(403).json({ error: 'You can only create invoices for classes assigned to you' });
+      return;
+    }
+    const enrollments = await StudentEnrollment.find({
+      classId: feeStructure.classId,
+      schoolYearId: feeStructure.schoolYearId
+    }).populate({ path: 'studentId', match: { enrollmentStatus: 'active' }, select: '_id' }).lean();
+    const studentIds = enrollments.flatMap((enrollment) => enrollment.studentId ? [enrollment.studentId._id] : []);
+    if (studentIds.length > 1000) { response.status(413).json({ error: 'Bulk invoice generation is limited to 1,000 students at a time' }); return; }
+    const existing = await Invoice.find({ feeStructureId: feeStructure._id, studentId: { $in: studentIds } }).select('studentId').lean();
+    const existingStudentIds = new Set(existing.map((invoice) => String(invoice.studentId)));
+    let createdCount = 0;
+    let skippedCount = 0;
+    for (const studentId of studentIds) {
+      if (existingStudentIds.has(String(studentId))) { skippedCount += 1; continue; }
+      await Invoice.create({
+        studentId,
+        feeStructureId: feeStructure._id,
+        amount: feeStructure.totalAmount,
+        amountPaid: 0,
+        balance: feeStructure.totalAmount,
+        dueDate: feeStructure.dueDate,
+        approvalStatus: 'pending',
+        createdBy: request.user!.id
+      });
+      createdCount += 1;
+    }
+    await writeAuditLog({
+      request,
+      actorId: request.user!.id,
+      action: 'invoice.bulk_submitted',
+      entityType: 'FeeStructure',
+      entityId: feeStructure.id,
+      after: { createdCount, skippedCount, classId: String(feeStructure.classId), schoolYearId: String(feeStructure.schoolYearId), termId: String(feeStructure.termId) }
+    });
+    response.status(201).json({ createdCount, skippedCount, totalStudents: studentIds.length });
+  } catch (error) { next(error); }
+});
+
+router.patch('/invoices/:id/approval', authenticate, requirePermission('finance:invoice:approve'), async (request: AuthenticatedRequest, response, next) => {
+  try {
+    const input = approvalInput.parse(request.body);
+    const invoice = await Invoice.findOneAndUpdate(
+      { _id: request.params.id, approvalStatus: 'pending' },
+      { $set: { approvalStatus: input.status, reviewedBy: request.user!.id, reviewedAt: new Date(), reviewNote: input.reviewNote } },
+      { new: true, runValidators: true }
+    );
+    if (!invoice) {
+      if (!await Invoice.exists({ _id: request.params.id })) { response.status(404).json({ error: 'Invoice not found' }); return; }
+      response.status(409).json({ error: 'Only pending invoices can be approved or rejected' });
+      return;
+    }
+    await writeAuditLog({
+      request,
+      actorId: request.user!.id,
+      action: `invoice.${input.status}`,
+      entityType: 'Invoice',
+      entityId: invoice.id,
+      after: { approvalStatus: invoice.approvalStatus, hasReviewNote: Boolean(input.reviewNote) }
+    });
+    response.json({ invoice });
   } catch (error) { next(error); }
 });
 
@@ -310,6 +475,71 @@ router.post('/payments', authenticate, async (request: AuthenticatedRequest, res
     const payment = await Payment.create({ invoiceId: invoice._id, studentId: invoice.studentId, amount: input.amount, provider: input.provider, transactionReference });
     await writeAuditLog({ request, actorId: request.user!.id, action: 'payment.initiated', entityType: 'Payment', entityId: payment.id, after: { invoiceId: invoice.id, amount: input.amount, provider: input.provider, transactionReference } });
     response.status(201).json({ payment, message: 'Payment initiated. Await provider confirmation.' });
+  } catch (error) { next(error); }
+});
+
+router.post('/payments/offline', authenticate, requirePermission('finance:manage'), async (request: AuthenticatedRequest, response, next) => {
+  try {
+    const input = offlinePaymentInput.parse(request.body);
+    const invoice = await Invoice.findById(input.invoiceId).select('studentId balance approvalStatus');
+    if (!invoice) { response.status(404).json({ error: 'Invoice not found' }); return; }
+    if (invoice.approvalStatus !== 'approved') { response.status(409).json({ error: 'Only approved invoices can receive an offline payment' }); return; }
+    if (input.amount > invoice.balance) { response.status(400).json({ error: 'Payment amount exceeds the invoice balance' }); return; }
+    const payment = await Payment.create({
+      invoiceId: invoice._id,
+      studentId: invoice.studentId,
+      amount: input.amount,
+      provider: input.provider,
+      transactionReference: `OFFLINE-${Date.now()}-${randomBytes(6).toString('hex').toUpperCase()}`,
+      status: 'pending',
+      approvalStatus: 'pending',
+      recordedBy: request.user!.id
+    });
+    await writeAuditLog({ request, actorId: request.user!.id, action: 'payment.offline_submitted', entityType: 'Payment', entityId: payment.id, after: { invoiceId: String(invoice._id), amount: input.amount, provider: input.provider } });
+    response.status(201).json({ payment });
+  } catch (error) { next(error); }
+});
+
+router.patch('/payments/:id/approval', authenticate, requirePermission('finance:payment:approve'), async (request: AuthenticatedRequest, response, next) => {
+  try {
+    const input = approvalInput.parse(request.body);
+    const payment = await Payment.findOneAndUpdate(
+      { _id: request.params.id, approvalStatus: 'pending', provider: { $in: ['cash', 'bank_transfer', 'other'] } },
+      { $set: {
+        approvalStatus: input.status,
+        status: input.status === 'approved' ? 'successful' : 'failed',
+        reviewedBy: request.user!.id,
+        reviewedAt: new Date(),
+        reviewNote: input.reviewNote,
+        ...(input.status === 'approved' ? { paidAt: new Date() } : {})
+      } },
+      { new: true, runValidators: true }
+    );
+    if (!payment) {
+      if (!await Payment.exists({ _id: request.params.id })) { response.status(404).json({ error: 'Payment not found' }); return; }
+      response.status(409).json({ error: 'Only pending offline payments can be approved or rejected here' });
+      return;
+    }
+    if (input.status === 'approved') {
+      const invoice = await Invoice.findOneAndUpdate({
+        _id: payment.invoiceId,
+        approvalStatus: 'approved',
+        balance: { $gte: payment.amount }
+      }, [
+        { $set: { amountPaid: { $add: [{ $ifNull: ['$amountPaid', 0] }, payment.amount] }, balance: { $subtract: ['$balance', payment.amount] } } },
+        { $set: { status: { $cond: [{ $eq: ['$balance', 0] }, 'paid', { $cond: [{ $eq: ['$amountPaid', 0] }, 'unpaid', 'partial'] }] } } }
+      ], { new: true });
+      if (!invoice) {
+        await Payment.updateOne(
+          { _id: payment._id, approvalStatus: 'approved' },
+          { $set: { approvalStatus: 'pending', status: 'pending' }, $unset: { reviewedBy: 1, reviewedAt: 1, reviewNote: 1, paidAt: 1 } }
+        );
+        response.status(409).json({ error: 'The invoice is no longer available for this payment amount' });
+        return;
+      }
+    }
+    await writeAuditLog({ request, actorId: request.user!.id, action: `payment.offline_${input.status}`, entityType: 'Payment', entityId: payment.id, after: { approvalStatus: payment.approvalStatus, hasReviewNote: Boolean(input.reviewNote) } });
+    response.json({ payment });
   } catch (error) { next(error); }
 });
 

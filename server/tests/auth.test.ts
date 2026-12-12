@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createAccessToken, readAccessToken } from '../src/services/tokens.js';
-import { mayAccessWhilePasswordChangeRequired } from '../src/middleware/auth.js';
+import { hasEffectivePermission, isReadOnlyOfficeModeMethod, mayAccessWhilePasswordChangeRequired, mayPreviewOffice } from '../src/middleware/auth.js';
 import { isInitialAdminSetupKeyValid } from '../src/routes/auth.js';
 
 describe('access tokens', () => {
@@ -29,5 +29,25 @@ describe('access tokens', () => {
     expect(mayAccessWhilePasswordChangeRequired('/password')).toBe(true);
     expect(mayAccessWhilePasswordChangeRequired('/users')).toBe(false);
     expect(mayAccessWhilePasswordChangeRequired('/password/reset')).toBe(false);
+  });
+
+  it('limits office previews to privileged accounts and blocks super-admin elevation', () => {
+    expect(mayPreviewOffice(['admin'], 'teacher')).toBe(true);
+    expect(mayPreviewOffice(['bursar'], 'super_admin')).toBe(false);
+    expect(mayPreviewOffice(['super_admin'], 'teacher')).toBe(true);
+    expect(mayPreviewOffice(['teacher'], 'bursar')).toBe(false);
+  });
+
+  it('allows only read-only HTTP methods during office previews', () => {
+    expect(isReadOnlyOfficeModeMethod('GET')).toBe(true);
+    expect(isReadOnlyOfficeModeMethod('HEAD')).toBe(true);
+    expect(isReadOnlyOfficeModeMethod('POST')).toBe(false);
+    expect(isReadOnlyOfficeModeMethod('PATCH')).toBe(false);
+  });
+
+  it('requires both the selected office role and the acting account to have a permission', () => {
+    expect(hasEffectivePermission(['finance:invoice:submit'], 'finance:invoice:submit', ['finance:read'])).toBe(false);
+    expect(hasEffectivePermission(['finance:invoice:submit'], 'finance:invoice:submit', ['finance:invoice:submit'])).toBe(true);
+    expect(hasEffectivePermission(['finance:invoice:submit'], 'finance:manage', ['finance:manage'])).toBe(false);
   });
 });

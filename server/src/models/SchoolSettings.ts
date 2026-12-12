@@ -53,6 +53,9 @@ export type SchoolSettingsRecord = {
   themePreset: ThemePresetId;
   schoolName: string;
   tagline: string;
+  bankName?: string;
+  bankAccountName?: string;
+  bankAccountNumber?: string;
   palette: {
     primary: string;
     secondary: string;
@@ -83,6 +86,9 @@ const schoolSettingsSchema = new Schema({
   themePreset: { type: String, enum: Object.keys(themePresets), default: defaultSchoolSettings.themePreset },
   schoolName: { type: String, default: defaultSchoolSettings.schoolName, trim: true },
   tagline: { type: String, default: defaultSchoolSettings.tagline, trim: true },
+  bankName: { type: String, trim: true, maxlength: 120 },
+  bankAccountName: { type: String, trim: true, maxlength: 120 },
+  bankAccountNumber: { type: String, trim: true, maxlength: 34 },
   palette: { type: paletteSchema, default: defaultSchoolSettings.palette },
   status: { type: String, enum: ['draft', 'published'], default: 'published' }
 }, { timestamps: true });
@@ -93,6 +99,9 @@ export function resolveSchoolSettings(input?: {
   themePreset?: string;
   schoolName?: string;
   tagline?: string;
+  bankName?: string | null;
+  bankAccountName?: string | null;
+  bankAccountNumber?: string | null;
   palette?: Partial<SchoolSettingsRecord['palette']>;
 } | null): SchoolSettingsRecord {
   const candidate = input?.themePreset;
@@ -106,6 +115,9 @@ export function resolveSchoolSettings(input?: {
     tagline: !input?.tagline?.trim() || input.tagline.trim().toLowerCase() === 'catholic school'
       ? defaultSchoolSettings.tagline
       : input.tagline.trim(),
+    ...(input && 'bankName' in input && typeof input.bankName === 'string' && input.bankName.trim() ? { bankName: input.bankName.trim() } : {}),
+    ...(input && 'bankAccountName' in input && typeof input.bankAccountName === 'string' && input.bankAccountName.trim() ? { bankAccountName: input.bankAccountName.trim() } : {}),
+    ...(input && 'bankAccountNumber' in input && typeof input.bankAccountNumber === 'string' && input.bankAccountNumber.trim() ? { bankAccountNumber: input.bankAccountNumber.trim() } : {}),
     palette: {
       ...basePalette,
       ...(input?.palette ?? {})

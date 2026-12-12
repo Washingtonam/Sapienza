@@ -18,6 +18,9 @@ export type Permission =
   | 'records:submit'
   | 'finance:read'
   | 'finance:manage'
+  | 'finance:invoice:submit'
+  | 'finance:invoice:approve'
+  | 'finance:payment:approve'
   | 'finance:gating:manage'
   | 'cbt:read'
   | 'cbt:manage'
@@ -45,6 +48,8 @@ export type AuthenticatedUser = {
   email: string;
   roleIds: Types.ObjectId[];
   authVersion?: number;
+  permissionCeiling?: Permission[];
+  officeMode?: string;
 };
 
 export type AuthenticatedRequest = Request & { user?: AuthenticatedUser };

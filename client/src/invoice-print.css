@@ -1,0 +1,17 @@
+.invoice-print-document{display:none}
+@media print{
+  body *{visibility:hidden!important}
+  .invoice-print-document,.invoice-print-document *{visibility:visible!important}
+  .invoice-print-document{display:block!important;position:fixed;inset:0;padding:18mm;background:#fff;color:#15201d;font:12pt/1.5 system-ui,sans-serif}
+  .invoice-print-document header{border-bottom:2px solid #18322d;padding-bottom:16px}
+  .invoice-print-document h1{margin:6px 0;font-size:26pt}
+  .invoice-print-document header p{margin:0;color:#52625d}
+  .invoice-print-document dl{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:28px 0}
+  .invoice-print-document dl div{border-bottom:1px solid #d5ddd8;padding:8px 0}
+  .invoice-print-document dt{color:#52625d;font-size:9pt;text-transform:uppercase}
+  .invoice-print-document dd{margin:3px 0 0;font-weight:650}
+  .invoice-print-total{border-top:1px solid #9aa8a0;border-bottom:1px solid #9aa8a0;padding:12px 0}
+  .invoice-print-total div{display:flex;justify-content:space-between;padding:5px 0}
+  .invoice-print-total div:last-child{font-size:15pt;font-weight:700}
+  .invoice-print-document footer{margin-top:30px}
+}

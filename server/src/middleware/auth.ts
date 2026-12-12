@@ -8,6 +8,19 @@ export function mayAccessWhilePasswordChangeRequired(path: string) {
   return path === '/me' || path === '/password';
 }
 
+export function isReadOnlyOfficeModeMethod(method: string) {
+  return ['GET', 'HEAD', 'OPTIONS'].includes(method.toUpperCase());
+}
+
+export function mayPreviewOffice(actualRoleNames: string[], requestedRole: string) {
+  const canPreview = actualRoleNames.some((name) => ['super_admin', 'admin', 'bursar'].includes(name));
+  return canPreview && (requestedRole !== 'super_admin' || actualRoleNames.includes('super_admin'));
+}
+
+export function hasEffectivePermission(rolePermissions: string[], permission: Permission, permissionCeiling?: Permission[]) {
+  return rolePermissions.includes(permission) && (!permissionCeiling || permissionCeiling.includes(permission));
+}
+
 export async function authenticate(request: AuthenticatedRequest, response: Response, next: NextFunction) {
   const header = request.header('authorization');
   if (!header?.startsWith('Bearer ')) {
@@ -30,7 +43,34 @@ export async function authenticate(request: AuthenticatedRequest, response: Resp
       response.status(403).json({ error: 'Change your temporary password before continuing', passwordChangeRequired: true });
       return;
     }
-    request.user = { id: String(currentUser._id), email: currentUser.email, roleIds: currentUser.roleIds };
+    const actualRoles = await Role.find({ _id: { $in: currentUser.roleIds } }).select('_id name permissions').lean();
+    const requestedOfficeMode = request.header('x-office-mode');
+    let roleIds = currentUser.roleIds;
+    let permissionCeiling: Permission[] | undefined;
+    if (requestedOfficeMode) {
+      if (!isReadOnlyOfficeModeMethod(request.method)) {
+        response.status(403).json({ error: 'Actions are disabled while previewing an office' });
+        return;
+      }
+      const actualRoleNames = actualRoles.map((role) => role.name);
+      if (!mayPreviewOffice(actualRoleNames, requestedOfficeMode)) {
+        response.status(403).json({ error: 'Your account cannot preview this office mode' });
+        return;
+      }
+      const selectedRole = await Role.findOne({ name: requestedOfficeMode }).select('_id').lean();
+      if (!selectedRole) {
+        response.status(400).json({ error: 'Unknown office mode' });
+        return;
+      }
+      roleIds = [selectedRole._id];
+      permissionCeiling = [...new Set(actualRoles.flatMap((role) => role.permissions as Permission[]))];
+    }
+    request.user = {
+      id: String(currentUser._id),
+      email: currentUser.email,
+      roleIds,
+      ...(permissionCeiling ? { permissionCeiling, officeMode: requestedOfficeMode } : {})
+    };
     next();
   } catch {
     response.status(401).json({ error: 'Invalid or expired token' });
@@ -44,7 +84,7 @@ export function requirePermission(permission: Permission) {
       return;
     }
     const roles = await Role.find({ _id: { $in: request.user.roleIds } }).select('permissions').lean();
-    const allowed = roles.some((role) => role.permissions.includes(permission));
+    const allowed = roles.some((role) => hasEffectivePermission(role.permissions, permission, request.user!.permissionCeiling));
     if (!allowed) {
       response.status(403).json({ error: 'Insufficient permissions' });
       return;

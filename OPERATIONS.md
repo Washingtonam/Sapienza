@@ -20,6 +20,16 @@ Fee structures can be assigned a category; existing or unspecified categories us
 
 Authorized administrators can grant, view, or revoke student exceptions with `POST|GET /api/finance/result-gating/exceptions` and `DELETE /api/finance/result-gating/exceptions/:id`. An exception is for one student, school year, and term. A reason is required, and both grants and revocations are audit logged.
 
+## Term-based invoicing and payment approvals
+
+The Super Admin configures the school's bank name, account name, and account number under **School bank details**. Approved invoices include these details in print/PDF output and in the family fees view. Bank details are not copied into audit records.
+
+Administrators and Bursars can create fee structures for a class, school year, and configured term. Teachers can submit invoices only for their assigned classes; administrators and bursars can submit them schoolwide. A term fee can be applied to all active students enrolled in its class and school year, or submitted for one student. Existing invoices are skipped during bulk generation. Newly submitted invoices remain pending until a Bursar, Administrator, or Super Admin approves or rejects them; families cannot view or pay invoices until approval.
+
+Cash, bank-transfer, and other offline receipts are submitted as pending payments and do not change the invoice balance until approved by a Bursar, Administrator, or Super Admin. Payment gateways continue to settle only after provider verification. Invoice and offline-payment reviews are audit logged. A student enrollment is unique within a school year, so term invoice rosters use the class and school year rather than requiring a separate enrollment record for every term.
+
+Privileged users can select an office view from the sidebar. Preview requests use the selected role's permissions intersected with the signed-in account's own permissions, and all state-changing API requests are rejected while a preview is active. The mode selector is available to Super Admins, Administrators, and Bursars; only an actual Super Admin can preview the Super Admin office.
+
 ## Suggestion and incident desk
 
 Authenticated school community members can submit suggestions, complaints, and incidents from **Support desk**. Submitters can choose to hide their identity from the school ticket queue; anonymous tickets remain linked to the submitter's account only for private status tracking. Ticket numbers and a timestamped activity history are created on submission.
@@ -38,7 +48,7 @@ Staff accounts with `staff:clock` can clock in and out from **My time clock**. T
 
 ## Verification and external setup
 
-The API build and test suite and the frontend production build are validated locally. Automated database-backed authorization tests and a signed-in browser workflow were not run in this environment; verify the notification, family result-gating, and PDF download flows against the school's configured database before operational rollout. Configure external email/SMS webhook URLs and credentials only if those channels are enabled. The existing time-clock behavior requires no schedule configuration.
+Run `npm --prefix server run build`, `npm --prefix server test`, and `npm --prefix client run build` before deployment. Database-backed finance approval workflows and signed-in browser previews require validation against the school's configured database. Configure external email/SMS webhook URLs and credentials only if those channels are enabled. The existing time-clock behavior requires no schedule configuration.
 
 ## Student health and conduct records
 
@@ -52,7 +62,7 @@ Administrators with `audit:read` can review **Audit trail** from the admin navig
 
 ## User registers and account onboarding
 
-Administrators can open **Registers** to browse accounts by role, or use **Users & roles** to update role assignments, reset passwords, suspend accounts, and archive accounts. Archiving disables sign-in while preserving historical records; accounts are not hard-deleted from this workflow. Assigning the Teacher role requires an active staff profile because class-teacher assignment and academic access are linked to that profile.
+Administrators can open **Registers** to browse accounts by role, or use **Users & roles** to filter/sort accounts by role and open a dedicated account page. The account page supports name/email edits, role assignment, temporary-password reset, suspension, and archival. Only Super Admins can manage another Super Admin account. Archiving disables sign-in while preserving historical records; accounts are not hard-deleted from this workflow. Assigning the Teacher role requires an active staff profile because class-teacher assignment and academic access are linked to that profile.
 
 The **Users & roles** page provides formatted Excel staff and standalone parent-account rosters; existing CSV imports remain supported. Staff rows collect first/last name, work email, phone, role, job title, optional department and hire date, and optional NIN. Staff codes and employee numbers are generated from the school-name/tagline initials. Staff can sign in using email or that code, followed by a separate strong temporary password.
 
@@ -69,6 +79,12 @@ Staff NIN is optional and encrypted at rest using AES-256-GCM. Set `STAFF_NIN_EN
 Prospective families can submit an initial question from the public **Admissions** page. The form collects a parent/guardian name, an email address or phone number, an optional intended year/class of entry, and the question; it does not request the child's name or sensitive records. Submissions are available only to users with `admissions:manage` (the Secretary, Administrators, and Super Admins by default). Staff can search the queue, record follow-up notes, and move inquiries through New, Contacted, and Closed; closing requires a note. Status changes and submissions are audit logged without copying contact details or message contents into the audit record.
 
 The admin dashboard counts new admissions inquiries that still need an initial response and links directly to the restricted inquiry queue.
+
+## Contact and follow-up
+
+Parents and guardians can maintain their own email-backed account contact profile, phone number, WhatsApp number, same-as-phone setting, and household address from **Contact details**. Staff can maintain their own phone and WhatsApp details there. Administrators can use **Staff contacts** to select active staff, update phone/WhatsApp details, and open email, phone-call, or WhatsApp links. WhatsApp links contain an editable draft only; Sapienza does not send, report delivery for, or store draft messages.
+
+The staff directory is restricted to Administrators and Super Admins. Guardian contact profiles and household addresses are visible only to the Secretary, Registrar, Administrators, and Super Admins through the existing guardian-management access. Parent/guardian self-service is limited to the signed-in account. Teacher attendance and record access remains governed by the existing assigned-class and records scope; no household address is included in teacher-facing records. WhatsApp links require a valid international number and are not offered for missing or invalid values. Audit entries record only whether contact fields are present, never their values.
 
 ## Guardian contact records
 

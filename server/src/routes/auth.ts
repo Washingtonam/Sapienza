@@ -108,9 +108,19 @@ router.put('/password', authenticate, async (request: AuthenticatedRequest, resp
 
 router.get('/me', authenticate, async (request: AuthenticatedRequest, response, next) => {
   try {
-    const user = await User.findById(request.user!.id).populate('roleIds', 'name permissions').lean();
+    const [user, actualRoles] = await Promise.all([
+      User.findById(request.user!.id).populate('roleIds', 'name permissions').lean(),
+      Role.find({ _id: { $in: request.user!.roleIds } }).select('name').lean()
+    ]);
     if (!user || user.status !== 'active') { response.status(401).json({ error: 'Account unavailable' }); return; }
-    response.json({ user: { id: user._id, email: user.email, firstName: user.firstName, lastName: user.lastName, mustChangePassword: user.mustChangePassword, roles: user.roleIds } });
+    const roleNames = actualRoles.map((role) => role.name);
+    const canPreviewOffices = roleNames.some((name) => ['super_admin', 'admin', 'bursar'].includes(name));
+    const officeRoleNames = ['super_admin', 'admin', 'bursar', 'registrar', 'teacher', 'secretary', 'head_teacher', 'school_nurse', 'pta_executive'];
+    const allowedOfficeNames = officeRoleNames.filter((name) => name !== 'super_admin' || roleNames.includes('super_admin'));
+    const officeModes = canPreviewOffices
+      ? await Role.find({ name: { $in: allowedOfficeNames } }).select('name').sort({ name: 1 }).lean()
+      : [];
+    response.json({ user: { id: user._id, email: user.email, firstName: user.firstName, lastName: user.lastName, mustChangePassword: user.mustChangePassword, roles: user.roleIds, officeModes: officeModes.map((role) => role.name) } });
   } catch (error) { next(error); }
 });
 

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { initializeInvoicePayment, myInvoices, verifyInvoicePayment, type StudentInvoice } from './api';
+import { currentSchoolSettings, initializeInvoicePayment, myInvoices, verifyInvoicePayment, type SchoolSettings, type StudentInvoice } from './api';
+import { InvoicePrintDocument, type InvoicePrintData } from './InvoicePrintDocument';
 
 declare global {
   interface Window {
@@ -36,6 +37,8 @@ function loadPaystackScript() {
 
 export function StudentFeesPage() {
   const [invoices, setInvoices] = useState<StudentInvoice[]>([]);
+  const [schoolSettings, setSchoolSettings] = useState<SchoolSettings | null>(null);
+  const [printInvoice, setPrintInvoice] = useState<InvoicePrintData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -45,8 +48,9 @@ export function StudentFeesPage() {
     setLoading(true);
     setError('');
     try {
-      const result = await myInvoices();
+      const [result, settingsData] = await Promise.all([myInvoices(), currentSchoolSettings()]);
       setInvoices(result.invoices);
+      setSchoolSettings(settingsData.settings);
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : 'Unable to load your invoice history');
     } finally {
@@ -55,6 +59,14 @@ export function StudentFeesPage() {
   }
 
   useEffect(() => { void loadInvoices(); }, []);
+  useEffect(() => {
+    if (!printInvoice) return;
+    const timer = window.setTimeout(() => {
+      window.print();
+      setPrintInvoice(null);
+    }, 50);
+    return () => window.clearTimeout(timer);
+  }, [printInvoice]);
 
   const totalOutstanding = invoices.reduce((sum, invoice) => sum + invoice.balance, 0);
 
@@ -109,11 +121,13 @@ export function StudentFeesPage() {
     </div>
     {error && <p className="form-error" role="alert">{error}</p>}
     {notice && <p className="bursar-notice" role="status">{notice}</p>}
+    {schoolSettings?.bankName && schoolSettings.bankAccountName && schoolSettings.bankAccountNumber && <aside className="fees-bank-details"><strong>School bank transfer details</strong><span>{schoolSettings.bankName}</span><span>{schoolSettings.bankAccountName}</span><span>{schoolSettings.bankAccountNumber}</span></aside>}
     <div className="bursar-summary">
       <div><small>OUTSTANDING</small><strong>{money(totalOutstanding)}</strong></div>
       <div><small>INVOICES</small><strong>{invoices.length}</strong></div>
       <div><small>STATUS</small><strong>{invoices.some((invoice) => invoice.balance > 0) ? 'Pending' : 'Up to date'}</strong></div>
     </div>
-    {loading ? <p className="muted" aria-live="polite">Loading your fees...</p> : <div className="bursar-table-wrap"><table className="bursar-table"><thead><tr><th>Fee structure</th><th>Due date</th><th>Amount</th><th>Paid</th><th>Balance</th><th>Status</th><th>Action</th></tr></thead><tbody>{invoices.map((invoice) => <tr key={invoice._id}><td><strong>{invoice.feeStructureId?.name ?? 'School fee'}</strong></td><td>{new Date(invoice.dueDate).toLocaleDateString()}</td><td>{money(invoice.amount)}</td><td>{money(invoice.amountPaid)}</td><td>{money(invoice.balance)}</td><td><span className={`invoice-status status-${invoice.status}`}>{invoice.status}</span></td><td>{invoice.balance > 0 ? <button type="button" className="primary" disabled={processingId === invoice._id} onClick={() => void handlePayment(invoice)}>{processingId === invoice._id ? 'Processing...' : 'Pay now'}</button> : <span className="muted">Paid</span>}</td></tr>)}</tbody></table>{invoices.length === 0 && <p className="muted">No tuition invoices have been assigned to you yet.</p>}</div>}
+    {loading ? <p className="muted" aria-live="polite">Loading your fees...</p> : <div className="bursar-table-wrap"><table className="bursar-table"><thead><tr><th>Fee structure</th><th>Due date</th><th>Amount</th><th>Paid</th><th>Balance</th><th>Status</th><th>Action</th></tr></thead><tbody>{invoices.map((invoice) => <tr key={invoice._id}><td><strong>{invoice.feeStructureId?.name ?? 'School fee'}</strong></td><td>{new Date(invoice.dueDate).toLocaleDateString()}</td><td>{money(invoice.amount)}</td><td>{money(invoice.amountPaid)}</td><td>{money(invoice.balance)}</td><td><span className={`invoice-status status-${invoice.status}`}>{invoice.status}</span></td><td><div className="invoice-actions">{invoice.balance > 0 && <button type="button" className="primary" disabled={processingId === invoice._id} onClick={() => void handlePayment(invoice)}>{processingId === invoice._id ? 'Processing...' : 'Pay now'}</button>}<button type="button" onClick={() => setPrintInvoice({ invoiceNumber: invoice._id, studentName: 'Student account', feeName: invoice.feeStructureId?.name ?? 'School fee', dueDate: invoice.dueDate, amount: invoice.amount, amountPaid: invoice.amountPaid, balance: invoice.balance })}>Print / Save PDF</button></div></td></tr>)}</tbody></table>{invoices.length === 0 && <p className="muted">No tuition invoices have been assigned to you yet.</p>}</div>}
+    {printInvoice && schoolSettings && <InvoicePrintDocument invoice={printInvoice} settings={schoolSettings} />}
   </section>;
 }

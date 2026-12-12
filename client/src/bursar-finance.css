@@ -35,3 +35,5 @@
 .status-failed, .status-refunded { color: #a23e35; }
 @media (max-width: 850px) { .bursar-form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 620px) { .bursar-invoice-form { grid-template-columns: 1fr; } .bursar-summary { gap: .65rem; } .bursar-item-row { grid-template-columns: 1fr 1fr; } .bursar-item-row>button { grid-column: 2; justify-self: end; } }
+.fees-bank-details { display: grid; gap: .25rem; width: fit-content; margin: 0 0 1rem; padding: 1rem 1.2rem; border: 1px solid var(--line, #dedfd8); background: #fffdf8; }
+.invoice-actions { display: flex; flex-wrap: wrap; gap: .4rem; }

@@ -42,6 +42,42 @@ router.get('/users', requirePermission('users:read'), async (_request, response,
   } catch (error) { next(error); }
 });
 
+router.patch('/users/:id/profile', requirePermission('users:manage'), async (request: AuthenticatedRequest, response, next) => {
+  try {
+    const input = z.object({
+      firstName: z.string().trim().min(1).max(100),
+      lastName: z.string().trim().min(1).max(100),
+      email: z.string().trim().email().max(254)
+    }).parse(request.body);
+    const user = await User.findById(request.params.id);
+    if (!user) { response.status(404).json({ error: 'User not found' }); return; }
+    if (await isSuperAdminAccount(user.id) && !await isSuperAdminActor(request.user!.roleIds)) {
+      response.status(403).json({ error: 'Only a Super Admin can edit another Super Admin account' });
+      return;
+    }
+    const email = input.email.toLowerCase();
+    if (await User.exists({ _id: { $ne: user._id }, email })) {
+      response.status(409).json({ error: 'An account with that email already exists' });
+      return;
+    }
+    const before = { firstName: user.firstName, lastName: user.lastName, email: user.email };
+    user.firstName = input.firstName;
+    user.lastName = input.lastName;
+    user.email = email;
+    await user.save();
+    await writeAuditLog({
+      request,
+      actorId: request.user!.id,
+      action: 'user.profile_updated',
+      entityType: 'User',
+      entityId: user.id,
+      before,
+      after: { firstName: user.firstName, lastName: user.lastName, email: user.email }
+    });
+    response.json({ user: { _id: user.id, firstName: user.firstName, lastName: user.lastName, email: user.email } });
+  } catch (error) { next(error); }
+});
+
 router.get('/staff', requirePermission('users:read'), async (request: AuthenticatedRequest, response, next) => {
   try {
     const canViewNin = Boolean(await Role.exists({ _id: { $in: request.user!.roleIds }, name: { $in: ['admin', 'super_admin'] } }));
