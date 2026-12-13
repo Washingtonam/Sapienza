@@ -112,6 +112,7 @@ export type AssessmentRecord = {
   term: string;
   maxScore: number;
   published: boolean;
+  createdAt?: string;
 };
 
 export type GradeRecord = {
@@ -121,6 +122,7 @@ export type GradeRecord = {
   score: number;
   grade?: string;
   remarks?: string;
+  createdAt?: string;
 };
 
 export type SchoolYear = { _id: string; name: string; startsAt: string; endsAt: string; status: 'planned' | 'active' | 'closed' };
@@ -135,7 +137,20 @@ export type TeachingAssignmentRecord = {
   subjectId: { _id: string; name: string; code: string };
 };
 export type StaffRecord = { _id: string; employeeNumber: string; department?: string; jobTitle: string; phoneNumber?: string; nationalId?: string; employmentStatus: 'active' | 'on_leave' | 'ended'; hireDate?: string; userId: { _id: string; firstName: string; lastName: string; email: string } };
-export type SchoolStudent = { _id: string; admissionNumber: string; userId: { firstName: string; lastName: string; email?: string }; classId?: { _id: string; name: string; level: string } };
+export type SchoolStudent = {
+  _id: string;
+  admissionNumber: string;
+  userId: { firstName: string; lastName: string; email?: string };
+  classId?: { _id: string; name: string; level: string };
+};
+export type StudentDirectoryRecord = SchoolStudent & {
+  admissionDate?: string;
+  dateOfBirth?: string;
+  gender?: 'female' | 'male' | 'other' | 'undisclosed';
+  address?: string;
+  enrollmentStatus?: 'active' | 'withdrawn' | 'graduated';
+  userId: SchoolStudent['userId'] & { middleName?: string; loginCode?: string };
+};
 export type GuardianRelationshipRecord = {
   _id: string;
   studentId: { _id: string; admissionNumber: string; userId: { firstName: string; lastName: string }; classId?: { name: string; level: string } };
@@ -563,7 +578,7 @@ export function enrollStudent(input: { firstName: string; middleName?: string; l
   return request<{ student: { id: string; firstName: string; lastName: string; loginCode: string }; guardian?: { email: string; accountCreated: boolean; temporaryPassword?: string } }>('/academics/enrollments', { method: 'POST', body: JSON.stringify(input) });
 }
 
-export function updateStudentByLoginCode(loginCode: string, input: { firstName: string; middleName?: string; lastName: string; admissionDate?: string; dateOfBirth?: string; gender?: 'female' | 'male' | 'other' | 'undisclosed'; address?: string; guardian?: { firstName?: string; lastName?: string; email: string; phoneNumber?: string; relationship: string } }) {
+export function updateStudentByLoginCode(loginCode: string, input: { firstName: string; middleName?: string; lastName: string; admissionDate?: string; dateOfBirth?: string | null; gender?: 'female' | 'male' | 'other' | 'undisclosed' | null; address?: string; guardian?: { firstName?: string; lastName?: string; email: string; phoneNumber?: string; relationship: string } }) {
   return request<{ student: { id: string; firstName: string; middleName?: string; lastName: string; loginCode?: string }; guardian?: { email: string; accountCreated: boolean; temporaryPassword?: string } }>(`/academics/students/by-login-code/${encodeURIComponent(loginCode)}`, { method: 'PATCH', body: JSON.stringify(input) });
 }
 
@@ -583,7 +598,7 @@ export function adminDashboard() {
   return request<AdminDashboard>('/operations/dashboard');
 }
 
-export function recordsAttendance(filters: { classId?: string; date?: string; rollCall?: boolean } = {}) {
+export function recordsAttendance(filters: { studentId?: string; classId?: string; date?: string; rollCall?: boolean } = {}) {
   const query = new URLSearchParams(Object.entries(filters).filter((entry): entry is [string, string] => Boolean(entry[1])).map(([key, value]) => [key, String(value)]));
   return request<{ attendance: AttendanceRecord[] }>(`/records/attendance${query ? `?${query}` : ''}`);
 }
@@ -622,8 +637,9 @@ export function createRecordAssessment(input: { title: string; type: AssessmentR
   return request<{ assessment: AssessmentRecord }>('/records/assessments', { method: 'POST', body: JSON.stringify(input) });
 }
 
-export function recordsGrades() {
-  return request<{ grades: GradeRecord[] }>('/records/grades');
+export function recordsGrades(studentId?: string) {
+  const query = studentId ? `?studentId=${encodeURIComponent(studentId)}` : '';
+  return request<{ grades: GradeRecord[] }>(`/records/grades${query}`);
 }
 
 export function saveRecordGrade(input: { assessmentId: string; studentId: string; score: number; grade?: string; remarks?: string }) {
@@ -834,8 +850,13 @@ export function createStaffProfile(input: { userId: string; jobTitle: string; de
   return request<{ staff: StaffRecord; loginCode: string }>('/academics/staff', { method: 'POST', body: JSON.stringify(input) });
 }
 
-export function schoolStudents() {
-  return request<{ students: SchoolStudent[] }>('/academics/students');
+export function schoolStudents(classId?: string) {
+  const query = classId ? `?classId=${encodeURIComponent(classId)}` : '';
+  return request<{ students: SchoolStudent[] }>(`/academics/students${query}`);
+}
+
+export function studentDirectory() {
+  return request<{ students: StudentDirectoryRecord[] }>('/academics/student-directory');
 }
 
 export function guardianRelationships() {

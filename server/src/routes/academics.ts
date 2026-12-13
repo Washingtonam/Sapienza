@@ -66,8 +66,8 @@ const studentProfileUpdateInput = z.object({
   middleName: z.string().trim().optional(),
   lastName: z.string().trim().min(1),
   admissionDate: z.coerce.date().optional(),
-  dateOfBirth: z.coerce.date().optional(),
-  gender: z.enum(['female', 'male', 'other', 'undisclosed']).optional(),
+  dateOfBirth: z.coerce.date().nullable().optional(),
+  gender: z.enum(['female', 'male', 'other', 'undisclosed']).nullable().optional(),
   address: z.string().trim().optional(),
   guardian: enrollmentInput.shape.guardian
 });
@@ -447,6 +447,20 @@ router.get('/students', requirePermission('academics:read'), async (request: Aut
   } catch (error) { next(error); }
 });
 
+router.get('/student-directory', requirePermission('academics:read'), async (request: AuthenticatedRequest, response, next) => {
+  try {
+    const administrator = await Role.exists({ _id: { $in: request.user!.roleIds }, name: { $in: ['admin', 'super_admin'] } });
+    if (!administrator) { response.status(403).json({ error: 'Student directory profiles are available to school administrators only' }); return; }
+    const students = await Student.find()
+      .select('admissionNumber admissionDate dateOfBirth gender address enrollmentStatus userId classId')
+      .populate('userId', 'firstName middleName lastName email loginCode')
+      .populate('classId', 'name level')
+      .sort({ admissionNumber: 1 })
+      .lean();
+    response.json({ students });
+  } catch (error) { next(error); }
+});
+
 router.patch('/students/by-login-code/:loginCode', requirePermission('academics:enroll'), async (request: AuthenticatedRequest, response, next) => {
   try {
     const loginCode = request.params.loginCode;
@@ -480,8 +494,8 @@ router.patch('/students/by-login-code/:loginCode', requirePermission('academics:
     if (input.middleName !== undefined) user.middleName = input.middleName || undefined;
     user.lastName = input.lastName;
     student.admissionDate = input.admissionDate ?? student.admissionDate;
-    if (input.dateOfBirth !== undefined) student.dateOfBirth = input.dateOfBirth;
-    if (input.gender !== undefined) student.gender = input.gender;
+    if (input.dateOfBirth !== undefined) student.dateOfBirth = input.dateOfBirth ?? undefined;
+    if (input.gender !== undefined) student.gender = input.gender ?? undefined;
     if (input.address !== undefined) student.address = input.address;
     await Promise.all([user.save(), student.save()]);
 
