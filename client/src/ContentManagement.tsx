@@ -58,7 +58,7 @@ export function ContentManagement({ user, settings, onSettingsChange, schoolLogo
   const [saving, setSaving] = useState(false);
   const [brandingSaving, setBrandingSaving] = useState(false);
   const [branding, setBranding] = useState<Pick<SchoolSettings, 'themePreset' | 'schoolName' | 'tagline'>>({
-    themePreset: 'wine-and-beige',
+    themePreset: 'sacred-ivory-emerald',
     schoolName: 'School Name',
     tagline: 'Tagline'
   });

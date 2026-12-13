@@ -34,10 +34,10 @@ import './dashboard-attendance.css';
 
 type Notice = { title: string; body: string; category: string };
 const SchoolSettingsContext = createContext<SchoolSettings>({
-  themePreset: 'wine-and-beige',
+  themePreset: 'sacred-ivory-emerald',
   schoolName: 'School Name',
   tagline: 'Tagline',
-  palette: { primary: '#4F1D2F', secondary: '#F4E9D8', accent: '#B77A59', background: '#F8F4EE', text: '#1F2937', muted: '#5F6C6D' }
+  palette: { primary: '#14532D', secondary: '#FFFFFF', accent: '#92400E', background: '#F8F9F7', text: '#0F172A', muted: '#475569' }
 });
 const OfficeModeContext = createContext<{ mode: string; setMode: (mode: string) => void }>({ mode: '', setMode: () => undefined });
 
@@ -230,16 +230,16 @@ export function App() {
   const [officeMode, setOfficeMode] = useState(() => localStorage.getItem('sapienza.officeMode') ?? '');
   const [schoolLogo, setSchoolLogo] = useState<SchoolLogo | null>(null);
   const [settings, setSettings] = useState<SchoolSettings>({
-    themePreset: 'wine-and-beige',
+    themePreset: 'sacred-ivory-emerald',
     schoolName: 'School Name',
     tagline: 'Tagline',
     palette: {
-      primary: '#4F1D2F',
-      secondary: '#F4E9D8',
-      accent: '#B77A59',
-      background: '#F8F4EE',
-      text: '#1F2937',
-      muted: '#5F6C6D'
+      primary: '#14532D',
+      secondary: '#FFFFFF',
+      accent: '#92400E',
+      background: '#F8F9F7',
+      text: '#0F172A',
+      muted: '#475569'
     }
   });
   const changeOfficeMode = (mode: string) => {

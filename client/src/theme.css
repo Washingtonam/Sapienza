@@ -1,12 +1,17 @@
 :root {
-  --color-primary: #4F1D2F;
-  --color-secondary: #F4E9D8;
-  --color-accent: #B77A59;
-  --color-background: #F8F4EE;
-  --color-text: #1F2937;
-  --color-muted: #5F6C6D;
+  --color-primary: #14532D;
+  --color-secondary: #FFFFFF;
+  --color-accent: #92400E;
+  --color-background: #F8F9F7;
+  --color-text: #0F172A;
+  --color-muted: #475569;
   --color-surface: var(--color-secondary);
-  --color-line: color-mix(in srgb, var(--color-muted) 28%, var(--color-background));
+  --color-line: #E2E8F0;
+  --color-header-surface: #F1F5F9;
+  --color-hover-surface: #F1F5F9;
+  --color-success: #047857;
+  --color-warning: #92400E;
+  --color-danger: #BE123C;
 }
 
 body {
@@ -15,7 +20,7 @@ body {
 }
 
 :root[data-school-theme] .page-shell {
-  background: linear-gradient(135deg, var(--color-background), var(--color-secondary));
+  background: var(--color-background);
   color: var(--color-text);
 }
 
@@ -38,7 +43,25 @@ body {
 :root[data-school-theme] .primary,
 :root[data-school-theme] .site-nav .nav-toggle {
   background: var(--color-primary);
-  color: var(--color-secondary);
+  color: #FFFFFF;
+}
+
+:root[data-school-theme] .portal-shell .primary,
+:root[data-school-theme] .portal-shell .save-content,
+:root[data-school-theme] .quick-action-buttons button {
+  min-height: 40px;
+  padding: 9px 16px;
+  border: 0;
+  border-radius: 8px;
+  font-weight: 600;
+  transition: background-color .15s ease, box-shadow .15s ease;
+}
+
+:root[data-school-theme] .portal-shell .primary:hover:not(:disabled),
+:root[data-school-theme] .portal-shell .save-content:hover:not(:disabled),
+:root[data-school-theme] .quick-action-buttons button:hover:not(:disabled) {
+  box-shadow: 0 2px 6px rgb(15 23 42 / 14%);
+  filter: brightness(.94);
 }
 
 :root[data-school-theme] .text-button,
@@ -53,29 +76,69 @@ body {
 }
 
 :root[data-school-theme] .portal-shell aside {
-  background: var(--color-primary);
-  color: var(--color-secondary);
+  background: #FFFFFF;
+  color: var(--color-text);
+  border-right: 1px solid var(--color-line);
 }
 
 :root[data-school-theme] .portal-shell aside .brand,
 :root[data-school-theme] .portal-shell .signout,
 :root[data-school-theme] .portal-shell .menu-toggle {
-  color: var(--color-secondary);
+  color: var(--color-text);
 }
 
 :root[data-school-theme] .portal-shell .side-links a {
-  color: var(--color-secondary);
+  color: var(--color-muted);
 }
 
 :root[data-school-theme] .portal-shell .side-links a:hover,
 :root[data-school-theme] .portal-shell .side-links a.active {
-  background: color-mix(in srgb, var(--color-secondary) 14%, var(--color-primary));
-  border-left-color: var(--color-accent);
+  background: color-mix(in srgb, var(--color-primary) 8%, #FFFFFF);
+  color: var(--color-primary);
+  border-left-color: var(--color-primary);
 }
 
 :root[data-school-theme] .portal-shell .side-links span,
 :root[data-school-theme] .portal-shell .tile-arrow {
-  color: var(--color-accent);
+  color: var(--color-primary);
+}
+
+:root[data-school-theme] .portal-shell .portal-brand-mark {
+  background: color-mix(in srgb, var(--color-primary) 10%, #FFFFFF);
+  color: var(--color-primary);
+}
+
+:root[data-school-theme] .portal-shell aside small,
+:root[data-school-theme] .portal-shell .portal-mode-switch,
+:root[data-school-theme] .portal-shell .portal-role {
+  color: var(--color-muted);
+}
+
+:root[data-school-theme] .portal-shell .sidebar-toggle,
+:root[data-school-theme] .portal-shell .menu-toggle,
+:root[data-school-theme] .portal-header-top .menu-toggle {
+  border-color: var(--color-line);
+  background: #FFFFFF;
+  color: var(--color-text);
+}
+
+:root[data-school-theme] .portal-shell .sidebar-toggle:hover,
+:root[data-school-theme] .portal-shell .sidebar-toggle:focus-visible,
+:root[data-school-theme] .portal-shell .menu-toggle:hover,
+:root[data-school-theme] .portal-shell .menu-toggle:focus-visible {
+  background: var(--color-hover-surface);
+}
+
+:root[data-school-theme] .portal-mode-switch select {
+  border-color: var(--color-line);
+  background: #FFFFFF;
+  color: var(--color-text);
+}
+
+:root[data-school-theme] .office-preview-notice {
+  border-color: #FCD34D;
+  background: #FEF3C7;
+  color: #78350F;
 }
 
 :root[data-school-theme] .portal-content header,
@@ -86,7 +149,7 @@ body {
 
 :root[data-school-theme] .dashboard-tile,
 :root[data-school-theme] .dashboard-grid article {
-  background: var(--color-surface);
+  background: #FFFFFF;
   border-color: var(--color-line);
   color: var(--color-text);
 }
@@ -94,7 +157,7 @@ body {
 :root[data-school-theme] .dashboard-grid .dashboard-lead,
 :root[data-school-theme] .dashboard-tile:hover,
 :root[data-school-theme] .dashboard-tile:focus-visible {
-  background: color-mix(in srgb, var(--color-secondary) 72%, var(--color-background));
+  background: var(--color-header-surface);
 }
 
 :root[data-school-theme] .portal-shell .dashboard-grid h2,
@@ -130,7 +193,7 @@ body {
 :root[data-school-theme] .content-manager input,
 :root[data-school-theme] .content-manager select,
 :root[data-school-theme] .content-manager textarea {
-  background: var(--color-background);
+  background: #FFFFFF;
   border-color: var(--color-line);
   color: var(--color-text);
 }
@@ -143,7 +206,282 @@ body {
 
 :root[data-school-theme] .save-content {
   background: var(--color-primary);
-  color: var(--color-secondary);
+  color: #FFFFFF;
+}
+
+:root[data-school-theme] .portal-content table {
+  border-color: var(--color-line);
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-school-theme] .portal-content table thead {
+  background: var(--color-header-surface);
+}
+
+:root[data-school-theme] .portal-content table th {
+  color: var(--color-muted);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+
+:root[data-school-theme] .portal-content table td,
+:root[data-school-theme] .portal-content table th {
+  border-color: var(--color-line);
+}
+
+:root[data-school-theme] .portal-content table tbody tr:hover {
+  background: color-mix(in srgb, var(--color-primary) 4%, #FFFFFF);
+}
+
+:root[data-school-theme] .portal-shell button:focus-visible,
+:root[data-school-theme] .portal-shell a:focus-visible,
+:root[data-school-theme] .portal-shell input:focus-visible,
+:root[data-school-theme] .portal-shell select:focus-visible,
+:root[data-school-theme] .portal-shell textarea:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--color-primary) 70%, #FFFFFF);
+  outline-offset: 2px;
+}
+
+:root[data-school-theme] .overview-card {
+  border-color: var(--color-line);
+  border-radius: 12px;
+  background: #FFFFFF;
+}
+
+:root[data-school-theme] .overview-card.is-pinned {
+  border-color: color-mix(in srgb, var(--color-primary) 45%, var(--color-line));
+  box-shadow: inset 0 3px var(--color-primary);
+}
+
+:root[data-school-theme] .overview-card-controls {
+  order: -1;
+  justify-content: flex-end;
+  padding: 9px 10px 0;
+}
+
+:root[data-school-theme] .overview-card-controls button {
+  min-height: 30px;
+  border-color: var(--color-line);
+  border-radius: 7px;
+  background: #FFFFFF;
+  color: var(--color-muted);
+}
+
+:root[data-school-theme] .overview-card-controls button:hover:not(:disabled),
+:root[data-school-theme] .overview-card-controls button:focus-visible {
+  border-color: var(--color-primary);
+  background: var(--color-header-surface);
+  color: var(--color-primary);
+}
+
+:root[data-school-theme] .overview-absent-preview button,
+:root[data-school-theme] .quick-record-actions,
+:root[data-school-theme] .quick-drawer-close {
+  border-color: var(--color-line);
+  background: #FFFFFF;
+  color: var(--color-text);
+}
+
+:root[data-school-theme] .overview-absent-preview button:hover,
+:root[data-school-theme] .overview-absent-preview button:focus-visible {
+  border-color: var(--color-primary);
+  background: var(--color-header-surface);
+}
+
+:root[data-school-theme] .quick-drawer-backdrop,
+:root[data-school-theme] .quick-record-backdrop {
+  background: rgb(15 23 42 / 28%);
+}
+
+:root[data-school-theme] .quick-edit-drawer {
+  border-left: 1px solid var(--color-line);
+  background: #FFFFFF;
+  color: var(--color-text);
+  box-shadow: -12px 0 36px rgb(15 23 42 / 12%);
+}
+
+:root[data-school-theme] .quick-edit-drawer > header {
+  border-color: var(--color-line);
+  background: var(--color-header-surface);
+  margin: 0;
+  padding: 14px 0 18px;
+}
+
+:root[data-school-theme] .quick-edit-drawer > header small,
+:root[data-school-theme] .quick-edit-drawer > header p,
+:root[data-school-theme] .quick-record-row small,
+:root[data-school-theme] .quick-record-status,
+:root[data-school-theme] .quick-record-details dt {
+  color: var(--color-muted);
+}
+
+:root[data-school-theme] .quick-edit-drawer > header h2,
+:root[data-school-theme] .quick-record-details dd {
+  color: var(--color-text);
+}
+
+:root[data-school-theme] .quick-record-row {
+  border-color: var(--color-line);
+  color: var(--color-text);
+}
+
+:root[data-school-theme] .quick-record-row:hover,
+:root[data-school-theme] .quick-record-row:focus-visible {
+  background: var(--color-header-surface);
+  outline-color: var(--color-primary);
+}
+
+:root[data-school-theme] .quick-record-details > div {
+  border-color: var(--color-line);
+}
+
+:root[data-school-theme] .quick-record-actions select,
+:root[data-school-theme] .quick-record-actions textarea {
+  border-color: var(--color-line);
+  border-radius: 7px;
+  background: #FFFFFF;
+  color: var(--color-text);
+}
+
+:root[data-school-theme] .quick-action-buttons button {
+  min-height: 38px;
+  border-radius: 8px;
+  background: var(--color-primary);
+  color: #FFFFFF;
+  font-weight: 600;
+}
+
+:root[data-school-theme] .quick-action-buttons button + button {
+  background: var(--color-danger);
+}
+
+:root[data-school-theme] .quick-edit-drawer > footer a,
+:root[data-school-theme] .overview-pulse-footer a,
+:root[data-school-theme] .overview-action {
+  color: var(--color-primary);
+}
+
+:root[data-school-theme] .overview-pulse-table th,
+:root[data-school-theme] .overview-pulse-table td {
+  border-color: var(--color-line);
+}
+
+:root[data-school-theme] .overview-pulse-table th {
+  background: var(--color-header-surface);
+  color: var(--color-muted);
+}
+
+:root[data-school-theme] .overview-pulse-table td,
+:root[data-school-theme] .overview-pulse-summary span,
+:root[data-school-theme] .overview-attendance dt {
+  color: var(--color-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-school-theme] .overview-pulse-table td strong,
+:root[data-school-theme] .overview-pulse-summary strong,
+:root[data-school-theme] .overview-attendance dd,
+:root[data-school-theme] .overview-metrics strong {
+  color: var(--color-text);
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-school-theme] .overview-metrics span {
+  color: var(--color-muted);
+}
+
+:root[data-school-theme] .overview-metric:hover,
+:root[data-school-theme] .overview-metric:focus-visible,
+:root[data-school-theme] .overview-cell-action:hover,
+:root[data-school-theme] .overview-count-action:hover {
+  background: var(--color-header-surface);
+  color: var(--color-primary);
+}
+
+:root[data-school-theme] .student-profile-invoices,
+:root[data-school-theme] .student-profile-attendance {
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-school-theme] .student-profile-invoices article {
+  border-color: var(--color-line);
+}
+
+:root[data-school-theme] .invoice-status,
+:root[data-school-theme] .student-invoice-status,
+:root[data-school-theme] .support-status,
+:root[data-school-theme] .facilities-status,
+:root[data-school-theme] .student-profile-status {
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+:root[data-school-theme] .status-paid,
+:root[data-school-theme] .status-approved,
+:root[data-school-theme] .status-present,
+:root[data-school-theme] .support-status-resolved,
+:root[data-school-theme] .facilities-status-completed,
+:root[data-school-theme] .student-profile-status.status-active {
+  background: #ECFDF5;
+  color: #047857;
+}
+
+:root[data-school-theme] .status-pending,
+:root[data-school-theme] .status-partial,
+:root[data-school-theme] .status-late,
+:root[data-school-theme] .status-under_review,
+:root[data-school-theme] .support-status-new,
+:root[data-school-theme] .facilities-status-submitted,
+:root[data-school-theme] .facilities-status-approved,
+:root[data-school-theme] .facilities-status-in_progress {
+  background: #FEF3C7;
+  color: #92400E;
+}
+
+:root[data-school-theme] .status-overdue,
+:root[data-school-theme] .status-unpaid,
+:root[data-school-theme] .status-absent,
+:root[data-school-theme] .status-rejected,
+:root[data-school-theme] .status-failed,
+:root[data-school-theme] .facilities-status-rejected,
+:root[data-school-theme] .student-profile-status.status-withdrawn {
+  background: #FFF1F2;
+  color: #BE123C;
+}
+
+:root[data-school-theme] .overview-cell-action,
+:root[data-school-theme] .overview-count-action {
+  border-radius: 4px;
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 3px;
+}
+
+:root[data-school-theme] .overview-cell-action:hover,
+:root[data-school-theme] .overview-cell-action:focus-visible,
+:root[data-school-theme] .overview-count-action:hover,
+:root[data-school-theme] .overview-count-action:focus-visible {
+  text-decoration-color: currentColor;
+}
+
+:root[data-school-theme] .overview-pulse-error,
+:root[data-school-theme] .quick-drawer-error {
+  border-color: #FECDD3;
+  background: #FFF1F2;
+  color: #9F1239;
+}
+
+:root[data-school-theme] .overview-error button,
+:root[data-school-theme] .overview-pulse-error button {
+  min-height: 36px;
+  border: 1px solid var(--color-primary);
+  border-radius: 8px;
+  background: var(--color-primary);
+  color: #FFFFFF;
 }
 
 .site-brand-copy,

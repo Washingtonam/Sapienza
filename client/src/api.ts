@@ -332,7 +332,7 @@ export type NoticeRecord = {
   updatedAt?: string;
 };
 
-export type ThemePresetId = 'wine-and-beige' | 'midnight-ivory' | 'forest-gold' | 'sage-cream';
+export type ThemePresetId = 'sacred-ivory-emerald' | 'marthington-slate-indigo' | 'warm-parchment-burgundy';
 export type SchoolSettings = {
   themePreset: ThemePresetId;
   schoolName: string;
@@ -351,10 +351,9 @@ export type SchoolSettings = {
 };
 
 export const themePresets: Record<ThemePresetId, { name: string; palette: SchoolSettings['palette'] }> = {
-  'wine-and-beige': { name: 'Wine & Beige', palette: { primary: '#4F1D2F', secondary: '#F4E9D8', accent: '#B77A59', background: '#F8F4EE', text: '#1F2937', muted: '#5F6C6D' } },
-  'midnight-ivory': { name: 'Midnight Ivory', palette: { primary: '#0F172A', secondary: '#F8F5F0', accent: '#C084FC', background: '#F4F1EE', text: '#0F172A', muted: '#475569' } },
-  'forest-gold': { name: 'Forest Gold', palette: { primary: '#173C35', secondary: '#F3EAD5', accent: '#C79D4A', background: '#F5F3EE', text: '#1C2A22', muted: '#4B5C52' } },
-  'sage-cream': { name: 'Sage Cream', palette: { primary: '#355C4F', secondary: '#F5F1E7', accent: '#B67852', background: '#F7F5F0', text: '#23362F', muted: '#58716B' } }
+  'sacred-ivory-emerald': { name: 'Sacred Ivory & Emerald', palette: { primary: '#14532D', secondary: '#FFFFFF', accent: '#92400E', background: '#F8F9F7', text: '#0F172A', muted: '#475569' } },
+  'marthington-slate-indigo': { name: 'Marthington Slate & Indigo', palette: { primary: '#1E3A8A', secondary: '#FFFFFF', accent: '#2563EB', background: '#F8FAFC', text: '#0F172A', muted: '#64748B' } },
+  'warm-parchment-burgundy': { name: 'Warm Parchment & Burgundy', palette: { primary: '#7F1D1D', secondary: '#FFFFFF', accent: '#9A3412', background: '#FAF7F5', text: '#1C1917', muted: '#57534E' } }
 };
 
 export type ManagedMedia = {

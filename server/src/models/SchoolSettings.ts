@@ -1,53 +1,48 @@
 import { Schema, model } from 'mongoose';
 
 export const themePresets = {
-  'wine-and-beige': {
-    name: 'Wine & Beige',
+  'sacred-ivory-emerald': {
+    name: 'Sacred Ivory & Emerald',
     palette: {
-      primary: '#4F1D2F',
-      secondary: '#F4E9D8',
-      accent: '#B77A59',
-      background: '#F8F4EE',
-      text: '#1F2937',
-      muted: '#5F6C6D'
-    }
-  },
-  'midnight-ivory': {
-    name: 'Midnight Ivory',
-    palette: {
-      primary: '#0F172A',
-      secondary: '#F8F5F0',
-      accent: '#C084FC',
-      background: '#F4F1EE',
+      primary: '#14532D',
+      secondary: '#FFFFFF',
+      accent: '#92400E',
+      background: '#F8F9F7',
       text: '#0F172A',
       muted: '#475569'
     }
   },
-  'forest-gold': {
-    name: 'Forest Gold',
+  'marthington-slate-indigo': {
+    name: 'Marthington Slate & Indigo',
     palette: {
-      primary: '#173C35',
-      secondary: '#F3EAD5',
-      accent: '#C79D4A',
-      background: '#F5F3EE',
-      text: '#1C2A22',
-      muted: '#4B5C52'
+      primary: '#1E3A8A',
+      secondary: '#FFFFFF',
+      accent: '#2563EB',
+      background: '#F8FAFC',
+      text: '#0F172A',
+      muted: '#64748B'
     }
   },
-  'sage-cream': {
-    name: 'Sage Cream',
+  'warm-parchment-burgundy': {
+    name: 'Warm Parchment & Burgundy',
     palette: {
-      primary: '#355C4F',
-      secondary: '#F5F1E7',
-      accent: '#B67852',
-      background: '#F7F5F0',
-      text: '#23362F',
-      muted: '#58716B'
+      primary: '#7F1D1D',
+      secondary: '#FFFFFF',
+      accent: '#9A3412',
+      background: '#FAF7F5',
+      text: '#1C1917',
+      muted: '#57534E'
     }
   }
 } as const;
 
 export type ThemePresetId = keyof typeof themePresets;
+const legacyThemePresets: Record<string, ThemePresetId> = {
+  'wine-and-beige': 'warm-parchment-burgundy',
+  'midnight-ivory': 'marthington-slate-indigo',
+  'forest-gold': 'sacred-ivory-emerald',
+  'sage-cream': 'sacred-ivory-emerald'
+};
 
 export type SchoolSettingsRecord = {
   themePreset: ThemePresetId;
@@ -67,10 +62,10 @@ export type SchoolSettingsRecord = {
 };
 
 export const defaultSchoolSettings: SchoolSettingsRecord = {
-  themePreset: 'wine-and-beige',
+  themePreset: 'sacred-ivory-emerald',
   schoolName: 'School Name',
   tagline: 'Tagline',
-  palette: { ...themePresets['wine-and-beige'].palette }
+  palette: { ...themePresets['sacred-ivory-emerald'].palette }
 };
 
 const paletteSchema = new Schema({
@@ -105,7 +100,8 @@ export function resolveSchoolSettings(input?: {
   palette?: Partial<SchoolSettingsRecord['palette']>;
 } | null): SchoolSettingsRecord {
   const candidate = input?.themePreset;
-  const validThemeKey = candidate && candidate in themePresets ? candidate as ThemePresetId : defaultSchoolSettings.themePreset;
+  const legacyPreset = candidate ? legacyThemePresets[candidate] : undefined;
+  const validThemeKey = candidate && candidate in themePresets ? candidate as ThemePresetId : legacyPreset ?? defaultSchoolSettings.themePreset;
   const basePalette = themePresets[validThemeKey].palette;
   return {
     themePreset: validThemeKey,
@@ -120,7 +116,7 @@ export function resolveSchoolSettings(input?: {
     ...(input && 'bankAccountNumber' in input && typeof input.bankAccountNumber === 'string' && input.bankAccountNumber.trim() ? { bankAccountNumber: input.bankAccountNumber.trim() } : {}),
     palette: {
       ...basePalette,
-      ...(input?.palette ?? {})
+      ...(!legacyPreset ? input?.palette : {})
     }
   };
 }
