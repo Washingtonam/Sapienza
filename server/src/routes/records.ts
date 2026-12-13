@@ -258,6 +258,7 @@ router.get('/attendance/command', requirePermission('records:read'), async (requ
         studentId: student._id,
         admissionNumber: student.admissionNumber,
         studentName: `${user.firstName} ${user.lastName}`,
+        classId: student.classId,
         className: schoolClass?.name ?? 'Unknown class',
         guardianContacts: contactsForStudent(String(student._id))
       }];

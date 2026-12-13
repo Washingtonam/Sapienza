@@ -74,6 +74,7 @@ export type AttendanceCommand = {
     studentId: string;
     admissionNumber: string;
     studentName: string;
+    classId: string;
     className: string;
     guardianContacts: Array<{ name: string; email: string; phoneNumber?: string; relationship: string; isPrimaryContact: boolean }>;
   }>;
@@ -772,8 +773,9 @@ export function managedRoles() {
   return request<{ roles: ManagedRole[] }>('/admin/roles');
 }
 
-export function auditLogs() {
-  return request<{ logs: AuditLogRecord[] }>('/admin/audit-logs');
+export function auditLogs(filter: { entityType?: string; entityId?: string } = {}) {
+  const query = new URLSearchParams(Object.entries(filter).filter((entry): entry is [string, string] => Boolean(entry[1])));
+  return request<{ logs: AuditLogRecord[] }>(`/admin/audit-logs${query.toString() ? `?${query}` : ''}`);
 }
 
 export type StaffRoleName = 'teacher' | 'bursar' | 'registrar' | 'secretary' | 'head_teacher' | 'school_nurse' | 'pta_executive';

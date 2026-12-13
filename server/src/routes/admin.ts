@@ -26,10 +26,19 @@ async function isSuperAdminActor(roleIds: unknown[]) {
 
 router.get('/audit-logs', requirePermission('audit:read'), async (request, response, next) => {
   try {
+    const filterInput = z.object({
+      entityType: z.string().trim().min(1).max(100).optional(),
+      entityId: z.string().trim().min(1).max(100).optional()
+    }).parse(request.query);
+    const filter = {
+      ...(filterInput.entityType ? { entityType: filterInput.entityType } : {}),
+      ...(filterInput.entityId ? { entityId: filterInput.entityId } : {})
+    };
     const logs = await AuditLog.find()
+      .where(filter)
       .populate('actorId', 'firstName lastName')
       .sort({ createdAt: -1 })
-      .limit(100)
+      .limit(filterInput.entityId ? 50 : 100)
       .lean();
     response.json({ logs });
   } catch (error) { next(error); }

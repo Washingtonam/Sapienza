@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import { Link, Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { adminDashboard, attendanceCommand, changePassword, currentSchoolSettings, currentUser, login, publicContent, publicMedia, type AdminDashboard, type AttendanceCommand, type SchoolLogo, type SchoolSettings, type SessionUser } from './api';
+import { changePassword, currentSchoolSettings, currentUser, login, publicContent, publicMedia, type SchoolLogo, type SchoolSettings, type SessionUser } from './api';
+import { AdminInteractiveOverview } from './AdminInteractiveOverview';
 import { ContentManagement } from './ContentManagement';
 import { AcademicSetupPage } from './AcademicSetupPage';
 import { StudentResultsPage } from './StudentResultsPage';
@@ -38,12 +39,6 @@ const SchoolSettingsContext = createContext<SchoolSettings>({
   palette: { primary: '#4F1D2F', secondary: '#F4E9D8', accent: '#B77A59', background: '#F8F4EE', text: '#1F2937', muted: '#5F6C6D' }
 });
 const OfficeModeContext = createContext<{ mode: string; setMode: (mode: string) => void }>({ mode: '', setMode: () => undefined });
-
-function localDate() {
-  const date = new Date();
-  date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
-  return date.toISOString().slice(0, 10);
-}
 
 function activeRoles(user: SessionUser | null) {
   if (!user?.roles) return [];
@@ -190,71 +185,6 @@ function AuthenticatedLayout({ user, schoolLogo }: { user: SessionUser; schoolLo
   </main>;
 }
 
-function AdminOverview({ canReadAttendance, canReadUsers }: { canReadAttendance: boolean; canReadUsers: boolean }) {
-  const [data, setData] = useState<AdminDashboard | null>(null);
-  const [error, setError] = useState('');
-  const [retryKey, setRetryKey] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [pulseDate, setPulseDate] = useState(localDate);
-  const [pulse, setPulse] = useState<AttendanceCommand | null>(null);
-  const [pulseError, setPulseError] = useState('');
-  const [pulseLoading, setPulseLoading] = useState(true);
-  const [pulseRefreshKey, setPulseRefreshKey] = useState(0);
-  useEffect(() => {
-    let active = true;
-    setLoading(true);
-    setError('');
-    adminDashboard().then((result) => { if (active) setData(result); }).catch((requestError) => { if (active) setError(requestError instanceof Error ? requestError.message : 'Unable to load dashboard data'); }).finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, [retryKey]);
-  useEffect(() => {
-    if (!canReadAttendance) {
-      setPulse(null);
-      setPulseLoading(false);
-      return;
-    }
-    let active = true;
-    setPulseLoading(true);
-    setPulseError('');
-    attendanceCommand(pulseDate)
-      .then((result) => { if (active) setPulse(result); })
-      .catch((requestError) => { if (active) setPulseError(requestError instanceof Error ? requestError.message : 'Unable to load today’s attendance pulse'); })
-      .finally(() => { if (active) setPulseLoading(false); });
-    const timer = window.setInterval(() => setPulseRefreshKey((key) => key + 1), 30000);
-    return () => { active = false; window.clearInterval(timer); };
-  }, [canReadAttendance, pulseDate, pulseRefreshKey]);
-  const number = (value: number) => new Intl.NumberFormat().format(value);
-  const money = (value: number) => new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(value);
-  if (loading) return <section className="admin-overview" aria-live="polite"><p className="muted">Loading school overview...</p></section>;
-  if (error) return <section className="admin-overview overview-error" role="alert"><p>{error}</p><button type="button" onClick={() => setRetryKey((key) => key + 1)}>Try again</button></section>;
-  if (!data) return null;
-  const attendanceTotal = data.attendance.reduce((total, item) => total + item.count, 0);
-  return <section className="admin-overview" aria-label="School overview">
-    <div className="overview-metrics">
-      {canReadUsers && <Link className="overview-metric" to="/admin/registers"><small>PEOPLE REGISTERS</small><strong>Open registers</strong><span>Browse students and people by role →</span></Link>}
-      <Link className="overview-metric" to="/admin/students"><small>ACTIVE STUDENTS</small><strong>{number(data.students)}</strong><span>{data.students === 0 ? 'Register your first students →' : 'Open the student register →'}</span></Link>
-      <Link className="overview-metric" to="/admin/reports"><small>ATTENDANCE RECORDS</small><strong>{number(attendanceTotal)}</strong><span>Across all recorded statuses →</span></Link>
-      <Link className="overview-metric" to="/admin/finance/payments"><small>COLLECTED</small><strong>{money(data.finance.collected)}</strong><span>{data.finance.billed === 0 ? 'Configure fee structures →' : `Of ${money(data.finance.billed)} billed →`}</span></Link>
-      <Link className="overview-metric" to="/admin/finance/invoices"><small>OUTSTANDING</small><strong>{money(data.finance.outstanding)}</strong><span>{number(data.invoices.reduce((total, invoice) => total + invoice.count, 0))} invoices →</span></Link>
-      <Link className="overview-metric" to="/admin/reports"><small>CBT ATTEMPTS</small><strong>{number(data.cbt.attempts)}</strong><span>{data.cbt.averagePercentage.toFixed(1)}% average score →</span></Link>
-      <Link className="overview-metric" to="/support"><small>UNRESOLVED SUPPORT TICKETS</small><strong>{number(data.support.openTickets)}</strong><span>{data.support.openTickets ? 'Review the ticket queue →' : 'No open suggestions or incidents →'}</span></Link>
-      <Link className="overview-metric" to="/operations/maintenance"><small>OPEN MAINTENANCE REQUESTS</small><strong>{number(data.maintenance.openRequests)}</strong><span>{data.maintenance.openRequests ? 'Review repair approvals →' : 'No open repair requests →'}</span></Link>
-      <Link className="overview-metric" to="/operations/staff-attendance"><small>STAFF CLOCKED IN</small><strong>{number(data.staff.currentlyClockedIn)}</strong><span>Open the live staff attendance log →</span></Link>
-      <Link className="overview-metric" to="/admin/admissions"><small>NEW ADMISSIONS INQUIRIES</small><strong>{number(data.admissions.newInquiries)}</strong><span>{data.admissions.newInquiries ? 'Review prospective family questions →' : 'No new inquiries awaiting review →'}</span></Link>
-    </div>
-    {canReadAttendance && <section className="overview-attendance-pulse" aria-label="Daily attendance pulse">
-      <header><div><small>LIVE CLASS MONITORING</small><h3>Daily attendance pulse</h3><p>Class totals and follow-up alerts for the selected date.</p></div><label>Date<input type="date" value={pulseDate} onChange={(event) => setPulseDate(event.target.value)} /></label></header>
-      {pulseError && <p className="overview-pulse-error" role="alert">{pulseError}<button type="button" onClick={() => setPulseRefreshKey((key) => key + 1)}>Retry</button></p>}
-      {pulseLoading && !pulse ? <p className="muted" aria-live="polite">Loading class attendance...</p> : pulse && <>
-        <div className="overview-pulse-summary"><span><strong>{number(pulse.classes.reduce((total, item) => total + item.enrolled, 0))}</strong> Enrolled</span><span><strong>{number(pulse.classes.reduce((total, item) => total + item.counts.present, 0))}</strong> Present</span><span><strong>{number(pulse.classes.reduce((total, item) => total + item.counts.absent, 0))}</strong> Absent</span><span><strong>{number(pulse.classes.reduce((total, item) => total + item.counts.unmarked, 0))}</strong> Unmarked</span></div>
-        <div className="overview-pulse-table-wrap"><table className="overview-pulse-table"><thead><tr><th>Class</th><th>Enrolled</th><th>Present</th><th>Absent</th><th>Late</th><th>Excused</th><th>Unmarked</th></tr></thead><tbody>{pulse.classes.map((item) => <tr key={item._id}><td><strong>{item.name}</strong><small>{item.level}</small></td><td>{item.enrolled}</td><td>{item.counts.present}</td><td>{item.counts.absent}</td><td>{item.counts.late}</td><td>{item.counts.excused}</td><td>{item.counts.unmarked}</td></tr>)}</tbody></table>{!pulse.classes.length && <p className="muted">No classes are in the attendance scope.</p>}</div>
-        <div className="overview-pulse-footer"><strong>{number(pulse.absenceAlerts.length)} consecutive-absence alerts</strong><Link to="/admin/attendance">Open attendance command view →</Link></div>
-      </>}
-    </section>}
-    <div className="overview-attendance"><div><small>ALL-TIME ATTENDANCE RECORDS</small><h3>Recorded status totals</h3></div>{data.attendance.length ? <dl>{data.attendance.map((item) => <div key={item._id}><dt>{item._id}</dt><dd>{number(item.count)}</dd></div>)}</dl> : <div><p className="muted">No attendance records yet.</p><Link className="overview-action" to="/admin/academics">Set up classes to prepare roll call →</Link></div>}</div>
-  </section>;
-}
-
 type DashboardModule = [string, string, string, string];
 
 function DashboardPage({ kind, permissions = [] }: { kind: 'student' | 'staff' | 'admin' | 'bursar' | 'registrar'; permissions?: string[] }) {
@@ -287,7 +217,7 @@ function DashboardPage({ kind, permissions = [] }: { kind: 'student' | 'staff' |
       ...(permissions.includes('records:publish') ? [['Report cards', '/staff/report-cards', 'ACADEMIC RECORDS', 'Review and publish student report cards.'] as DashboardModule] : [])
     ]
     : moduleSets[kind];
-  return <div className="dashboard-grid"><article className="dashboard-lead"><small>OVERVIEW</small><h2>{copy[0]}</h2><p>{copy[1]}</p></article>{kind === 'admin' && <div className="dashboard-wide"><AdminOverview canReadAttendance={permissions.includes('records:read')} canReadUsers={permissions.includes('users:read')} /></div>}{modules.map(([label, path, category, description]) => <Link className="dashboard-tile" key={path} to={path}><small>{category}</small><h3>{label}</h3><p>{description}</p><span className="tile-arrow" aria-hidden="true">→</span></Link>)}</div>;
+  return <div className="dashboard-grid"><article className="dashboard-lead"><small>OVERVIEW</small><h2>{copy[0]}</h2><p>{copy[1]}</p></article>{kind === 'admin' && <div className="dashboard-wide"><AdminInteractiveOverview permissions={permissions} /></div>}{modules.map(([label, path, category, description]) => <Link className="dashboard-tile" key={path} to={path}><small>{category}</small><h3>{label}</h3><p>{description}</p><span className="tile-arrow" aria-hidden="true">→</span></Link>)}</div>;
 }
 function PlaceholderPage() { const location = useLocation(); const segments = location.pathname.split('/').filter(Boolean); const title = segments[segments.length - 1]?.replace(/-/g, ' ') ?? 'Workspace'; return <div className="empty-state"><small>WORKSPACE</small><h2>{title.replace(/\b\w/g, (letter) => letter.toUpperCase())}</h2><p className="muted">This module is connected to your role. Live records and actions will appear here as the module is configured.</p></div>; }
 
