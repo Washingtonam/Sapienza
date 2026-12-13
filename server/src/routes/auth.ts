@@ -77,7 +77,7 @@ router.post('/login', async (request, response, next) => {
     }
     user.lastLoginAt = new Date();
     await user.save();
-    const token = createAccessToken({ id: String(user._id), email: user.email, roleIds: user.roleIds });
+    const token = createAccessToken({ id: String(user._id), email: user.email, roleIds: user.roleIds, authVersion: user.authVersion });
     await writeAuditLog({ request, actorId: String(user._id), action: 'user.logged_in', entityType: 'User', entityId: String(user._id) });
     response.json({ token, user: { id: user.id, email: user.email, firstName: user.firstName, lastName: user.lastName, mustChangePassword: user.mustChangePassword } });
   } catch (error) { next(error); }

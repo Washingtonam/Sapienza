@@ -91,7 +91,7 @@ export function UserAccountDetails({ user: actor, canManage }: { user: SessionUs
     try {
       await resetUserPassword(account._id, password);
       setCredential({ loginId: account.loginCode ?? account.email, password });
-      setNotice('Temporary password reset. Copy and share these credentials securely.');
+      setNotice('Password updated. Copy and share these credentials securely.');
       await load();
     } catch (resetError) {
       setError(resetError instanceof Error ? resetError.message : 'Unable to reset password');
@@ -123,7 +123,7 @@ export function UserAccountDetails({ user: actor, canManage }: { user: SessionUs
     <div className="role-management-heading"><div><small>ACCOUNT MANAGEMENT</small><h2>{account.firstName} {account.lastName}</h2></div><button type="button" onClick={() => navigate('/admin/users')}>Back to users</button></div>
     {error && <p className="form-error" role="alert">{error}</p>}
     {notice && <p className="role-management-notice" role="status">{notice}</p>}
-    {credential && <div className="temporary-credential" role="status"><strong>Temporary credentials</strong><span>Login ID</span><code>{credential.loginId}</code><span>Temporary password</span><code>{credential.password}</code><button type="button" onClick={() => void navigator.clipboard.writeText(`Login ID: ${credential.loginId}\nTemporary password: ${credential.password}`).then(() => setNotice('Credentials copied.')).catch(() => setError('Unable to copy the credentials. Select and copy them manually.'))}>Copy credentials</button><small>Share securely; the account must choose a new password at next sign-in.</small></div>}
+    {credential && <div className="temporary-credential" role="status"><strong>Updated credentials</strong><span>Login ID</span><code>{credential.loginId}</code><span>Password</span><code>{credential.password}</code><button type="button" onClick={() => void navigator.clipboard.writeText(`Login ID: ${credential.loginId}\nPassword: ${credential.password}`).then(() => setNotice('Credentials copied.')).catch(() => setError('Unable to copy the credentials. Select and copy them manually.'))}>Copy credentials</button><small>Share securely. This is the password they will use to sign in.</small></div>}
     <div className="account-detail-grid">
       <form className="staff-account-section" onSubmit={(event) => void saveProfile(event)}>
         <header><small>IDENTITY</small><h3>Account details</h3></header>
@@ -145,7 +145,7 @@ export function UserAccountDetails({ user: actor, canManage }: { user: SessionUs
     </div>
     <section className="staff-account-section account-security-actions">
       <header><small>SECURITY &amp; STATUS</small><h3>Account actions</h3></header>
-      <button type="button" disabled={!canEditAccount || saving} onClick={() => void resetPassword()}>{saving ? 'Working...' : 'Generate temporary password'}</button>
+      <button type="button" disabled={!canEditAccount || saving} onClick={() => void resetPassword()}>{saving ? 'Working...' : 'Set new password'}</button>
       <button type="button" disabled={!canEditAccount || saving || account.status === 'archived'} onClick={() => void changeStatus(account.status === 'suspended' ? 'active' : 'suspended')}>{account.status === 'suspended' ? 'Reactivate account' : 'Suspend account'}</button>
       <button type="button" disabled={!canEditAccount || saving || account.status === 'archived'} onClick={() => void changeStatus('archived')}>Archive account</button>
     </section>

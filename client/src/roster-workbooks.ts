@@ -163,7 +163,7 @@ export async function downloadRosterWorkbook(kind: RosterTemplateKind) {
   instructions.getCell('A9').value = kind === 'students'
     ? '3. Guardian fields are optional. If supplied, email and relationship are required. The guardian is linked or created during import.'
     : kind === 'staff'
-      ? '3. Staff codes and employee numbers are generated during import. A strong temporary password is created and delivered separately.'
+      ? '3. Staff codes and employee numbers are generated during import. A strong password is created and delivered separately.'
       : '3. This template creates standalone parent accounts. For student enrollment, enter guardian details directly in the student roster instead.';
   instructions.getCell('A10').value = kind === 'students'
     ? '4. Dates use YYYY-MM-DD. A loginCode updates that student; a blank loginCode creates a new student.'

@@ -77,7 +77,7 @@ export function UserRoleManagement() {
     try {
       const result = await createStaffAccount({ ...staffDraft, ...(staffDraft.department ? {} : { department: undefined }), ...(staffDraft.hireDate ? {} : { hireDate: undefined }), ...(staffDraft.phoneNumber ? {} : { phoneNumber: undefined }), ...(staffDraft.nationalId ? {} : { nationalId: undefined }) });
       setIssuedCredential({ name: `${staffDraft.firstName} ${staffDraft.lastName}`, loginCode: result.user.loginCode, password: staffDraft.password });
-      setNotice(`Staff account created for ${staffDraft.firstName} ${staffDraft.lastName}. Their school code and temporary password are shown once below.`);
+      setNotice(`Staff account created for ${staffDraft.firstName} ${staffDraft.lastName}. Their school code and password are shown once below.`);
       setStaffDraft({ firstName: '', lastName: '', email: '', password: '', roleName: 'teacher', jobTitle: '', department: '', hireDate: '', phoneNumber: '', nationalId: '' });
       await load();
     } catch (createError) {
@@ -103,9 +103,9 @@ export function UserRoleManagement() {
       if (missingHeaders.length) throw new Error(`Missing required roster columns: ${missingHeaders.join(', ')}`);
       if (!rows.length) throw new Error('The roster workbook has no staff rows');
       if (rows.length > 100) throw new Error('Import up to 100 staff members at a time');
-      if (!window.confirm(`Import up to ${rows.length} staff rows? Each created account receives a school code and strong temporary password in a separate credentials download.`)) return;
+      if (!window.confirm(`Import up to ${rows.length} staff rows? Each created account receives a school code and strong password in a separate credentials download.`)) return;
 
-      const credentials: string[][] = [['firstName', 'lastName', 'email', 'staffCode', 'role', 'temporaryPassword']];
+      const credentials: string[][] = [['firstName', 'lastName', 'email', 'staffCode', 'role', 'password']];
       const failures: string[] = [];
       for (const [index, values] of rows.entries()) {
         const row = Object.fromEntries(headers.map((header, column) => [header, values[column] ?? '']));
@@ -139,10 +139,10 @@ export function UserRoleManagement() {
         }
       }
 
-      if (credentials.length > 1) downloadCsv('staff-temporary-credentials.csv', credentials);
+      if (credentials.length > 1) downloadCsv('staff-credentials.csv', credentials);
       const failureSummary = failures.slice(0, 6).join('; ');
       const remainingFailures = failures.length > 6 ? `; and ${failures.length - 6} more` : '';
-      setNotice(`${credentials.length - 1} staff account${credentials.length === 2 ? '' : 's'} created.${credentials.length > 1 ? ' Temporary credentials downloaded; store and share them securely.' : ''}${failures.length ? ` ${failures.length} row${failures.length === 1 ? '' : 's'} need attention: ${failureSummary}${remainingFailures}` : ''}`);
+      setNotice(`${credentials.length - 1} staff account${credentials.length === 2 ? '' : 's'} created.${credentials.length > 1 ? ' Credentials downloaded; store and share them securely.' : ''}${failures.length ? ` ${failures.length} row${failures.length === 1 ? '' : 's'} need attention: ${failureSummary}${remainingFailures}` : ''}`);
       await load();
     } catch (importError) {
       setError(importError instanceof Error ? importError.message : 'Unable to import staff accounts');
@@ -209,7 +209,7 @@ export function UserRoleManagement() {
     try {
       await resetUserPassword(user._id, password);
       setIssuedCredential({ name: `${user.firstName} ${user.lastName}`, loginCode: user.loginCode ?? user.email, password });
-      setNotice(`Temporary password reset for ${user.firstName} ${user.lastName}. Their login ID and new password are shown once below.`);
+      setNotice(`Password updated for ${user.firstName} ${user.lastName}. Their login ID and new password are shown once below.`);
       await load();
     } catch (resetError) {
       setError(resetError instanceof Error ? resetError.message : 'Unable to reset password');
@@ -246,7 +246,7 @@ export function UserRoleManagement() {
     <div className="role-management-heading"><div><small>ACCESS CONTROL</small><h2>Users &amp; roles</h2></div><button type="button" onClick={() => void load()} disabled={loading}>Refresh</button></div>
     {error && <p className="form-error" role="alert">{error}</p>}
     {notice && <p className="role-management-notice" role="status">{notice}</p>}
-    {issuedCredential && <div className="temporary-credential" role="status"><strong>{issuedCredential.name} — first sign-in details</strong><span>Login ID (school code or email)</span><code>{issuedCredential.loginCode}</code><span>Temporary password</span><code>{issuedCredential.password}</code><button type="button" onClick={() => { void navigator.clipboard.writeText(`Login ID: ${issuedCredential.loginCode}\nTemporary password: ${issuedCredential.password}`).then(() => setCredentialCopied(true)).catch(() => setError('Unable to copy the credentials. Select and copy them manually.')); }}>{credentialCopied ? 'Copied' : 'Copy credentials'}</button><small>Share securely. The staff member must choose a new password at next sign-in.</small></div>}
+    {issuedCredential && <div className="temporary-credential" role="status"><strong>{issuedCredential.name} — sign-in details</strong><span>Login ID (school code or email)</span><code>{issuedCredential.loginCode}</code><span>Password</span><code>{issuedCredential.password}</code><button type="button" onClick={() => { void navigator.clipboard.writeText(`Login ID: ${issuedCredential.loginCode}\nPassword: ${issuedCredential.password}`).then(() => setCredentialCopied(true)).catch(() => setError('Unable to copy the credentials. Select and copy them manually.')); }}>{credentialCopied ? 'Copied' : 'Copy credentials'}</button><small>Share securely. This is the password they will use to sign in.</small></div>}
     <section className="staff-account-section">
       <header><small>STAFF ACCOUNTS</small><h3>Add staff</h3></header>
       <form className="staff-account-form" onSubmit={createStaff}>
@@ -255,7 +255,7 @@ export function UserRoleManagement() {
         <label>Work email<input type="email" autoComplete="email" value={staffDraft.email} onChange={(event) => setStaffDraft((draft) => ({ ...draft, email: event.target.value }))} required /></label>
         <label>Phone number<input type="tel" autoComplete="tel" value={staffDraft.phoneNumber} onChange={(event) => setStaffDraft((draft) => ({ ...draft, phoneNumber: event.target.value }))} /></label>
         <label>National ID (optional)<input autoComplete="off" value={staffDraft.nationalId} onChange={(event) => setStaffDraft((draft) => ({ ...draft, nationalId: event.target.value }))} /><small>Encrypted at rest; visible only to Super Admins and Administrators.</small></label>
-        <label>Temporary password<div className="temporary-password-control"><input type="text" autoComplete="new-password" value={staffDraft.password} onChange={(event) => setStaffDraft((draft) => ({ ...draft, password: event.target.value }))} required /><button type="button" onClick={() => { setCredentialCopied(false); setStaffDraft((draft) => ({ ...draft, password: generateTemporaryPassword() })); }}>Generate</button></div></label>
+        <label>Password<div className="temporary-password-control"><input type="text" autoComplete="new-password" value={staffDraft.password} onChange={(event) => setStaffDraft((draft) => ({ ...draft, password: event.target.value }))} required /><button type="button" onClick={() => { setCredentialCopied(false); setStaffDraft((draft) => ({ ...draft, password: generateTemporaryPassword() })); }}>Generate</button></div></label>
         <label>Role<select value={staffDraft.roleName} onChange={(event) => setStaffDraft((draft) => ({ ...draft, roleName: event.target.value as StaffRoleName }))}><option value="teacher">Teacher</option><option value="bursar">Bursar</option><option value="registrar">Registrar</option><option value="secretary">Secretary</option><option value="head_teacher">Head Teacher</option><option value="school_nurse">School Nurse</option><option value="pta_executive">PTA Executive</option></select></label>
         <label>Job title<input value={staffDraft.jobTitle} onChange={(event) => setStaffDraft((draft) => ({ ...draft, jobTitle: event.target.value }))} required /></label>
         <label>Department (optional)<input value={staffDraft.department} onChange={(event) => setStaffDraft((draft) => ({ ...draft, department: event.target.value }))} /></label>
@@ -265,7 +265,7 @@ export function UserRoleManagement() {
     </section>
     <section className="staff-account-section">
       <header><small>BULK ONBOARDING</small><h3>Import staff roster</h3></header>
-      <p className="muted">Use the formatted Excel workbook or a CSV. Roles: teacher, bursar, registrar, secretary, head_teacher, school_nurse, or pta_executive. School codes and strong temporary passwords are generated during import and downloaded separately.</p>
+      <p className="muted">Use the formatted Excel workbook or a CSV. Roles: teacher, bursar, registrar, secretary, head_teacher, school_nurse, or pta_executive. School codes and strong passwords are generated during import and downloaded separately.</p>
       <div className="staff-roster-actions"><button type="button" onClick={() => void downloadRosterWorkbook('staff').catch((downloadError) => setError(downloadError instanceof Error ? downloadError.message : 'Unable to prepare the staff workbook'))}>Download formatted Excel template</button><label>Choose completed CSV or Excel file<input type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={(event) => void importStaff(event)} disabled={staffImporting} /></label></div>
     </section>
     <section className="staff-account-section">

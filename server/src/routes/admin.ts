@@ -138,8 +138,6 @@ router.post('/users/staff', requirePermission('users:manage'), async (request: A
       roleIds: [role._id]
     });
     userId = user.id;
-    user.mustChangePassword = true;
-    await user.save();
     const staff = await Staff.create({
       userId: user._id,
       employeeNumber: loginCode,
@@ -229,7 +227,7 @@ router.patch('/users/:id/password', requirePermission('users:manage'), async (re
     const user = await User.findById(targetUserId).select('+passwordHash authVersion');
     if (!user) { response.status(404).json({ error: 'User not found' }); return; }
     user.passwordHash = await bcrypt.hash(input.password, 12);
-    user.mustChangePassword = true;
+    user.mustChangePassword = false;
     user.authVersion = (user.authVersion ?? 0) + 1;
     await user.save();
     await writeAuditLog({ request, actorId: request.user!.id, action: 'user.password_reset', entityType: 'User', entityId: user.id });
