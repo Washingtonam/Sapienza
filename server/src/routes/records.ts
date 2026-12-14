@@ -25,6 +25,7 @@ import { resultGateStatus } from '../services/result-gating.js';
 import { absenceNotificationDedupeKey, consecutiveRecordedAbsences, currentAbsenceStreak, isAbsenceAlertEligible } from '../services/attendance.js';
 import { sendAbsenceWebhook } from '../services/absence-notifications.js';
 import { reportCardPositions } from '../services/report-card-ranking.js';
+import { intersectStudentIds } from '../services/student-directory.js';
 import type { AuthenticatedRequest } from '../types/auth.js';
 
 const router = Router();
@@ -543,12 +544,26 @@ router.get('/my-report-cards', async (request: AuthenticatedRequest, response, n
 
 router.get('/report-cards', requirePermission('records:manage'), async (request: AuthenticatedRequest, response, next) => {
   try {
-    const filter: Record<string, unknown> = request.query.studentId ? { studentId: request.query.studentId } : {};
+    for (const key of ['studentId', 'classId'] as const) {
+      const value = request.query[key];
+      if (value !== undefined && (typeof value !== 'string' || !/^[\da-f]{24}$/i.test(value))) {
+        response.status(400).json({ error: `Invalid ${key}` });
+        return;
+      }
+    }
+    const scopes: Array<string[] | undefined> = [];
+    if (request.query.classId) {
+      const students = await Student.find({ classId: request.query.classId }).select('_id').lean();
+      scopes.push(students.map((student) => String(student._id)));
+    }
+    if (request.query.studentId) scopes.push([String(request.query.studentId)]);
     if (await Role.exists({ _id: { $in: request.user!.roleIds }, name: 'teacher' }) && !await hasSchoolwideRecordAccess(request.user!.roleIds)) {
       const scope = await getTeacherScope(request.user!.id);
       const students = await Student.find({ classId: { $in: scope.classTeacherClassIds } }).select('_id').lean();
-      filter.studentId = { $in: students.map((student) => student._id) };
+      scopes.push(students.map((student) => String(student._id)));
     }
+    const allowedStudentIds = intersectStudentIds(scopes);
+    const filter: Record<string, unknown> = allowedStudentIds ? { studentId: { $in: allowedStudentIds } } : {};
     const reportCards = await ReportCard.find(filter).populate({ path: 'studentId', select: 'admissionNumber userId classId', populate: [{ path: 'userId', select: 'firstName lastName' }, { path: 'classId', select: 'name level' }] }).populate('classId', 'name level').populate('schoolYearId', 'name').sort({ createdAt: -1 }).lean();
     response.json({ reportCards });
   } catch (error) { next(error); }

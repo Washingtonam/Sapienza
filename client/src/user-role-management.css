@@ -1,5 +1,8 @@
 .user-role-management { width: 100%; }
 .role-management-heading { display: flex; align-items: end; justify-content: space-between; gap: 1rem; margin-bottom: 1.25rem; }
+.role-management-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.role-management-actions a { border: 1px solid var(--color-line, #c8c9c1); background: var(--color-surface, #fff); color: var(--color-primary, #286148); padding: .55rem .8rem; font-size: .9rem; font-weight: 600; text-decoration: none; }
+.role-management-actions a:hover, .role-management-actions a:focus-visible { background: var(--color-hover-surface, #f1f5f9); text-decoration: underline; text-underline-offset: 3px; }
 .role-management-heading h2 { margin: .25rem 0 0; }
 .role-management-heading button, .role-table button { border: 1px solid var(--line, #c8c9c1); background: var(--surface, #fff); color: inherit; padding: .55rem .8rem; cursor: pointer; }
 .role-management-heading button:disabled, .role-table button:disabled { opacity: .55; cursor: wait; }

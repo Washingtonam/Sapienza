@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   financeInvoices,
+  financePayments,
   managedUsers,
   recordProfileFeePayment,
   recordsAttendance,
@@ -12,7 +13,10 @@ import {
   studentDirectory,
   staffContactDirectory,
   updateStudentByLoginCode,
+  reviewFinanceInvoice,
+  reviewOfflinePayment,
   type FinanceInvoice,
+  type PaymentTransaction,
   type GradeRecord,
   type ManagedReportCard,
   type AttendanceRecord,
@@ -23,6 +27,7 @@ import {
   type StaffContactRecord
 } from './api';
 import { buildWhatsAppUrl, emailUrl, phoneCallUrl } from './contact-links';
+import { getStudentFinancePermissions } from './finance-permissions';
 import { notifyFinanceDataChanged, subscribeToFinanceDataChanges } from './finance-sync';
 import './student-directory.css';
 
@@ -76,33 +81,56 @@ function StaffContact({ member, reason }: { member: StaffContactRecord; reason: 
 }
 
 export function StudentDirectoryWorkspace({ user }: Props) {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const profileStudentId = searchParams.get('studentId') ?? '';
   const permissions = user.roles?.flatMap((role) => role.permissions) ?? [];
+  const studentFinancePermissions = getStudentFinancePermissions(permissions, user.roles?.map((role) => role.name) ?? [], Boolean(user.officeMode));
   const canEdit = !user.officeMode && permissions.includes('academics:enroll');
   const canSeeAttendance = permissions.includes('records:read');
-  const canSeeFinance = permissions.includes('finance:read');
-  const canRecordProfilePayment = !user.officeMode && user.roles?.some((role) => role.name === 'super_admin') === true;
+  const canSeeFinance = permissions.includes('finance:read') || permissions.includes('finance:manage');
+  const canManageRecords = permissions.includes('records:manage');
+  const canReadUsers = permissions.includes('users:read');
+  const canReadAcademics = permissions.includes('academics:read');
+  const { canApproveInvoices, canApprovePayments, canRecordProfilePayment } = studentFinancePermissions;
   const [classes, setClasses] = useState<SchoolClass[]>([]);
   const [students, setStudents] = useState<StudentDirectoryRecord[]>([]);
+  const [selectedStudentRecord, setSelectedStudentRecord] = useState<StudentDirectoryRecord | null>(null);
   const [selectedClassId, setSelectedClassId] = useState('');
   const [selectedStudentId, setSelectedStudentId] = useState(profileStudentId);
   const [classDialogOpen, setClassDialogOpen] = useState(false);
   const [teacherDialogOpen, setTeacherDialogOpen] = useState(false);
   const [hoverStudentId, setHoverStudentId] = useState('');
   const [query, setQuery] = useState('');
+  const [rosterPage, setRosterPage] = useState(1);
+  const [rosterPagination, setRosterPagination] = useState({ page: 1, limit: 50, total: 0, pages: 0 });
+  const [rosterLoading, setRosterLoading] = useState(false);
+  const [rosterError, setRosterError] = useState('');
+  const [classRoster, setClassRoster] = useState<StudentDirectoryRecord[]>([]);
+  const [classReports, setClassReports] = useState<ManagedReportCard[]>([]);
+  const [classInvoices, setClassInvoices] = useState<FinanceInvoice[]>([]);
+  const [classProfileLoading, setClassProfileLoading] = useState(false);
+  const [classProfileError, setClassProfileError] = useState('');
   const [years, setYears] = useState<SchoolYear[]>([]);
   const [reportCards, setReportCards] = useState<ManagedReportCard[]>([]);
+  const [reportsLoading, setReportsLoading] = useState(false);
+  const [reportsError, setReportsError] = useState('');
   const [invoices, setInvoices] = useState<FinanceInvoice[]>([]);
+  const [invoicesLoading, setInvoicesLoading] = useState(false);
+  const [invoicesError, setInvoicesError] = useState('');
+  const [payments, setPayments] = useState<PaymentTransaction[]>([]);
+  const [paymentsLoading, setPaymentsLoading] = useState(false);
   const [attendance, setAttendance] = useState<AttendanceSummary>({ total: 0, present: 0, absent: 0, late: 0, excused: 0 });
+  const [attendanceLoading, setAttendanceLoading] = useState(false);
+  const [attendanceError, setAttendanceError] = useState('');
   const [classAttendance, setClassAttendance] = useState<AttendanceSummary>({ total: 0, present: 0, absent: 0, late: 0, excused: 0 });
   const [classAttendanceByStudent, setClassAttendanceByStudent] = useState<Record<string, AttendanceSummary>>({});
   const [classAttendanceLoading, setClassAttendanceLoading] = useState(false);
   const [examGrades, setExamGrades] = useState<GradeRecord[]>([]);
+  const [gradesLoading, setGradesLoading] = useState(false);
+  const [gradesError, setGradesError] = useState('');
   const [staffContacts, setStaffContacts] = useState<StaffContactRecord[]>([]);
   const [staffRoles, setStaffRoles] = useState<Record<string, string[]>>({});
   const [loading, setLoading] = useState(true);
-  const [profileLoading, setProfileLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [paymentInvoice, setPaymentInvoice] = useState<FinanceInvoice | null>(null);
   const [paymentAmount, setPaymentAmount] = useState('');
@@ -111,73 +139,180 @@ export function StudentDirectoryWorkspace({ user }: Props) {
   const [paymentReference, setPaymentReference] = useState('');
   const [paymentNotes, setPaymentNotes] = useState('');
   const [paymentSaving, setPaymentSaving] = useState(false);
+  const [financeActionId, setFinanceActionId] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [draft, setDraft] = useState<StudentDraft | null>(null);
+
+  function updateProfileStudent(studentId: string) {
+    setSelectedStudentId(studentId);
+    if (!studentId) setSelectedStudentRecord(null);
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current);
+      if (studentId) next.set('studentId', studentId);
+      else next.delete('studentId');
+      return next;
+    }, { replace: true });
+  }
 
   useEffect(() => {
     let active = true;
     setLoading(true);
     setError('');
-    const requests: [
-      Promise<{ classes: SchoolClass[] }>,
-      Promise<{ students: StudentDirectoryRecord[] }>,
-      Promise<{ reportCards: ManagedReportCard[] }> | Promise<{ reportCards: ManagedReportCard[] }>,
-      Promise<{ invoices: FinanceInvoice[] }> | Promise<{ invoices: FinanceInvoice[] }>,
-      Promise<{ staff: StaffContactRecord[] }> | Promise<{ staff: StaffContactRecord[] }>,
-      Promise<{ users: Awaited<ReturnType<typeof managedUsers>>['users'] }> | Promise<{ users: Awaited<ReturnType<typeof managedUsers>>['users'] }>,
-      Promise<{ schoolYears: SchoolYear[] }>
-    ] = [
-      schoolClasses(),
-      studentDirectory(),
-      permissions.includes('records:manage') ? schoolReportCards() : Promise.resolve({ reportCards: [] }),
-      canSeeFinance ? financeInvoices() : Promise.resolve({ invoices: [] }),
-      permissions.includes('users:read') ? staffContactDirectory() : Promise.resolve({ staff: [] }),
-      permissions.includes('users:read') ? managedUsers() : Promise.resolve({ users: [] }),
-      permissions.includes('academics:read') ? schoolYears() : Promise.resolve({ schoolYears: [] })
-    ];
-    Promise.all(requests).then(([classData, studentData, reportData, invoiceData, staffData, userData, yearData]) => {
+    schoolClasses().then((classData) => {
       if (!active) return;
       setClasses(classData.classes);
-      setStudents(studentData.students);
-      setReportCards(reportData.reportCards);
-      setInvoices(invoiceData.invoices);
-      setStaffContacts(staffData.staff);
-      setYears(yearData.schoolYears);
-      setStaffRoles(Object.fromEntries(userData.users.map((account) => [account._id, account.roleIds.map((role) => role.name)])));
       const activeClass = classData.classes[0];
-      const requestedStudent = studentData.students.find((student) => student._id === profileStudentId);
-      setSelectedClassId((current) => current || requestedStudent?.classId?._id || activeClass?._id || '');
+      setSelectedClassId((current) => current || activeClass?._id || '');
     }).catch((loadError) => {
-      if (active) setError(loadError instanceof Error ? loadError.message : 'Unable to load the student directory');
+      if (active) setError(loadError instanceof Error ? loadError.message : 'Unable to load classes');
     }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, []);
 
   useEffect(() => {
-    if (!canSeeFinance) return;
+    if (!selectedClassId) {
+      setStudents([]);
+      setRosterPagination({ page: 1, limit: 50, total: 0, pages: 0 });
+      setRosterLoading(false);
+      return;
+    }
     let active = true;
+    const timer = window.setTimeout(() => {
+      setRosterLoading(true);
+      setRosterError('');
+      studentDirectory({ classId: selectedClassId, q: query, page: rosterPage, limit: 50 }).then((data) => {
+        if (!active) return;
+        setStudents(data.students);
+        setRosterPagination(data.pagination);
+      }).catch((loadError) => {
+        if (active) setRosterError(loadError instanceof Error ? loadError.message : 'Unable to load this class roster');
+      }).finally(() => { if (active) setRosterLoading(false); });
+    }, query ? 250 : 0);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [selectedClassId, query, rosterPage]);
+
+  useEffect(() => {
+    if (!profileStudentId || students.some((student) => student._id === profileStudentId) || selectedStudentRecord?._id === profileStudentId) {
+      if (!profileStudentId) setSelectedStudentRecord(null);
+      return;
+    }
+    let active = true;
+    studentDirectory({ studentId: profileStudentId, limit: 1 }).then((data) => {
+      if (!active) return;
+      const student = data.students[0];
+      if (!student) {
+        updateProfileStudent('');
+        return;
+      }
+      setSelectedStudentRecord(student);
+      if (student.classId?._id) setSelectedClassId(student.classId._id);
+    }).catch((loadError) => {
+      if (active) setError(loadError instanceof Error ? loadError.message : 'Unable to load the selected student');
+    });
+    return () => { active = false; };
+  }, [profileStudentId, students, selectedStudentRecord]);
+
+  useEffect(() => {
+    if (!canManageRecords || !selectedStudentId) {
+      setReportCards([]);
+      setReportsLoading(false);
+      return;
+    }
+    let active = true;
+    setReportCards([]);
+    setReportsLoading(true);
+    setReportsError('');
+    schoolReportCards({ studentId: selectedStudentId }).then(({ reportCards: nextReports }) => {
+      if (active) setReportCards(nextReports);
+    }).catch((loadError) => {
+      if (active) setReportsError(loadError instanceof Error ? loadError.message : 'Unable to load this student’s published results');
+    }).finally(() => { if (active) setReportsLoading(false); });
+    return () => { active = false; };
+  }, [selectedStudentId, canManageRecords]);
+
+  useEffect(() => {
+    if (!canSeeFinance || !selectedStudentId) {
+      setInvoices([]);
+      setInvoicesLoading(false);
+      return;
+    }
+    let active = true;
+    setInvoices([]);
+    setInvoicesLoading(true);
+    setInvoicesError('');
     const refreshInvoices = async () => {
       try {
-        const { invoices: nextInvoices } = await financeInvoices();
+        const { invoices: nextInvoices } = await financeInvoices({ studentId: selectedStudentId });
         if (active) setInvoices(nextInvoices);
       } catch (loadError) {
-        if (active) setError(loadError instanceof Error ? loadError.message : 'Unable to refresh fee balances');
+        if (active) setInvoicesError(loadError instanceof Error ? loadError.message : 'Unable to load this student’s invoices');
+      } finally {
+        if (active) setInvoicesLoading(false);
       }
     };
     const unsubscribe = subscribeToFinanceDataChanges(() => { void refreshInvoices(); });
     const timer = window.setInterval(() => { void refreshInvoices(); }, 30000);
+    void refreshInvoices();
     return () => { active = false; unsubscribe(); window.clearInterval(timer); };
-  }, [canSeeFinance]);
+  }, [canSeeFinance, selectedStudentId]);
+
+  useEffect(() => {
+    if (!canReadUsers) return;
+    let active = true;
+    Promise.all([staffContactDirectory(), managedUsers()]).then(([staffData, userData]) => {
+      if (!active) return;
+      setStaffContacts(staffData.staff);
+      setStaffRoles(Object.fromEntries(userData.users.map((account) => [account._id, account.roleIds.map((role) => role.name)])));
+    }).catch((loadError) => {
+      if (active) setError(loadError instanceof Error ? loadError.message : 'Unable to load staff contacts');
+    });
+    return () => { active = false; };
+  }, [canReadUsers]);
+
+  useEffect(() => {
+    if (!canReadAcademics) return;
+    let active = true;
+    schoolYears().then(({ schoolYears: nextYears }) => { if (active) setYears(nextYears); })
+      .catch((loadError) => { if (active) setError(loadError instanceof Error ? loadError.message : 'Unable to load school years'); });
+    return () => { active = false; };
+  }, [canReadAcademics]);
+
+  useEffect(() => {
+    if (!canSeeFinance || !selectedStudentId) {
+      setPayments([]);
+      setPaymentsLoading(false);
+      return;
+    }
+    let active = true;
+    const refreshPayments = async () => {
+      setPaymentsLoading(true);
+      try {
+        const { payments: nextPayments } = await financePayments(selectedStudentId);
+        if (active) setPayments(nextPayments);
+      } catch (loadError) {
+        if (active) setError(loadError instanceof Error ? loadError.message : 'Unable to load this student’s payments');
+      } finally {
+        if (active) setPaymentsLoading(false);
+      }
+    };
+    const unsubscribe = subscribeToFinanceDataChanges(() => { void refreshPayments(); });
+    const timer = window.setInterval(() => { void refreshPayments(); }, 30000);
+    void refreshPayments();
+    return () => { active = false; unsubscribe(); window.clearInterval(timer); };
+  }, [canSeeFinance, selectedStudentId]);
 
   useEffect(() => {
     if (!profileStudentId) { setSelectedStudentId(''); return; }
-    if (!students.length) return;
     const requestedStudent = students.find((student) => student._id === profileStudentId);
-    if (!requestedStudent) { setSelectedStudentId(''); return; }
-    setSelectedStudentId(requestedStudent._id);
-    if (requestedStudent.classId?._id) setSelectedClassId(requestedStudent.classId._id);
-  }, [profileStudentId, students]);
+    if (requestedStudent) {
+      setSelectedStudentRecord(requestedStudent);
+      setSelectedStudentId(requestedStudent._id);
+      if (requestedStudent.classId?._id) setSelectedClassId(requestedStudent.classId._id);
+    } else if (selectedStudentRecord?._id === profileStudentId) {
+      setSelectedStudentId(selectedStudentRecord._id);
+    }
+  }, [profileStudentId, students, selectedStudentRecord]);
 
   useEffect(() => {
     if (!paymentInvoice) return;
@@ -189,49 +324,116 @@ export function StudentDirectoryWorkspace({ user }: Props) {
   }, [paymentInvoice, paymentSaving]);
 
   const currentClass = classes.find((item) => item._id === selectedClassId);
-  const classStudents = students.filter((student) => student.classId?._id === selectedClassId);
+  const classStudents = classDialogOpen ? classRoster : students.filter((student) => student.classId?._id === selectedClassId);
   const visibleStudents = useMemo(() => students
     .filter((student) => student.classId?._id === selectedClassId)
     .filter((student) => `${fullName(student)} ${student.admissionNumber}`.toLowerCase().includes(query.trim().toLowerCase()))
     .sort((left, right) => left.userId.lastName.localeCompare(right.userId.lastName) || left.userId.firstName.localeCompare(right.userId.firstName)),
   [students, selectedClassId, query]);
-  const selectedStudent = students.find((student) => student._id === selectedStudentId);
+  const selectedStudent = students.find((student) => student._id === selectedStudentId)
+    ?? (selectedStudentRecord?._id === selectedStudentId ? selectedStudentRecord : undefined);
   const hoverStudent = classStudents.find((student) => student._id === hoverStudentId) ?? classStudents[0];
 
   useEffect(() => {
     if (!selectedStudent) { setDraft(null); return; }
     setDraft(draftFromStudent(selectedStudent));
+  }, [selectedStudent]);
+
+  useEffect(() => {
+    if (!selectedStudentId || !canSeeAttendance) {
+      setAttendance({ total: 0, present: 0, absent: 0, late: 0, excused: 0 });
+      setAttendanceLoading(false);
+      return;
+    }
     let active = true;
-    setProfileLoading(true);
-    const studentAttendance = canSeeAttendance ? recordsAttendance({ studentId: selectedStudent._id }) : Promise.resolve({ attendance: [] });
-    const studentGrades = canSeeAttendance ? recordsGrades(selectedStudent._id) : Promise.resolve({ grades: [] });
-    Promise.all([studentAttendance, studentGrades]).then(([attendanceData, gradeData]) => {
+    setAttendance({ total: 0, present: 0, absent: 0, late: 0, excused: 0 });
+    setAttendanceLoading(true);
+    setAttendanceError('');
+    recordsAttendance({ studentId: selectedStudentId }).then(({ attendance: records }) => {
       if (!active) return;
-      const summary = attendanceData.attendance.reduce((result, record) => {
+      const summary = records.reduce((result, record) => {
         result.total++;
         result[record.status]++;
         return result;
       }, { total: 0, present: 0, absent: 0, late: 0, excused: 0 });
       setAttendance(summary);
-      setExamGrades(gradeData.grades.filter((grade) => typeof grade.assessmentId !== 'string' && grade.assessmentId.type === 'exam' && grade.assessmentId.published));
     }).catch((loadError) => {
-      if (active) setError(loadError instanceof Error ? loadError.message : 'Unable to load attendance summary');
-    }).finally(() => { if (active) setProfileLoading(false); });
+      if (active) setAttendanceError(loadError instanceof Error ? loadError.message : 'Unable to load this student’s attendance');
+    }).finally(() => { if (active) setAttendanceLoading(false); });
     return () => { active = false; };
-  }, [selectedStudentId, students, canSeeAttendance]);
+  }, [selectedStudentId, canSeeAttendance]);
+
+  useEffect(() => {
+    if (!selectedStudentId || !canSeeAttendance) {
+      setExamGrades([]);
+      setGradesLoading(false);
+      return;
+    }
+    let active = true;
+    setExamGrades([]);
+    setGradesLoading(true);
+    setGradesError('');
+    recordsGrades(selectedStudentId).then(({ grades }) => {
+      if (active) setExamGrades(grades.filter((grade) => typeof grade.assessmentId !== 'string' && grade.assessmentId.type === 'exam' && grade.assessmentId.published));
+    }).catch((loadError) => {
+      if (active) setGradesError(loadError instanceof Error ? loadError.message : 'Unable to load this student’s published grades');
+    }).finally(() => { if (active) setGradesLoading(false); });
+    return () => { active = false; };
+  }, [selectedStudentId, canSeeAttendance]);
+
+  useEffect(() => {
+    if (!classDialogOpen || !currentClass) return;
+    let active = true;
+    setClassProfileLoading(true);
+    setClassProfileError('');
+    setClassRoster([]);
+    setClassReports([]);
+    setClassInvoices([]);
+    const loadClassProfile = async () => {
+      try {
+        const roster: StudentDirectoryRecord[] = [];
+        let page = 1;
+        let pages = 1;
+        do {
+          const result = await studentDirectory({ classId: currentClass._id, page, limit: 100 });
+          if (!active) return;
+          roster.push(...result.students);
+          pages = result.pagination.pages;
+          page++;
+        } while (page <= pages);
+        if (!active) return;
+        setClassRoster(roster);
+        setHoverStudentId((current) => roster.some((student) => student._id === current) ? current : roster[0]?._id ?? '');
+        const [reportData, invoiceData] = await Promise.all([
+          canManageRecords ? schoolReportCards({ classId: currentClass._id }) : Promise.resolve({ reportCards: [] as ManagedReportCard[] }),
+          canSeeFinance ? financeInvoices({ classId: currentClass._id }) : Promise.resolve({ invoices: [] as FinanceInvoice[] })
+        ]);
+        if (!active) return;
+        setClassReports(reportData.reportCards);
+        setClassInvoices(invoiceData.invoices);
+      } catch (loadError) {
+        if (active) setClassProfileError(loadError instanceof Error ? loadError.message : 'Unable to load class profile details');
+      } finally {
+        if (active) setClassProfileLoading(false);
+      }
+    };
+    void loadClassProfile();
+    return () => { active = false; };
+  }, [classDialogOpen, currentClass, canManageRecords, canSeeFinance]);
 
   const studentReports = reportCards
-    .filter((card) => card.studentId._id === selectedStudentId && card.publishedAt)
+    .filter((card) => card.publishedAt)
     .sort((left, right) => new Date(right.publishedAt ?? 0).getTime() - new Date(left.publishedAt ?? 0).getTime());
   const latestReport = studentReports[0];
   const latestExamGrade = [...examGrades]
     .filter((grade) => typeof grade.assessmentId !== 'string')
     .sort((left, right) => new Date(typeof right.assessmentId !== 'string' ? right.assessmentId.createdAt ?? right.createdAt ?? 0 : 0).getTime() - new Date(typeof left.assessmentId !== 'string' ? left.assessmentId.createdAt ?? left.createdAt ?? 0 : 0).getTime())[0];
-  const studentInvoices = invoices.filter((invoice) => invoice.studentId._id === selectedStudentId)
+  const studentInvoices = invoices
     .sort((left, right) => new Date(right.dueDate).getTime() - new Date(left.dueDate).getTime());
+  const studentPayments = payments.filter((payment) => payment.studentId?._id === selectedStudentId);
   const activeFeesDue = studentInvoices.reduce((total, invoice) => total + invoice.balance, 0);
   const classStudentIds = new Set(classStudents.map((student) => student._id));
-  const sortedClassReports = [...reportCards]
+  const sortedClassReports = [...classReports]
     .filter((card) => classStudentIds.has(card.studentId._id) && card.publishedAt)
     .sort((left, right) => new Date(right.publishedAt ?? 0).getTime() - new Date(left.publishedAt ?? 0).getTime());
   const latestClassReportsByStudent = new Map<string, ManagedReportCard>();
@@ -240,7 +442,6 @@ export function StudentDirectoryWorkspace({ user }: Props) {
   });
   const latestClassReports = [...latestClassReportsByStudent.values()];
   const classAverage = latestClassReports.length ? latestClassReports.reduce((sum, card) => sum + card.average, 0) / latestClassReports.length : null;
-  const classInvoices = invoices.filter((invoice) => classStudentIds.has(invoice.studentId._id));
   const classFeesDue = classInvoices.reduce((total, invoice) => total + invoice.balance, 0);
   const selectedSchoolYear = years.find((year) => year._id === currentClass?.schoolYearId);
   const classTeacherId = typeof currentClass?.classTeacherId === 'object' && currentClass.classTeacherId ? currentClass.classTeacherId._id : '';
@@ -250,10 +451,10 @@ export function StudentDirectoryWorkspace({ user }: Props) {
     const teacherId = typeof schoolClass.classTeacherId === 'object' && schoolClass.classTeacherId ? schoolClass.classTeacherId._id : schoolClass.classTeacherId;
     return Boolean(classTeacherId) && teacherId === classTeacherId;
   });
-  const hoverStudentReports = reportCards
+  const hoverStudentReports = classReports
     .filter((card) => card.studentId._id === hoverStudent?._id && card.publishedAt)
     .sort((left, right) => new Date(right.publishedAt ?? 0).getTime() - new Date(left.publishedAt ?? 0).getTime());
-  const hoverStudentInvoices = canSeeFinance ? invoices.filter((invoice) => invoice.studentId._id === hoverStudent?._id) : [];
+  const hoverStudentInvoices = canSeeFinance ? classInvoices.filter((invoice) => invoice.studentId._id === hoverStudent?._id) : [];
   const hoverStudentFeesDue = hoverStudentInvoices.reduce((total, invoice) => total + invoice.balance, 0);
   const hoverStudentAttendance = hoverStudent ? classAttendanceByStudent[hoverStudent._id] : undefined;
   const sortedClassStudents = [...classStudents].sort((left, right) => left.userId.lastName.localeCompare(right.userId.lastName) || left.userId.firstName.localeCompare(right.userId.firstName));
@@ -363,8 +564,12 @@ export function StudentDirectoryWorkspace({ user }: Props) {
         gender: draft.gender ? draft.gender as 'female' | 'male' | 'other' | 'undisclosed' : null,
         address: draft.address.trim()
       });
-      const { students: refreshed } = await studentDirectory();
-      setStudents(refreshed);
+      const { students: refreshed } = await studentDirectory({ studentId: selectedStudent._id, limit: 1 });
+      const refreshedStudent = refreshed[0];
+      if (refreshedStudent) {
+        setSelectedStudentRecord(refreshedStudent);
+        setStudents((current) => current.map((student) => student._id === refreshedStudent._id ? refreshedStudent : student));
+      }
       setNotice('Student profile updated. The change is recorded in the audit trail.');
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : 'Unable to update student details');
@@ -408,24 +613,65 @@ export function StudentDirectoryWorkspace({ user }: Props) {
     }
   }
 
-  if (loading) return <section className="student-directory"><p className="muted" aria-live="polite">Loading classes and student records...</p></section>;
+  async function reviewInvoice(invoice: FinanceInvoice, status: 'approved' | 'rejected') {
+    if (!canApproveInvoices) return;
+    setFinanceActionId(`invoice:${invoice._id}`);
+    setError('');
+    setNotice('');
+    try {
+      const { invoice: reviewedInvoice } = await reviewFinanceInvoice(invoice._id, status);
+      setInvoices((current) => current.map((item) => item._id === reviewedInvoice._id
+        ? { ...item, approvalStatus: reviewedInvoice.approvalStatus, reviewedBy: reviewedInvoice.reviewedBy }
+        : item));
+      setNotice(`Invoice ${status}.`);
+      notifyFinanceDataChanged();
+    } catch (reviewError) {
+      setError(reviewError instanceof Error ? reviewError.message : 'Unable to review this invoice');
+    } finally {
+      setFinanceActionId('');
+    }
+  }
+
+  async function reviewPayment(payment: PaymentTransaction, status: 'approved' | 'rejected') {
+    if (!canApprovePayments) return;
+    setFinanceActionId(`payment:${payment._id}`);
+    setError('');
+    setNotice('');
+    try {
+      const { payment: reviewedPayment } = await reviewOfflinePayment(payment._id, status);
+      setPayments((current) => current.map((item) => item._id === reviewedPayment._id
+        ? { ...item, status: reviewedPayment.status, approvalStatus: reviewedPayment.approvalStatus, paidAt: reviewedPayment.paidAt }
+        : item));
+      setNotice(`Offline payment ${status}.`);
+      notifyFinanceDataChanged();
+    } catch (reviewError) {
+      setError(reviewError instanceof Error ? reviewError.message : 'Unable to review this payment');
+    } finally {
+      setFinanceActionId('');
+    }
+  }
+
+  if (loading) return <section className="student-directory"><p className="muted" aria-live="polite">Loading classes...</p></section>;
 
   return <section className="student-directory">
     <header className="student-directory-heading"><div><small>SCHOOL PEOPLE</small><h2>Class &amp; student profiles</h2><p>Select a class to browse its roster, then open a student profile for academic, attendance, and fee information.</p></div></header>
     {(error || notice) && <p className={error ? 'student-directory-error' : 'student-directory-notice'} role={error ? 'alert' : 'status'}>{error || notice}</p>}
     <div className="student-directory-layout">
       <section className="student-directory-roster" aria-label="Class roster">
-        <label className="student-directory-class">Class profile<select value={selectedClassId} onChange={(event) => { setSelectedClassId(event.target.value); setSelectedStudentId(''); setClassDialogOpen(false); setTeacherDialogOpen(false); }}>
+        <label className="student-directory-class">Class profile<select value={selectedClassId} onChange={(event) => { setSelectedClassId(event.target.value); setRosterPage(1); setStudents([]); updateProfileStudent(''); setClassDialogOpen(false); setTeacherDialogOpen(false); }}>
           <option value="">Select a class</option>{classes.map((schoolClass) => <option key={schoolClass._id} value={schoolClass._id}>{schoolClass.name} · {schoolClass.level}</option>)}
         </select></label>
-        <label className="student-directory-search">Find a student<input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Name or admission number" /></label>
-        {currentClass && <div className="student-directory-roster-title"><button type="button" onClick={openClassDialog} aria-haspopup="dialog">{currentClass.name}</button><span>{classStudents.length} students</span></div>}
-        <div className="student-directory-students">{visibleStudents.map((student) => <button type="button" className={selectedStudentId === student._id ? 'is-selected' : ''} key={student._id} onClick={() => { setSelectedStudentId(student._id); setError(''); setNotice(''); }}>
+        <label className="student-directory-search">Find a student<input type="search" value={query} onChange={(event) => { setQuery(event.target.value); setRosterPage(1); }} placeholder="Name or admission number" /></label>
+        {currentClass && <div className="student-directory-roster-title"><button type="button" onClick={openClassDialog} aria-haspopup="dialog">{currentClass.name}</button><span>{rosterPagination.total} students</span></div>}
+        {rosterError && <p className="student-directory-error" role="alert">{rosterError}</p>}
+        {rosterLoading && <p className="student-directory-hint" role="status">Loading roster…</p>}
+        <div className="student-directory-students">{visibleStudents.map((student) => <button type="button" className={selectedStudentId === student._id ? 'is-selected' : ''} key={student._id} onClick={() => { setSelectedStudentRecord(student); updateProfileStudent(student._id); setError(''); setNotice(''); }}>
           <span className="student-directory-avatar" aria-hidden="true">{student.userId.firstName.slice(0, 1)}{student.userId.lastName.slice(0, 1)}</span>
           <span><strong>{fullName(student)}</strong><small>{student.admissionNumber}</small></span><span aria-hidden="true">›</span>
         </button>)}</div>
         {currentClass && !visibleStudents.length && <p className="muted">No students match this class and search.</p>}
         {!classes.length && <p className="muted">No classes are available in your access scope.</p>}
+        {rosterPagination.pages > 1 && <nav className="student-directory-pagination" aria-label="Student roster pages"><button type="button" onClick={() => setRosterPage((page) => Math.max(1, page - 1))} disabled={rosterLoading || rosterPage <= 1}>Previous</button><span>Page {rosterPage} of {rosterPagination.pages}</span><button type="button" onClick={() => setRosterPage((page) => Math.min(rosterPagination.pages, page + 1))} disabled={rosterLoading || rosterPage >= rosterPagination.pages}>Next</button></nav>}
       </section>
       {!selectedStudent ? <section className="student-directory-empty"><span aria-hidden="true">◉</span><h3>Choose a student</h3><p>Select a name in the class roster to see their profile and school information.</p></section> : <section className="student-profile">
         <header className="student-profile-heading"><div><small>{selectedStudent.admissionNumber} · {selectedStudent.classId?.name ?? 'No assigned class'}</small><h3>{fullName(selectedStudent)}</h3><p>{selectedStudent.userId.email ?? 'Student account email unavailable'}{selectedStudent.userId.loginCode ? ` · Login ${selectedStudent.userId.loginCode}` : ''}</p></div><span className={`student-profile-status status-${selectedStudent.enrollmentStatus ?? 'active'}`}>{selectedStudent.enrollmentStatus ?? 'active'}</span></header>
@@ -444,29 +690,60 @@ export function StudentDirectoryWorkspace({ user }: Props) {
           <p className="student-directory-hint">Admitted {dateLabel(selectedStudent.admissionDate)}{selectedStudent.dateOfBirth ? ` · Date of birth ${dateLabel(selectedStudent.dateOfBirth)}` : ''}</p>
         </section>
         <section className="student-profile-section"><header><div><small>ACADEMIC PROGRESS</small><h4>Latest published result</h4></div></header>
-          {latestReport ? <div className="student-profile-academic"><div className="student-profile-average"><strong>{latestReport.average.toFixed(1)}%</strong><span>{latestReport.schoolYearId.name} · {latestReport.term}</span></div>
+          {reportsLoading ? <p className="muted" role="status">Loading published results…</p> : reportsError ? <p className="student-directory-error" role="alert">{reportsError}</p> : latestReport ? <div className="student-profile-academic"><div className="student-profile-average"><strong>{latestReport.average.toFixed(1)}%</strong><span>{latestReport.schoolYearId.name} · {latestReport.term}</span></div>
             {latestReport.subjects.map((subject) => <div className="student-profile-subject" key={subject.subjectName}><span>{subject.subjectName}</span><span>{subject.average.toFixed(1)}% · {subject.grade}</span></div>)}
             {(latestReport.teacherComment || latestReport.principalComment) && <p>{[latestReport.teacherComment, latestReport.principalComment].filter(Boolean).join(' · ')}</p>}
           </div> : <p className="muted">No published report card is available{!permissions.includes('records:manage') ? ' in your access scope' : ''}.</p>}
-          {latestExamGrade && typeof latestExamGrade.assessmentId !== 'string' && <div className="student-profile-last-exam"><strong>Latest exam: {latestExamGrade.assessmentId.title}</strong><span>{latestExamGrade.grade ? `Grade ${latestExamGrade.grade} · ` : ''}{latestExamGrade.score}/{latestExamGrade.assessmentId.maxScore}{latestExamGrade.assessmentId.term ? ` · ${latestExamGrade.assessmentId.term}` : ''}</span>{latestExamGrade.remarks && <small>{latestExamGrade.remarks}</small>}</div>}
-          {canSeeAttendance && <div className="student-profile-attendance"><strong>Attendance summary</strong>{profileLoading ? <span>Loading...</span> : <span>{attendance.present} present · {attendance.absent} absent · {attendance.late} late · {attendance.excused} excused ({attendance.total} records)</span>}</div>}
+          {gradesLoading ? <p className="muted" role="status">Loading published exam grades…</p> : gradesError ? <p className="student-directory-error" role="alert">{gradesError}</p> : latestExamGrade && typeof latestExamGrade.assessmentId !== 'string' && <div className="student-profile-last-exam"><strong>Latest exam: {latestExamGrade.assessmentId.title}</strong><span>{latestExamGrade.grade ? `Grade ${latestExamGrade.grade} · ` : ''}{latestExamGrade.score}/{latestExamGrade.assessmentId.maxScore}{latestExamGrade.assessmentId.term ? ` · ${latestExamGrade.assessmentId.term}` : ''}</span>{latestExamGrade.remarks && <small>{latestExamGrade.remarks}</small>}</div>}
+          {canSeeAttendance && <div className="student-profile-attendance"><strong>Attendance summary</strong>{attendanceLoading ? <span role="status">Loading attendance…</span> : attendanceError ? <span role="alert">{attendanceError}</span> : <span>{attendance.present} present · {attendance.absent} absent · {attendance.late} late · {attendance.excused} excused ({attendance.total} records)</span>}</div>}
         </section>
-        {canSeeFinance && <section className="student-profile-section"><header><div><small>FINANCE</small><h4>School fee status</h4></div><strong>{money(activeFeesDue)} outstanding</strong><Link to={`/admin/finance/invoices?studentId=${encodeURIComponent(selectedStudent._id)}`}>Open this student’s invoices</Link></header>
-          {studentInvoices.length ? <div className="student-profile-invoices">{studentInvoices.map((invoice) => <article key={invoice._id}>
-            <div><strong>{invoice.feeStructureId.name}</strong><small>Due {dateLabel(invoice.dueDate)}</small></div>
-            <span className={`student-invoice-status status-${invoice.status}`}>{invoice.status}</span>
-            <span>{money(invoice.amountPaid)} paid</span><strong>{money(invoice.balance)} due</strong>
-            {canRecordProfilePayment && invoice.approvalStatus === 'approved' && invoice.balance > 0 && <button className="student-record-payment" type="button" onClick={() => {
-              setPaymentInvoice(invoice);
-              setPaymentAmount('');
-              setPaymentProvider('cash');
-              setPaymentDate(todayInput());
-              setPaymentReference('');
-              setPaymentNotes('');
-              setError('');
-              setNotice('');
-            }}>Record payment</button>}
-          </article>)}</div> : <p className="muted">No fee invoices found for this student.</p>}
+        {canSeeFinance && <section className="student-profile-section"><header><div><small>FINANCE</small><h4>Fees &amp; payments</h4></div><strong>{money(activeFeesDue)} outstanding</strong><Link to={`/admin/finance/invoices?studentId=${encodeURIComponent(selectedStudent._id)}`}>Open this student’s invoices</Link></header>
+          <p className="student-directory-hint">Invoice approval, payment review, and the remaining balance are separate. Recording a payment records money received; it does not change the invoice amount or fee structure.</p>
+          {invoicesLoading ? <p className="muted" role="status">Loading this student’s invoices…</p> : invoicesError ? <p className="student-directory-error" role="alert">{invoicesError}</p> : studentInvoices.length ? <div className="student-profile-invoices">{studentInvoices.map((invoice) => {
+            const approvalStatus = invoice.approvalStatus ?? 'approved';
+            const invoicePayments = studentPayments.filter((payment) => payment.invoiceId?._id === invoice._id);
+            return <article key={invoice._id}>
+              <div><strong>{invoice.feeStructureId.name}</strong><small>Due {dateLabel(invoice.dueDate)}</small></div>
+              <span className={`student-invoice-status status-${invoice.status}`}>{invoice.status}</span>
+              <span>{money(invoice.amountPaid)} paid</span><strong>{money(invoice.balance)} due</strong>
+              <div className="student-invoice-review">
+                <strong>Invoice approval: <span className={`status-${approvalStatus}`}>{approvalStatus}</span></strong>
+                {invoice.approvalStatus === 'pending' && (canApproveInvoices
+                  ? <div className="student-invoice-review-actions">
+                    <button type="button" disabled={financeActionId !== ''} onClick={() => void reviewInvoice(invoice, 'approved')}>{financeActionId === `invoice:${invoice._id}` ? 'Approving...' : 'Approve invoice'}</button>
+                    <button type="button" disabled={financeActionId !== ''} onClick={() => void reviewInvoice(invoice, 'rejected')}>{financeActionId === `invoice:${invoice._id}` ? 'Rejecting...' : 'Reject invoice'}</button>
+                  </div>
+                  : <small>Awaiting an authorized invoice approver.</small>)}
+                {canRecordProfilePayment && invoice.approvalStatus === 'approved' && invoice.balance > 0 && <button className="student-record-payment" type="button" onClick={() => {
+                  setPaymentInvoice(invoice);
+                  setPaymentAmount('');
+                  setPaymentProvider('cash');
+                  setPaymentDate(todayInput());
+                  setPaymentReference('');
+                  setPaymentNotes('');
+                  setError('');
+                  setNotice('');
+                }}>Record payment received</button>}
+              </div>
+              <div className="student-invoice-payments">
+                <strong>Payment activity</strong>
+                {paymentsLoading ? <small>Loading this student’s payments...</small> : invoicePayments.length ? invoicePayments.map((payment) => {
+                  const offlinePending = payment.approvalStatus === 'pending' && ['cash', 'bank_transfer', 'other'].includes(payment.provider);
+                  return <div className="student-invoice-payment" key={payment._id}>
+                    <span>{money(payment.amount)} · {payment.provider.replace(/_/g, ' ')} · {dateLabel(payment.paidAt ?? payment.createdAt)}</span>
+                    <span>Payment status: {payment.status} · Approval: {payment.approvalStatus ?? 'not required'}</span>
+                    <small>Reference: {payment.transactionReference}</small>
+                    {offlinePending && (canApprovePayments
+                      ? <div className="student-invoice-review-actions">
+                        <button type="button" disabled={financeActionId !== ''} onClick={() => void reviewPayment(payment, 'approved')}>{financeActionId === `payment:${payment._id}` ? 'Approving...' : 'Approve payment'}</button>
+                        <button type="button" disabled={financeActionId !== ''} onClick={() => void reviewPayment(payment, 'rejected')}>{financeActionId === `payment:${payment._id}` ? 'Rejecting...' : 'Reject payment'}</button>
+                      </div>
+                      : <small>Pending offline payment · requires an authorized payment approver.</small>)}
+                  </div>;
+                }) : <small>No payment transactions recorded for this invoice.</small>}
+              </div>
+            </article>;
+          })}</div> : <p className="muted">No fee invoices found for this student.</p>}
         </section>}
         <section className="student-profile-section student-profile-contacts"><header><div><small>CONTACT THE SCHOOL TEAM</small><h4>People who can help</h4></div></header>
           {classTeacher && <><h5>Class teacher</h5><StaffContact member={classTeacher} reason={contactReason} /></>}
@@ -479,7 +756,7 @@ export function StudentDirectoryWorkspace({ user }: Props) {
     </div>
     {paymentInvoice && <div className="student-payment-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !paymentSaving) setPaymentInvoice(null); }}>
       <section className="student-payment-modal" role="dialog" aria-modal="true" aria-labelledby="student-payment-title">
-        <header><div><small>SUPER ADMIN · PAYMENT RECORDING</small><h2 id="student-payment-title">Record payment</h2><p>{selectedStudent ? fullName(selectedStudent) : 'Student profile'} · {paymentInvoice.feeStructureId.name}</p><p>This records money received against the invoice and reduces its outstanding balance; it does not edit the invoice amount or fee structure. The Finance workspace supports creating and reviewing records, but this UI does not provide an action to amend an existing invoice amount. <Link to={`/admin/finance/invoices?studentId=${encodeURIComponent(selectedStudent?._id ?? '')}`}>Open this student’s Finance records</Link>.</p></div><button type="button" className="student-payment-close" onClick={() => setPaymentInvoice(null)} disabled={paymentSaving} aria-label="Close payment form">×</button></header>
+        <header><div><small>SUPER ADMIN · PAYMENT RECORDING</small><h2 id="student-payment-title">Record payment received</h2><p>{selectedStudent ? fullName(selectedStudent) : 'Student profile'} · {paymentInvoice.feeStructureId.name}</p><p>This records money received against the invoice and reduces its outstanding balance. It does not edit the invoice amount or fee structure. <Link to={`/admin/finance/invoices?studentId=${encodeURIComponent(selectedStudent?._id ?? '')}`}>Open this student’s Finance records</Link>.</p></div><button type="button" className="student-payment-close" onClick={() => setPaymentInvoice(null)} disabled={paymentSaving} aria-label="Close payment form">×</button></header>
         <form onSubmit={(event) => void submitProfilePayment(event)}>
           <div className="student-payment-balance"><span>Outstanding balance</span><strong>{money(paymentInvoice.balance)}</strong></div>
           <div className="student-payment-fields">
@@ -498,9 +775,9 @@ export function StudentDirectoryWorkspace({ user }: Props) {
       <section ref={classDialogRef} className="class-profile-dialog" role="dialog" aria-modal="true" aria-labelledby="class-profile-title" tabIndex={-1}>
         <header className="class-profile-header"><div><small>CLASS PROFILE</small><h2 id="class-profile-title">{currentClass.name}</h2><p>{currentClass.level}{selectedSchoolYear ? ` · ${selectedSchoolYear.name}` : ''}</p></div><Link className="class-profile-open-page" to={`/admin/classes/${encodeURIComponent(currentClass._id)}`}>Open full profile →</Link><button type="button" className="class-profile-close" onClick={() => setClassDialogOpen(false)} aria-label="Close class profile">×</button></header>
         <div className="class-profile-stats">
-          <article><span>Students</span><strong>{classStudents.length}</strong><small>{classStudents.filter((student) => student.enrollmentStatus === 'active' || !student.enrollmentStatus).length} active</small></article>
-          {permissions.includes('records:manage') && <article><span>Latest class average</span><strong>{classAverage === null ? '—' : `${classAverage.toFixed(1)}%`}</strong><small>{latestClassReports.length} published student results</small></article>}
-          {canSeeFinance && <article><span>Outstanding fees</span><strong>{money(classFeesDue)}</strong><small>{classInvoices.filter((invoice) => invoice.balance > 0).length} invoices with a balance</small></article>}
+          <article><span>Students</span><strong>{classProfileLoading ? '…' : classStudents.length}</strong><small>{classProfileLoading ? 'Loading roster' : `${classStudents.filter((student) => student.enrollmentStatus === 'active' || !student.enrollmentStatus).length} active`}</small></article>
+          {canManageRecords && <article><span>Latest class average</span><strong>{classProfileLoading ? '…' : classAverage === null ? '—' : `${classAverage.toFixed(1)}%`}</strong><small>{classProfileLoading ? 'Loading published results' : `${latestClassReports.length} published student results`}</small></article>}
+          {canSeeFinance && <article><span>Outstanding fees</span><strong>{classProfileLoading ? '…' : money(classFeesDue)}</strong><small>{classProfileLoading ? 'Loading class invoices' : `${classInvoices.filter((invoice) => invoice.balance > 0).length} invoices with a balance`}</small></article>}
           {canSeeAttendance && <article><span>Today's attendance</span><strong>{classAttendanceLoading ? '…' : `${classAttendance.present}/${classAttendance.total}`}</strong><small>{classAttendanceLoading ? 'Loading attendance' : `${classAttendance.absent} absent · ${classAttendance.late} late · ${classAttendance.excused} excused`}</small></article>}
         </div>
         <section className="class-profile-teacher">
@@ -512,7 +789,8 @@ export function StudentDirectoryWorkspace({ user }: Props) {
         <div className="class-profile-directory">
           <section className="class-profile-roster" aria-label="Students in class">
             <header><div><small>CLASS ROSTER</small><h3>Students</h3></div><span>{sortedClassStudents.length}</span></header>
-            {sortedClassStudents.length ? sortedClassStudents.map((student) => <button type="button" key={student._id} className={hoverStudent?._id === student._id ? 'is-previewed' : ''} onMouseEnter={() => setHoverStudentId(student._id)} onFocus={() => setHoverStudentId(student._id)} onClick={() => { setSelectedStudentId(student._id); setClassDialogOpen(false); setError(''); setNotice(''); }}>
+            {classProfileError && <p className="student-directory-error" role="alert">{classProfileError}</p>}
+            {classProfileLoading ? <p className="muted" role="status">Loading this class profile…</p> : sortedClassStudents.length ? sortedClassStudents.map((student) => <button type="button" key={student._id} className={hoverStudent?._id === student._id ? 'is-previewed' : ''} onMouseEnter={() => setHoverStudentId(student._id)} onFocus={() => setHoverStudentId(student._id)} onClick={() => { setSelectedStudentRecord(student); updateProfileStudent(student._id); setClassDialogOpen(false); setError(''); setNotice(''); }}>
               <span className="student-directory-avatar" aria-hidden="true">{student.userId.firstName.slice(0, 1)}{student.userId.lastName.slice(0, 1)}</span><span><strong>{fullName(student)}</strong><small>{student.admissionNumber}</small></span><span aria-hidden="true">›</span>
             </button>) : <p className="muted">No students are assigned to this class.</p>}
           </section>

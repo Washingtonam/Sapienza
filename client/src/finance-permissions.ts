@@ -15,3 +15,12 @@ export function getFinancePermissions(permissions: readonly string[]): FinancePe
     canApprovePayments: permissionSet.has('finance:payment:approve')
   };
 }
+
+export function getStudentFinancePermissions(permissions: readonly string[], roleNames: readonly string[], officeMode: boolean) {
+  const financePermissions = getFinancePermissions(permissions);
+  return {
+    canApproveInvoices: !officeMode && financePermissions.canApproveInvoices,
+    canApprovePayments: !officeMode && financePermissions.canApprovePayments,
+    canRecordProfilePayment: !officeMode && roleNames.includes('super_admin')
+  };
+}

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { classProfileBackHref } from './attendance-navigation';
 import {
   assignClassTeacher,
   financeInvoices,
@@ -70,6 +71,7 @@ export function ClassProfileWorkspace({ user }: Props) {
   const canReadFinance = permissions.includes('finance:read');
   const canReadAttendance = permissions.includes('records:read');
   const canManageStudentFees = !user.officeMode && user.roles?.some((role) => role.name === 'super_admin') === true;
+  const backHref = classProfileBackHref(searchParams.get('from'), classId, date);
 
   useEffect(() => {
     const queryDate = searchParams.get('date');
@@ -80,20 +82,30 @@ export function ClassProfileWorkspace({ user }: Props) {
     let active = true;
     setLoading(true);
     setError('');
+    const loadClassRoster = async () => {
+      const roster: StudentDirectoryRecord[] = [];
+      let page = 1;
+      let pages = 1;
+      do {
+        const result = await studentDirectory({ classId, page, limit: 100 });
+        roster.push(...result.students);
+        pages = result.pagination.pages;
+        page++;
+      } while (page <= pages);
+      return roster;
+    };
     const requests = [
       schoolClasses(),
-      studentDirectory(),
-      canReadFinance ? financeInvoices() : Promise.resolve({ invoices: [] as FinanceInvoice[] }),
-      canReadAttendance ? recordsAttendance({ classId, date, rollCall: true }) : Promise.resolve({ attendance: [] as AttendanceRecord[] }),
+      loadClassRoster(),
+      canReadFinance ? financeInvoices({ classId }) : Promise.resolve({ invoices: [] as FinanceInvoice[] }),
       canManageClass ? schoolTeachers() : Promise.resolve({ teachers: [] as TeacherStaff[] })
     ] as const;
-    Promise.all(requests).then(([classData, studentData, invoiceData, attendanceData, teacherData]) => {
+    Promise.all(requests).then(([classData, studentData, invoiceData, teacherData]) => {
       if (!active) return;
       const selectedClass = classData.classes.find((item) => item._id === classId);
       setSchoolClass(selectedClass);
-      setStudents(studentData.students.filter((student) => student.classId?._id === classId));
+      setStudents(studentData);
       setInvoices(invoiceData.invoices);
-      setAttendance(attendanceData.attendance);
       setTeachers(teacherData.teachers);
       const assignedTeacher = selectedClass?.classTeacherId;
       setTeacherId(assignedTeacher && typeof assignedTeacher === 'object' ? assignedTeacher._id : assignedTeacher ?? '');
@@ -104,7 +116,21 @@ export function ClassProfileWorkspace({ user }: Props) {
       if (active) setLoading(false);
     });
     return () => { active = false; };
-  }, [classId, date, canManageClass, canReadAttendance, canReadFinance]);
+  }, [classId, canManageClass, canReadFinance]);
+
+  useEffect(() => {
+    if (!canReadAttendance) {
+      setAttendance([]);
+      return;
+    }
+    let active = true;
+    recordsAttendance({ classId, date, rollCall: true }).then(({ attendance: records }) => {
+      if (active) setAttendance(records);
+    }).catch((loadError) => {
+      if (active) setError(loadError instanceof Error ? loadError.message : 'Unable to load class attendance');
+    });
+    return () => { active = false; };
+  }, [classId, date, canReadAttendance]);
 
   useEffect(() => {
     setSearchParams((current) => {
@@ -153,7 +179,7 @@ export function ClassProfileWorkspace({ user }: Props) {
   if (loading) return <section className="class-profile-workspace"><p className="muted" role="status">Loading class profile...</p></section>;
 
   return <section className="class-profile-workspace">
-    <Link className="class-profile-back-link" to="/admin/student-profiles">← Classes &amp; student profiles</Link>
+    <Link className="class-profile-back-link" to={backHref}>{searchParams.get('from') === 'attendance' ? '← Attendance pulse' : '← Classes &amp; student profiles'}</Link>
     {error && <p className="class-profile-message class-profile-error" role="alert">{error}</p>}
     {notice && <p className="class-profile-message class-profile-notice" role="status">{notice}</p>}
     {!schoolClass ? <div className="class-profile-not-found"><h2>Class not found</h2><p>It may have been removed or is no longer available in your access scope.</p></div> : <>
@@ -191,7 +217,7 @@ export function ClassProfileWorkspace({ user }: Props) {
               <td>{student.enrollmentStatus ?? 'active'}</td>
               {canReadAttendance && <td>{studentAttendance?.status ?? 'Not recorded'}</td>}
               {canReadFinance && <td>{money(balance)}</td>}
-              <td><Link className="class-profile-student-action" to={studentProfileHref(student._id)}>{canManageStudentFees ? 'Manage fees' : canReadFinance ? 'View student & fees' : 'View student'} →</Link></td>
+              <td><Link className="class-profile-student-action" to={studentProfileHref(student._id)}>{canManageStudentFees ? 'Fees & payments' : canReadFinance ? 'View student & fees' : 'View student'} →</Link></td>
             </tr>;
           })}</tbody>
         </table></div> : <p className="muted">{query ? 'No students match this search.' : 'No students are assigned to this class.'}</p>}

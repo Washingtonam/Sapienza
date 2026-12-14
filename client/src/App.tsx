@@ -290,7 +290,6 @@ function AuthenticatedLayout({ user, schoolLogo }: { user: SessionUser; schoolLo
                       : <p>{searchQuery.trim().length < 2 ? 'Enter at least two characters.' : 'No matching records found.'}</p>}
               </div>}
             </div>}
-              {!user.officeMode && permissions.includes('users:manage') && <><Link className="header-primary-action" to="/admin/users#add-staff">+ Add Staff Member</Link><Link className="header-secondary-action" to="/admin/users#staff-import">Import staff</Link></>}
             </>}
             <span className="header-avatar" title={`${user.firstName} ${user.lastName}`}>{user.firstName[0]}{user.lastName[0]}</span>
           </div>
@@ -536,7 +535,7 @@ export function App() {
         <Route path="/staff/admissions" element={<AdmissionsInquiryWorkspace />} />
       </Route>
       <Route element={<PermissionGate user={user} permission="guardians:manage" />}>
-        <Route path="/staff/guardians" element={<GuardianContactsWorkspace />} />
+        <Route path="/staff/guardians" element={<GuardianContactsWorkspace user={{ ...user!, roles: activeRoles(user) }} />} />
       </Route>
       <Route path="/staff/*" element={<PlaceholderPage />} />
     </Route>
@@ -572,7 +571,7 @@ export function App() {
         <Route path="/admin/admissions" element={<AdmissionsInquiryWorkspace />} />
       </Route>
       <Route element={<PermissionGate user={user} permission="guardians:manage" />}>
-        <Route path="/admin/guardians" element={<GuardianContactsWorkspace />} />
+        <Route path="/admin/guardians" element={<GuardianContactsWorkspace user={{ ...user!, roles: activeRoles(user) }} />} />
       </Route>
       <Route element={<PermissionGate user={user} permission="users:read" />}>
         <Route path="/admin/staff-contacts" element={<StaffContactsWorkspace />} />

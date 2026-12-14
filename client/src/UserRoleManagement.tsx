@@ -276,7 +276,7 @@ export function UserRoleManagement({ canManageUsers }: { canManageUsers: boolean
   const validImportCount = staffImportPreview?.filter((row) => row.issues.length === 0).length ?? 0;
 
   return <section className="user-role-management">
-    <div className="role-management-heading"><div><h2>Users &amp; Roles</h2><p>Manage user accounts, roles, permissions, and onboarding</p></div><button type="button" onClick={() => void load()} disabled={loading}>Refresh</button></div>
+    <div className="role-management-heading"><div><h2>Users &amp; Roles</h2><p>Manage user accounts, roles, permissions, and onboarding</p></div><nav className="role-management-actions" aria-label="User management actions">{canManageUsers && <><Link to="/admin/users#add-staff">Add Staff Member</Link><Link to="/admin/users#staff-import">Import staff</Link></>}<button type="button" onClick={() => void load()} disabled={loading}>Refresh</button></nav></div>
     {error && <p className="form-error" role="alert">{error}</p>}
     {notice && <p className="role-management-notice" role="status">{notice}</p>}
     {staffImportReport.length > 0 && <section className="staff-import-report" aria-label="Staff import errors"><h3>Rows needing attention</h3><ul>{staffImportReport.map((item) => <li key={item}>{item}</li>)}</ul></section>}

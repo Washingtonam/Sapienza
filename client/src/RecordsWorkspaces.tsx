@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { attendanceCommand, classEnrollments, createRecordAssessment, createRecordAssignment, currentSchoolSettings, downloadOperationsReport, enrollmentClasses, operationsAttendanceReport, publicMedia, recordsAssessments, recordsAssignments, recordsAttendance, recordsGrades, saveAttendanceRollCall, saveRecordGrade, schoolSubjects, schoolYears, schoolTerms, submitRecordAssignment, type AssessmentRecord, type AttendanceCommand, type AttendanceReportRow, type AttendanceReportStatus, type AttendanceRecord, type EnrollmentClass, type SchoolSubject } from './api';
+import { attendanceClassProfileHref, attendanceFiltersFromQuery } from './attendance-navigation';
 import './records-workspaces.css';
 
 type Enrollment = Awaited<ReturnType<typeof classEnrollments>>['enrollments'][number];
@@ -9,12 +10,6 @@ function localDate() {
   const date = new Date();
   date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
   return date.toISOString().slice(0, 10);
-}
-
-function validDate(value: string | null): value is string {
-  if (value === null || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const parsed = new Date(`${value}T00:00:00.000Z`);
-  return !Number.isNaN(parsed.valueOf()) && parsed.toISOString().slice(0, 10) === value;
 }
 
 function studentName(enrollment: Enrollment) {
@@ -106,11 +101,8 @@ export function AttendanceWorkspace() {
 
 export function AttendanceCommandWorkspace({ canReadAcademics = false }: { canReadAcademics?: boolean }) {
   const [searchParams, setSearchParams] = useSearchParams();
-  const [date, setDate] = useState(() => {
-    const queryDate = searchParams.get('date');
-    return validDate(queryDate) ? queryDate : localDate();
-  });
-  const [classId, setClassId] = useState(() => searchParams.get('classId') ?? '');
+  const [date, setDate] = useState(() => attendanceFiltersFromQuery(searchParams, localDate()).date);
+  const [classId, setClassId] = useState(() => attendanceFiltersFromQuery(searchParams, localDate()).classId);
   const [data, setData] = useState<AttendanceCommand | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -123,6 +115,12 @@ export function AttendanceCommandWorkspace({ canReadAcademics = false }: { canRe
       return next;
     }, { replace: true });
   }
+
+  useEffect(() => {
+    const filters = attendanceFiltersFromQuery(searchParams, localDate());
+    setDate(filters.date);
+    setClassId(filters.classId);
+  }, [searchParams]);
 
   useEffect(() => {
     let active = true;
@@ -168,7 +166,7 @@ export function AttendanceCommandWorkspace({ canReadAcademics = false }: { canRe
         setClassId(schoolClass._id);
         updateQuery('classId', schoolClass._id);
       }}><strong>{schoolClass.name}</strong><small>{schoolClass.level}</small></button></td><td>{schoolClass.enrolled}</td><td>{schoolClass.counts.present}</td><td>{schoolClass.counts.absent}</td><td>{schoolClass.counts.late}</td><td>{schoolClass.counts.excused}</td><td>{schoolClass.counts.unmarked}</td></tr>)}</tbody></table>{!data.classes.length && <p className="records-empty">No classes are in your authorized attendance scope.</p>}</div>
-      {selectedClass && <section className="records-list"><header><small>SELECTED CLASS</small><h3>{selectedClass.name} · {selectedClass.level}</h3><p>{selectedClass.enrolled} enrolled · {selectedClass.counts.present} present · {selectedClass.counts.absent} absent · {selectedClass.counts.late} late · {selectedClass.counts.excused} excused · {selectedClass.counts.unmarked} unmarked</p>{canReadAcademics && <Link className="records-class-profile-link" to={`/admin/classes/${encodeURIComponent(selectedClass._id)}?date=${encodeURIComponent(data.date)}`}>Open class profile →</Link>}</header></section>}
+      {selectedClass && <section className="records-list"><header><small>SELECTED CLASS</small><h3>{selectedClass.name} · {selectedClass.level}</h3><p>{selectedClass.enrolled} enrolled · {selectedClass.counts.present} present · {selectedClass.counts.absent} absent · {selectedClass.counts.late} late · {selectedClass.counts.excused} excused · {selectedClass.counts.unmarked} unmarked</p>{canReadAcademics && <Link className="records-class-profile-link" to={attendanceClassProfileHref(selectedClass._id, data.date)}>Open class profile →</Link>}</header></section>}
       <section className="records-list">
         <header><small>DAILY FOLLOW-UP</small><h3>{selectedClass ? `${selectedClass.name} · ` : ''}Students marked absent · {data.date}</h3></header>
         <div className="records-table-wrap"><table className="records-table"><thead><tr><th>Student</th><th>Class</th><th>Parent / guardian contacts</th></tr></thead><tbody>{visibleAbsentStudents.map((student) => <tr key={student.studentId}><td><strong>{student.studentName}</strong><small>{student.admissionNumber}</small></td><td>{student.className}</td><td>{student.guardianContacts.length ? <ul className="records-guardian-contacts">{student.guardianContacts.map((contact) => <li key={`${contact.email}-${contact.relationship}`}><strong>{contact.name}</strong><span>{contact.relationship}{contact.isPrimaryContact ? ' · Primary contact' : ''}</span>{contact.phoneNumber && <a href={`tel:${contact.phoneNumber}`}>{contact.phoneNumber}</a>}<a href={`mailto:${contact.email}`}>{contact.email}</a></li>)}</ul> : <span>No active guardian linked</span>}</td></tr>)}</tbody></table>{!visibleAbsentStudents.length && <p className="records-empty">{selectedClass ? `No students in ${selectedClass.name} are marked absent for this date.` : 'No students are marked absent for this date.'}</p>}</div>

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   createStudentConductRecord,
   createStudentHealthRecord,
@@ -52,6 +53,8 @@ export function StudentWelfareWorkspace({ view, user }: { view: View; user?: Ses
   const canReadHealth = permissions.includes('welfare:health:read') || canManageHealth;
   const canManageConduct = permissions.includes('welfare:conduct:manage');
   const canReadConduct = permissions.includes('welfare:conduct:read') || canManageConduct;
+  const canReadStudentProfiles = !user?.officeMode && permissions.includes('academics:read')
+    && user?.roles?.some((role) => ['admin', 'super_admin'].includes(role.name)) === true;
   const [students, setStudents] = useState<WelfareStudent[]>([]);
   const [healthRecords, setHealthRecords] = useState<StudentHealthRecord[]>([]);
   const [conductRecords, setConductRecords] = useState<StudentConductRecord[]>([]);
@@ -159,7 +162,7 @@ export function StudentWelfareWorkspace({ view, user }: { view: View; user?: Ses
         <button type="submit" disabled={saving || !students.length}>{saving ? 'Saving...' : 'Record visit'}</button>
       </form>}
       <div className="welfare-record-list">{healthRecords.map((record) => <article className="welfare-record-card" key={record._id}>
-        <header><div><small>{record.studentId.classId?.name ?? 'Class not set'} · {record.studentId.admissionNumber}</small><h3>{studentName(record.studentId)}</h3></div><time>{new Date(record.visitedAt).toLocaleString()}</time></header>
+        <header><div><small>{record.studentId.classId?.name ?? 'Class not set'} · {record.studentId.admissionNumber}</small><h3>{studentName(record.studentId)}</h3>{canReadStudentProfiles && <Link to={`/admin/student-profiles?studentId=${encodeURIComponent(record.studentId._id)}`}>Open student profile</Link>}</div><time>{new Date(record.visitedAt).toLocaleString()}</time></header>
         <p><strong>Visit:</strong> {record.visitReason}</p>
         {record.medication && <p><strong>Medication:</strong> {record.medication}</p>}
         {record.allergyNote && <p><strong>Allergy / care note:</strong> {record.allergyNote}</p>}
@@ -181,7 +184,7 @@ export function StudentWelfareWorkspace({ view, user }: { view: View; user?: Ses
       </form>}
       <div className="welfare-record-toolbar"><label>Record type<select value={conductFilter} onChange={(event) => setConductFilter(event.target.value as typeof conductFilter)}><option value="all">All records</option><option value="discipline">Discipline</option><option value="commendation">Commendations</option></select></label></div>
       <div className="welfare-record-list">{filteredConduct.map((record) => <article className={`welfare-record-card welfare-${record.recordType}`} key={record._id}>
-        <header><div><small>{record.recordType === 'commendation' ? 'COMMENDATION' : 'DISCIPLINE'} · {record.category} · {record.studentId.classId?.name ?? 'Class not set'}</small><h3>{studentName(record.studentId)} · {record.studentId.admissionNumber}</h3></div><time>{new Date(record.occurredAt).toLocaleString()}</time></header>
+        <header><div><small>{record.recordType === 'commendation' ? 'COMMENDATION' : 'DISCIPLINE'} · {record.category} · {record.studentId.classId?.name ?? 'Class not set'}</small><h3>{studentName(record.studentId)} · {record.studentId.admissionNumber}</h3>{canReadStudentProfiles && <Link to={`/admin/student-profiles?studentId=${encodeURIComponent(record.studentId._id)}`}>Open student profile</Link>}</div><time>{new Date(record.occurredAt).toLocaleString()}</time></header>
         <p>{record.description}</p>
         {record.actionTaken && <p><strong>Action / recognition:</strong> {record.actionTaken}</p>}
         <p><strong>Guardian summary:</strong> {record.guardianSummary}</p>

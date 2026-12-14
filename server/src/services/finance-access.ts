@@ -1,7 +1,17 @@
 import type { Permission } from '../types/auth.js';
+import { z } from 'zod';
 
 type FinanceRolePermissions = { permissions: readonly string[] };
 type InvoiceOptionsScope = 'all' | 'assigned' | 'none';
+
+const paymentStudentFilterSchema = z.object({
+  studentId: z.string().regex(/^[a-f\d]{24}$/i).optional()
+});
+
+export function financePaymentStudentFilter(studentId: unknown) {
+  const parsed = paymentStudentFilterSchema.parse({ studentId });
+  return parsed.studentId ? { studentId: parsed.studentId } : {};
+}
 
 export function invoiceOptionsScope(roles: readonly FinanceRolePermissions[], permissionCeiling?: readonly Permission[]): InvoiceOptionsScope {
   const hasPermission = (permission: Permission) =>

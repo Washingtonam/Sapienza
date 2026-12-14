@@ -6,6 +6,7 @@
 .bursar-view-tabs a.active { border-bottom-color: #286148; color: #18322d; font-weight: 700; }
 .bursar-student-context { margin: 0 0 1rem; padding: .7rem .85rem; border-left: 3px solid #286148; background: var(--surface, #fff); }
 .bursar-student-context a { margin-left: .35rem; }
+.bursar-context-note { margin: 0 0 1rem; padding: .75rem .9rem; border-left: 3px solid var(--color-primary, #286148); background: var(--color-header-surface, #f8faf8); color: var(--color-text, #18322d); font-size: .88rem; }
 .bursar-heading button, .bursar-items-heading button, .bursar-item-row>button { min-height: 38px; border: 1px solid var(--line, #c8c9c1); background: var(--surface, #fff); color: inherit; padding: .45rem .7rem; cursor: pointer; }
 .bursar-form { margin: 0 0 1.75rem; padding: 1rem 0 1.25rem; border-top: 2px solid #286148; border-bottom: 1px solid var(--line, #dedfd8); }
 .bursar-form>header { margin-bottom: 1rem; }

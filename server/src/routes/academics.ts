@@ -22,6 +22,7 @@ import { ReportCard } from '../models/ReportCard.js';
 import { TeachingAssignment } from '../models/TeachingAssignment.js';
 import { writeAuditLog } from '../services/audit.js';
 import { getTeacherScope, isTeacherScoped } from '../services/teacher-access.js';
+import { escapeRegex, parseStudentDirectoryQuery } from '../services/student-directory.js';
 import type { AuthenticatedRequest } from '../types/auth.js';
 import bcrypt from 'bcryptjs';
 import { createSchoolCodePrefix, createSchoolLoginCode } from '../services/login-codes.js';
@@ -451,13 +452,36 @@ router.get('/student-directory', requirePermission('academics:read'), async (req
   try {
     const administrator = await Role.exists({ _id: { $in: request.user!.roleIds }, name: { $in: ['admin', 'super_admin'] } });
     if (!administrator) { response.status(403).json({ error: 'Student directory profiles are available to school administrators only' }); return; }
-    const students = await Student.find()
+    const query = parseStudentDirectoryQuery(request.query);
+    const filter: Record<string, unknown> = {};
+    if (query.classId) filter.classId = query.classId;
+    if (query.studentId) filter._id = query.studentId;
+    if (query.q) {
+      const terms = query.q.split(/\s+/).filter(Boolean);
+      const matcher = new RegExp(escapeRegex(query.q), 'i');
+      const users = await User.find({
+        $and: terms.map((term) => {
+          const termMatcher = new RegExp(escapeRegex(term), 'i');
+          return { $or: [{ firstName: termMatcher }, { middleName: termMatcher }, { lastName: termMatcher }, { loginCode: termMatcher }] };
+        })
+      }).select('_id').lean();
+      filter.$or = [
+        { admissionNumber: matcher },
+        { userId: { $in: users.map((account) => account._id) } }
+      ];
+    }
+    const [students, total] = await Promise.all([
+      Student.find(filter)
       .select('admissionNumber admissionDate dateOfBirth gender address enrollmentStatus userId classId')
       .populate('userId', 'firstName middleName lastName email loginCode')
       .populate('classId', 'name level')
       .sort({ admissionNumber: 1 })
-      .lean();
-    response.json({ students });
+      .skip((query.page - 1) * query.limit)
+      .limit(query.limit)
+      .lean(),
+      Student.countDocuments(filter)
+    ]);
+    response.json({ students, pagination: { page: query.page, limit: query.limit, total, pages: Math.ceil(total / query.limit) } });
   } catch (error) { next(error); }
 });
 

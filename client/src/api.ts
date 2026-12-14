@@ -153,6 +153,10 @@ export type StudentDirectoryRecord = SchoolStudent & {
   enrollmentStatus?: 'active' | 'withdrawn' | 'graduated';
   userId: SchoolStudent['userId'] & { middleName?: string; loginCode?: string };
 };
+export type StudentDirectoryPage = {
+  students: StudentDirectoryRecord[];
+  pagination: { page: number; limit: number; total: number; pages: number };
+};
 export type GuardianRelationshipRecord = {
   _id: string;
   studentId: { _id: string; admissionNumber: string; userId: { firstName: string; lastName: string }; classId?: { name: string; level: string } };
@@ -706,12 +710,17 @@ export function feeStructures() {
   return request<{ feeStructures: FeeStructureRecord[] }>('/finance/fee-structures');
 }
 
-export function financeInvoices() {
-  return request<{ invoices: FinanceInvoice[] }>('/finance/invoices');
+export function financeInvoices(filters: { studentId?: string; classId?: string } = {}) {
+  const query = new URLSearchParams();
+  if (filters.studentId) query.set('studentId', filters.studentId);
+  if (filters.classId) query.set('classId', filters.classId);
+  const suffix = query.toString() ? `?${query.toString()}` : '';
+  return request<{ invoices: FinanceInvoice[] }>(`/finance/invoices${suffix}`);
 }
 
-export function financePayments() {
-  return request<{ payments: PaymentTransaction[] }>('/finance/payments');
+export function financePayments(studentId?: string) {
+  const query = studentId ? `?studentId=${encodeURIComponent(studentId)}` : '';
+  return request<{ payments: PaymentTransaction[] }>(`/finance/payments${query}`);
 }
 
 export function financeInvoiceOptions() {
@@ -879,8 +888,15 @@ export function schoolStudents(classId?: string) {
   return request<{ students: SchoolStudent[] }>(`/academics/students${query}`);
 }
 
-export function studentDirectory() {
-  return request<{ students: StudentDirectoryRecord[] }>('/academics/student-directory');
+export function studentDirectory(filters: { classId?: string; studentId?: string; q?: string; page?: number; limit?: number } = {}) {
+  const query = new URLSearchParams();
+  if (filters.classId) query.set('classId', filters.classId);
+  if (filters.studentId) query.set('studentId', filters.studentId);
+  if (filters.q) query.set('q', filters.q);
+  if (filters.page) query.set('page', String(filters.page));
+  if (filters.limit) query.set('limit', String(filters.limit));
+  const suffix = query.toString() ? `?${query.toString()}` : '';
+  return request<StudentDirectoryPage>(`/academics/student-directory${suffix}`);
 }
 
 export function guardianRelationships() {
@@ -941,8 +957,12 @@ export function updateGuardianRelationship(id: string, input: { relationship?: s
   return request<{ relationship: GuardianRelationshipRecord }>(`/academics/guardians/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(input) });
 }
 
-export function schoolReportCards() {
-  return request<{ reportCards: ManagedReportCard[] }>('/records/report-cards');
+export function schoolReportCards(filters: { studentId?: string; classId?: string } = {}) {
+  const query = new URLSearchParams();
+  if (filters.studentId) query.set('studentId', filters.studentId);
+  if (filters.classId) query.set('classId', filters.classId);
+  const suffix = query.toString() ? `?${query.toString()}` : '';
+  return request<{ reportCards: ManagedReportCard[] }>(`/records/report-cards${suffix}`);
 }
 
 export function publishReportCard(studentId: string, input: { schoolYearId: string; term: string; teacherComment?: string; principalComment?: string }) {

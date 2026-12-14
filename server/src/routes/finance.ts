@@ -18,7 +18,8 @@ import { Term } from '../models/Term.js';
 import { SchoolClass } from '../models/Class.js';
 import { writeAuditLog } from '../services/audit.js';
 import { getTeacherScope } from '../services/teacher-access.js';
-import { canAccessInvoiceOptions, invoiceOptionsScope } from '../services/finance-access.js';
+import { canAccessInvoiceOptions, financePaymentStudentFilter, invoiceOptionsScope } from '../services/finance-access.js';
+import { intersectStudentIds } from '../services/student-directory.js';
 import type { AuthenticatedRequest, Permission } from '../types/auth.js';
 
 const router = Router();
@@ -233,16 +234,31 @@ router.post('/fee-structures', authenticate, requirePermission('finance:manage')
   } catch (error) { next(error); }
 });
 
-router.get('/invoices', authenticate, requirePermission(['finance:read', 'finance:manage']), async (_request, response, next) => {
+router.get('/invoices', authenticate, requirePermission(['finance:read', 'finance:manage']), async (request, response, next) => {
   try {
-    const invoices = await Invoice.find().populate({ path: 'studentId', select: 'admissionNumber userId classId', populate: [{ path: 'userId', select: 'firstName lastName' }, { path: 'classId', select: 'name level' }] }).populate('feeStructureId', 'name totalAmount termId').populate('createdBy', 'firstName lastName').populate('reviewedBy', 'firstName lastName').sort({ dueDate: 1 }).lean();
+    const filter: Record<string, unknown> = {};
+    const scopes: Array<string[] | undefined> = [];
+    for (const key of ['studentId', 'classId'] as const) {
+      const value = request.query[key];
+      if (value === undefined) continue;
+      if (typeof value !== 'string') { response.status(400).json({ error: `Invalid ${key}` }); return; }
+      if (!/^[\da-f]{24}$/i.test(value)) { response.status(400).json({ error: `Invalid ${key}` }); return; }
+      if (key === 'studentId') scopes.push([value]);
+      else {
+        const students = await Student.find({ classId: value }).select('_id').lean();
+        scopes.push(students.map((student) => String(student._id)));
+      }
+    }
+    const studentIds = intersectStudentIds(scopes);
+    if (studentIds) filter.studentId = { $in: studentIds };
+    const invoices = await Invoice.find(filter).populate({ path: 'studentId', select: 'admissionNumber userId classId', populate: [{ path: 'userId', select: 'firstName lastName' }, { path: 'classId', select: 'name level' }] }).populate('feeStructureId', 'name totalAmount termId').populate('createdBy', 'firstName lastName').populate('reviewedBy', 'firstName lastName').sort({ dueDate: 1 }).lean();
     response.json({ invoices });
   } catch (error) { next(error); }
 });
 
-router.get('/payments', authenticate, requirePermission(['finance:read', 'finance:manage']), async (_request, response, next) => {
+router.get('/payments', authenticate, requirePermission(['finance:read', 'finance:manage']), async (request, response, next) => {
   try {
-    const payments = await Payment.find()
+    const payments = await Payment.find(financePaymentStudentFilter(request.query.studentId))
       .populate({ path: 'studentId', select: 'admissionNumber userId classId', populate: [{ path: 'userId', select: 'firstName lastName' }, { path: 'classId', select: 'name level' }] })
       .populate({ path: 'invoiceId', select: 'amount amountPaid balance status dueDate feeStructureId', populate: { path: 'feeStructureId', select: 'name' } })
       .sort({ createdAt: -1 })

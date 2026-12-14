@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   createGuardianRelationship,
   guardianOptions,
@@ -6,7 +7,8 @@ import {
   updateGuardianRelationship,
   type GuardianOptionStudent,
   type GuardianOptionUser,
-  type GuardianRelationshipRecord
+  type GuardianRelationshipRecord,
+  type SessionUser
 } from './api';
 import { downloadCsv, parseCsv } from './csv-utils';
 import { buildWhatsAppUrl, emailUrl, phoneCallUrl } from './contact-links';
@@ -18,7 +20,7 @@ function studentName(student: GuardianOptionStudent) {
   return `${student.userId.firstName} ${student.userId.lastName}`;
 }
 
-export function GuardianContactsWorkspace() {
+export function GuardianContactsWorkspace({ user }: { user: SessionUser }) {
   const [relationships, setRelationships] = useState<GuardianRelationshipRecord[]>([]);
   const [students, setStudents] = useState<GuardianOptionStudent[]>([]);
   const [guardians, setGuardians] = useState<GuardianOptionUser[]>([]);
@@ -36,6 +38,9 @@ export function GuardianContactsWorkspace() {
   const [notice, setNotice] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
   const [messageDrafts, setMessageDrafts] = useState<Record<string, string>>({});
+  const canReadStudentProfiles = !user.officeMode && user.roles?.some((role) =>
+    ['admin', 'super_admin'].includes(role.name) && role.permissions.includes('academics:read')
+  ) === true;
 
   useEffect(() => {
     let active = true;
@@ -206,6 +211,7 @@ export function GuardianContactsWorkspace() {
           <div className="guardian-contact-person">
             <small>{record.studentId.admissionNumber}{record.studentId.classId ? ` · ${record.studentId.classId.name}` : ''}</small>
             <h4>{record.studentId.userId.firstName} {record.studentId.userId.lastName}</h4>
+            {canReadStudentProfiles && <Link to={`/admin/student-profiles?studentId=${encodeURIComponent(record.studentId._id)}`}>Open student profile</Link>}
             <strong>{name}{record.isPrimaryContact ? ' · Primary contact' : ''}</strong>
             <div className="guardian-contact-actions">
               {mailtoUrl && <a href={mailtoUrl}>Email {record.guardianId.email}</a>}
