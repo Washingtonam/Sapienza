@@ -76,6 +76,8 @@ export function AdminInteractiveOverview({ permissions }: { permissions: string[
   const [dashboard, setDashboard] = useState<AdminDashboard | null>(null);
   const [pulse, setPulse] = useState<AttendanceCommand | null>(null);
   const [pulseDate, setPulseDate] = useState(today);
+  const [enrolledClassesOnly, setEnrolledClassesOnly] = useState(true);
+  const [attendancePage, setAttendancePage] = useState(0);
   const [pulseRefreshKey, setPulseRefreshKey] = useState(0);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -116,6 +118,12 @@ export function AdminInteractiveOverview({ permissions }: { permissions: string[
     const timer = window.setInterval(() => setPulseRefreshKey((key) => key + 1), 30000);
     return () => { active = false; window.clearInterval(timer); };
   }, [canReadAttendance, pulseDate, pulseRefreshKey, refreshKey]);
+
+  useEffect(() => {
+    const classCount = pulse?.classes.filter((item) => !enrolledClassesOnly || item.enrolled > 0).length ?? 0;
+    const lastPage = Math.max(0, Math.ceil(classCount / 8) - 1);
+    setAttendancePage((page) => Math.min(page, lastPage));
+  }, [pulse, enrolledClassesOnly]);
 
   useEffect(() => {
     localStorage.setItem('sapienza.adminDashboardCards', JSON.stringify({ order: cardOrder, pinned: pinnedCards }));
@@ -334,6 +342,10 @@ export function AdminInteractiveOverview({ permissions }: { permissions: string[
   if (error && !dashboard) return <section className="admin-overview overview-error" role="alert"><p>{error}</p><button type="button" onClick={() => setRefreshKey((key) => key + 1)}>Try again</button></section>;
   if (!dashboard) return null;
   const attendanceTotal = dashboard.attendance.reduce((total, item) => total + item.count, 0);
+  const attendanceClasses = pulse?.classes.filter((item) => !enrolledClassesOnly || item.enrolled > 0) ?? [];
+  const attendancePageSize = 8;
+  const attendancePageCount = Math.ceil(attendanceClasses.length / attendancePageSize);
+  const visibleAttendanceClasses = attendanceClasses.slice(attendancePage * attendancePageSize, (attendancePage + 1) * attendancePageSize);
 
   return <section className="admin-overview" aria-label="School overview">
     {error && <p className="overview-pulse-error" role="alert">{error}<button type="button" onClick={() => setRefreshKey((key) => key + 1)}>Retry</button></p>}
@@ -350,13 +362,14 @@ export function AdminInteractiveOverview({ permissions }: { permissions: string[
       </article>)}
     </div>
     {canReadAttendance && <section className="overview-attendance-pulse" aria-label="Daily attendance pulse">
-      <header><div><small>LIVE CLASS MONITORING</small><h3>Daily attendance pulse</h3><p>Click an absent student to update their attendance without leaving this page.</p></div><label>Date<input type="date" value={pulseDate} onChange={(event) => setPulseDate(event.target.value)} /></label></header>
+      <header><div><small>LIVE CLASS MONITORING</small><h3>Daily attendance pulse</h3><p>Click an absent student to update their attendance without leaving this page.</p></div><div className="overview-pulse-controls"><label className="enrolled-classes-toggle"><input type="checkbox" checked={enrolledClassesOnly} onChange={(event) => { setEnrolledClassesOnly(event.target.checked); setAttendancePage(0); }} />Enrolled classes only</label><label>Date<input type="date" value={pulseDate} onChange={(event) => { setPulseDate(event.target.value); setAttendancePage(0); }} /></label></div></header>
       {pulse && <>
         <div className="overview-pulse-summary"><span><strong>{number(pulse.classes.reduce((total, item) => total + item.enrolled, 0))}</strong> Enrolled</span><span><strong>{number(pulse.classes.reduce((total, item) => total + item.counts.present, 0))}</strong> Present</span><span><strong>{number(pulse.absentStudents.length)}</strong> Absent</span><span><strong>{number(pulse.classes.reduce((total, item) => total + item.counts.unmarked, 0))}</strong> Unmarked</span></div>
-        <div className="overview-pulse-table-wrap"><table className="overview-pulse-table"><thead><tr><th>Class</th><th>Enrolled</th><th>Present</th><th>Absent</th><th>Late</th><th>Excused</th><th>Unmarked</th></tr></thead><tbody>{pulse.classes.map((item) => {
+        <div className="overview-pulse-table-wrap"><table className="overview-pulse-table"><thead><tr><th>Class</th><th>Enrolled</th><th>Present</th><th>Absent</th><th>Late</th><th>Excused</th><th>Unmarked</th></tr></thead><tbody>{visibleAttendanceClasses.map((item) => {
           const absentInClass = pulse.absentStudents.filter((student) => student.classId === item._id);
           return <tr key={item._id}><td><Link className="overview-cell-action" to={`/admin/attendance?classId=${encodeURIComponent(item._id)}&date=${encodeURIComponent(pulse.date)}`}><strong>{item.name}</strong><small>{item.level}</small></Link></td><td>{item.enrolled}</td><td>{item.counts.present}</td><td>{item.counts.absent > 0 ? <button className="overview-count-action" type="button" aria-label={`View ${item.counts.absent} absent students in ${item.name}`} onClick={() => showAttendanceRows(absentInClass, `${item.name} absentees`)}>{item.counts.absent}</button> : item.counts.absent}</td><td>{item.counts.late}</td><td>{item.counts.excused}</td><td>{item.counts.unmarked}</td></tr>;
-        })}</tbody></table>{!pulse.classes.length && <p className="muted">No classes are in the attendance scope.</p>}</div>
+        })}</tbody></table>{!attendanceClasses.length && <p className="muted">{enrolledClassesOnly ? 'No enrolled classes are in the attendance scope.' : 'No classes are in the attendance scope.'}</p>}</div>
+        {attendancePageCount > 1 && <footer className="overview-pulse-pagination"><span>Showing {attendancePage * attendancePageSize + 1}–{Math.min((attendancePage + 1) * attendancePageSize, attendanceClasses.length)} of {attendanceClasses.length} classes</span><div><button type="button" disabled={attendancePage === 0} onClick={() => setAttendancePage((page) => page - 1)}>Previous</button><span>Page {attendancePage + 1} of {attendancePageCount}</span><button type="button" disabled={attendancePage >= attendancePageCount - 1} onClick={() => setAttendancePage((page) => page + 1)}>Next</button></div></footer>}
         {pulse.absentStudents.length > 0 && <div className="overview-absent-preview"><h4>Absent today</h4>{pulse.absentStudents.slice(0, 8).map((student) => <button key={student.studentId} type="button" onClick={() => {
           showAttendanceRows([student], 'Today’s absentees');
         }}><strong>{student.studentName}</strong><span>{student.className} · {student.admissionNumber}</span><span aria-hidden="true">→</span></button>)}</div>}
