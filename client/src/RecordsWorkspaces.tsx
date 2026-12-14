@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { attendanceCommand, classEnrollments, createRecordAssessment, createRecordAssignment, currentSchoolSettings, downloadOperationsReport, enrollmentClasses, operationsAttendanceReport, publicMedia, recordsAssessments, recordsAssignments, recordsAttendance, recordsGrades, saveAttendanceRollCall, saveRecordGrade, schoolSubjects, schoolYears, schoolTerms, submitRecordAssignment, type AssessmentRecord, type AttendanceCommand, type AttendanceReportRow, type AttendanceReportStatus, type AttendanceRecord, type EnrollmentClass, type SchoolSubject } from './api';
 import './records-workspaces.css';
 
@@ -8,6 +9,12 @@ function localDate() {
   const date = new Date();
   date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
   return date.toISOString().slice(0, 10);
+}
+
+function validDate(value: string | null): value is string {
+  if (value === null || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(parsed.valueOf()) && parsed.toISOString().slice(0, 10) === value;
 }
 
 function studentName(enrollment: Enrollment) {
@@ -98,10 +105,24 @@ export function AttendanceWorkspace() {
 }
 
 export function AttendanceCommandWorkspace() {
-  const [date, setDate] = useState(localDate());
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [date, setDate] = useState(() => {
+    const queryDate = searchParams.get('date');
+    return validDate(queryDate) ? queryDate : localDate();
+  });
+  const [classId, setClassId] = useState(() => searchParams.get('classId') ?? '');
   const [data, setData] = useState<AttendanceCommand | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+
+  function updateQuery(key: string, value: string) {
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current);
+      if (value) next.set(key, value);
+      else next.delete(key);
+      return next;
+    }, { replace: true });
+  }
 
   useEffect(() => {
     let active = true;
@@ -113,6 +134,12 @@ export function AttendanceCommandWorkspace() {
     return () => { active = false; };
   }, [date]);
 
+  useEffect(() => {
+    if (!data || !classId || data.classes.some((schoolClass) => schoolClass._id === classId)) return;
+    setClassId('');
+    updateQuery('classId', '');
+  }, [data, classId]);
+
   const totals = data?.classes.reduce((sum, item) => ({
     enrolled: sum.enrolled + item.enrolled,
     present: sum.present + item.counts.present,
@@ -121,19 +148,32 @@ export function AttendanceCommandWorkspace() {
     excused: sum.excused + item.counts.excused,
     unmarked: sum.unmarked + item.counts.unmarked
   }), { enrolled: 0, present: 0, absent: 0, late: 0, excused: 0, unmarked: 0 });
+  const selectedClass = data?.classes.find((schoolClass) => schoolClass._id === classId);
+  const visibleAbsentStudents = data?.absentStudents.filter((student) => !classId || student.classId === classId) ?? [];
+  const visibleAbsenceAlerts = data?.absenceAlerts.filter((alert) => !classId || alert.classId === classId) ?? [];
 
   return <section className="records-workspace">
     <header className="records-heading"><div><small>ADMINISTRATIVE COMMAND CENTER</small><h2>Attendance pulse</h2><p>Class roll-call totals and students with consecutive recorded absences.</p></div></header>
-    <div className="records-filters"><label>Date<input type="date" value={date} onChange={(event) => setDate(event.target.value)} /></label></div>
+    <div className="records-filters"><label>Class<select value={classId} onChange={(event) => {
+      setClassId(event.target.value);
+      updateQuery('classId', event.target.value);
+    }}><option value="">All classes</option>{data?.classes.map((schoolClass) => <option key={schoolClass._id} value={schoolClass._id}>{schoolClass.name} · {schoolClass.level}</option>)}</select></label><label>Date<input type="date" value={date} onChange={(event) => {
+      setDate(event.target.value);
+      updateQuery('date', event.target.value);
+    }} /></label></div>
     {error && <p className="records-message error" role="alert">{error}</p>}
     {loading ? <p className="muted" aria-live="polite">Loading attendance status...</p> : data && <>
       <div className="results-summary"><div><small>ENROLLED</small><strong>{totals?.enrolled ?? 0}</strong></div><div><small>PRESENT</small><strong>{totals?.present ?? 0}</strong></div><div><small>ABSENT</small><strong>{totals?.absent ?? 0}</strong></div><div><small>UNMARKED</small><strong>{totals?.unmarked ?? 0}</strong></div></div>
-      <div className="records-table-wrap"><table className="records-table"><thead><tr><th>Class</th><th>Enrolled</th><th>Present</th><th>Absent</th><th>Late</th><th>Excused</th><th>Unmarked</th></tr></thead><tbody>{data.classes.map((schoolClass) => <tr key={schoolClass._id}><td><strong>{schoolClass.name}</strong><small>{schoolClass.level}</small></td><td>{schoolClass.enrolled}</td><td>{schoolClass.counts.present}</td><td>{schoolClass.counts.absent}</td><td>{schoolClass.counts.late}</td><td>{schoolClass.counts.excused}</td><td>{schoolClass.counts.unmarked}</td></tr>)}</tbody></table>{!data.classes.length && <p className="records-empty">No classes are in your authorized attendance scope.</p>}</div>
+      <div className="records-table-wrap"><table className="records-table"><thead><tr><th>Class</th><th>Enrolled</th><th>Present</th><th>Absent</th><th>Late</th><th>Excused</th><th>Unmarked</th></tr></thead><tbody>{data.classes.map((schoolClass) => <tr key={schoolClass._id}><td><button className="records-class-select" type="button" aria-pressed={schoolClass._id === classId} onClick={() => {
+        setClassId(schoolClass._id);
+        updateQuery('classId', schoolClass._id);
+      }}><strong>{schoolClass.name}</strong><small>{schoolClass.level}</small></button></td><td>{schoolClass.enrolled}</td><td>{schoolClass.counts.present}</td><td>{schoolClass.counts.absent}</td><td>{schoolClass.counts.late}</td><td>{schoolClass.counts.excused}</td><td>{schoolClass.counts.unmarked}</td></tr>)}</tbody></table>{!data.classes.length && <p className="records-empty">No classes are in your authorized attendance scope.</p>}</div>
+      {selectedClass && <section className="records-list"><header><small>SELECTED CLASS</small><h3>{selectedClass.name} · {selectedClass.level}</h3><p>{selectedClass.enrolled} enrolled · {selectedClass.counts.present} present · {selectedClass.counts.absent} absent · {selectedClass.counts.late} late · {selectedClass.counts.excused} excused · {selectedClass.counts.unmarked} unmarked</p></header></section>}
       <section className="records-list">
-        <header><small>DAILY FOLLOW-UP</small><h3>Students marked absent · {data.date}</h3></header>
-        <div className="records-table-wrap"><table className="records-table"><thead><tr><th>Student</th><th>Class</th><th>Parent / guardian contacts</th></tr></thead><tbody>{data.absentStudents.map((student) => <tr key={student.studentId}><td><strong>{student.studentName}</strong><small>{student.admissionNumber}</small></td><td>{student.className}</td><td>{student.guardianContacts.length ? <ul className="records-guardian-contacts">{student.guardianContacts.map((contact) => <li key={`${contact.email}-${contact.relationship}`}><strong>{contact.name}</strong><span>{contact.relationship}{contact.isPrimaryContact ? ' · Primary contact' : ''}</span>{contact.phoneNumber && <a href={`tel:${contact.phoneNumber}`}>{contact.phoneNumber}</a>}<a href={`mailto:${contact.email}`}>{contact.email}</a></li>)}</ul> : <span>No active guardian linked</span>}</td></tr>)}</tbody></table>{!data.absentStudents.length && <p className="records-empty">No students are marked absent for this date.</p>}</div>
+        <header><small>DAILY FOLLOW-UP</small><h3>{selectedClass ? `${selectedClass.name} · ` : ''}Students marked absent · {data.date}</h3></header>
+        <div className="records-table-wrap"><table className="records-table"><thead><tr><th>Student</th><th>Class</th><th>Parent / guardian contacts</th></tr></thead><tbody>{visibleAbsentStudents.map((student) => <tr key={student.studentId}><td><strong>{student.studentName}</strong><small>{student.admissionNumber}</small></td><td>{student.className}</td><td>{student.guardianContacts.length ? <ul className="records-guardian-contacts">{student.guardianContacts.map((contact) => <li key={`${contact.email}-${contact.relationship}`}><strong>{contact.name}</strong><span>{contact.relationship}{contact.isPrimaryContact ? ' · Primary contact' : ''}</span>{contact.phoneNumber && <a href={`tel:${contact.phoneNumber}`}>{contact.phoneNumber}</a>}<a href={`mailto:${contact.email}`}>{contact.email}</a></li>)}</ul> : <span>No active guardian linked</span>}</td></tr>)}</tbody></table>{!visibleAbsentStudents.length && <p className="records-empty">{selectedClass ? `No students in ${selectedClass.name} are marked absent for this date.` : 'No students are marked absent for this date.'}</p>}</div>
       </section>
-      <section className="records-list"><header><small>FOLLOW-UP</small><h3>Consecutive absence alerts</h3></header>{data.absenceAlerts.map((alert) => <article className="records-item" key={alert.studentId}><div><small>{alert.admissionNumber}</small><h3>{alert.studentName}</h3><p>{alert.consecutiveRecordedAbsences} consecutive recorded absences</p></div>{alert.guardianContacts.length ? <ul className="records-guardian-contacts" aria-label={`Guardian contacts for ${alert.studentName}`}>{alert.guardianContacts.map((contact) => <li key={`${contact.email}-${contact.relationship}`}><strong>{contact.name}</strong><span>{contact.relationship}{contact.isPrimaryContact ? ' · Primary contact' : ''}</span>{contact.phoneNumber && <a href={`tel:${contact.phoneNumber}`}>{contact.phoneNumber}</a>}<a href={`mailto:${contact.email}`}>{contact.email}</a></li>)}</ul> : <p className="records-message">No active guardian account is linked. Update the student’s guardian records before follow-up.</p>}</article>)}{!data.absenceAlerts.length && <p className="records-empty">No students currently meet the alert threshold.</p>}</section>
+      <section className="records-list"><header><small>FOLLOW-UP</small><h3>{selectedClass ? `${selectedClass.name} · ` : ''}Consecutive absence alerts</h3></header>{visibleAbsenceAlerts.map((alert) => <article className="records-item" key={alert.studentId}><div><small>{alert.admissionNumber}</small><h3>{alert.studentName}</h3><p>{alert.consecutiveRecordedAbsences} consecutive recorded absences</p></div>{alert.guardianContacts.length ? <ul className="records-guardian-contacts" aria-label={`Guardian contacts for ${alert.studentName}`}>{alert.guardianContacts.map((contact) => <li key={`${contact.email}-${contact.relationship}`}><strong>{contact.name}</strong><span>{contact.relationship}{contact.isPrimaryContact ? ' · Primary contact' : ''}</span>{contact.phoneNumber && <a href={`tel:${contact.phoneNumber}`}>{contact.phoneNumber}</a>}<a href={`mailto:${contact.email}`}>{contact.email}</a></li>)}</ul> : <p className="records-message">No active guardian account is linked. Update the student’s guardian records before follow-up.</p>}</article>)}{!visibleAbsenceAlerts.length && <p className="records-empty">No students currently meet the alert threshold.</p>}</section>
     </>}
   </section>;
 }
