@@ -853,6 +853,354 @@ body {
   }
 }
 
+:root[data-school-theme] .student-directory {
+  gap: 12px;
+}
+:root[data-school-theme] .student-directory-heading h2 {
+  margin: 0;
+  color: #0F172A;
+  font-size: 25px;
+  font-weight: 700;
+}
+:root[data-school-theme] .student-directory-heading p {
+  margin-top: 5px;
+  color: #64748B;
+}
+:root[data-school-theme] .student-directory-layout {
+  grid-template-columns: minmax(230px, 285px) minmax(0, 1fr);
+  gap: 14px;
+}
+:root[data-school-theme] .student-directory-roster,
+:root[data-school-theme] .student-profile,
+:root[data-school-theme] .student-directory-empty {
+  border-color: #E2E8F0;
+  border-radius: 12px;
+  background: #FFFFFF;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 4%);
+}
+:root[data-school-theme] .student-directory-class,
+:root[data-school-theme] .student-directory-search {
+  color: #475569;
+}
+:root[data-school-theme] .student-directory-class select,
+:root[data-school-theme] .student-directory-search input,
+:root[data-school-theme] .student-profile-form input,
+:root[data-school-theme] .student-profile-form select {
+  min-height: 36px;
+  border-color: #E2E8F0;
+  border-radius: 7px;
+  background: #FFFFFF;
+  color: #0F172A;
+}
+:root[data-school-theme] .student-directory-roster-title,
+:root[data-school-theme] .student-profile-heading,
+:root[data-school-theme] .student-profile-section {
+  border-color: #E2E8F0;
+}
+:root[data-school-theme] .student-directory-roster-title,
+:root[data-school-theme] .student-directory-roster-title button,
+:root[data-school-theme] .student-profile-heading h3,
+:root[data-school-theme] .student-profile-section>header h4,
+:root[data-school-theme] .student-profile-average strong,
+:root[data-school-theme] .student-profile-attendance strong {
+  color: #0F172A;
+}
+:root[data-school-theme] .student-directory-roster-title span,
+:root[data-school-theme] .student-directory-heading small,
+:root[data-school-theme] .student-profile-heading small,
+:root[data-school-theme] .student-profile-section>header small,
+:root[data-school-theme] .student-profile-heading p,
+:root[data-school-theme] .student-profile-average span,
+:root[data-school-theme] .student-profile-subject,
+:root[data-school-theme] .student-profile-invoices,
+:root[data-school-theme] .student-directory-hint,
+:root[data-school-theme] .student-directory-contact span,
+:root[data-school-theme] .student-directory-contact small {
+  color: #64748B;
+}
+:root[data-school-theme] .student-directory-students {
+  max-height: min(58vh, 590px);
+}
+:root[data-school-theme] .student-directory-students>button {
+  border-color: #F1F5F9;
+  color: #0F172A;
+}
+:root[data-school-theme] .student-directory-students>button:hover,
+:root[data-school-theme] .student-directory-students>button:focus-visible,
+:root[data-school-theme] .student-directory-students>button.is-selected {
+  background: #F0FDF4;
+}
+:root[data-school-theme] .student-directory-students>button.is-selected {
+  box-shadow: inset 3px 0 #15803D;
+}
+:root[data-school-theme] .student-directory-avatar {
+  background: #DCFCE7;
+  color: #166534;
+}
+:root[data-school-theme] .student-profile {
+  display: grid;
+  gap: 9px;
+  overflow: visible;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+:root[data-school-theme] .student-profile-heading,
+:root[data-school-theme] .student-profile-section {
+  margin: 0;
+  padding: 14px 16px;
+  border: 1px solid #E2E8F0;
+  border-radius: 10px;
+  background: #FFFFFF;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 4%);
+}
+:root[data-school-theme] .student-profile-heading {
+  align-items: center;
+}
+:root[data-school-theme] .student-profile-heading h3 {
+  margin: 3px 0;
+  font-size: 19px;
+}
+:root[data-school-theme] .student-profile-section>header {
+  margin-bottom: 9px;
+}
+:root[data-school-theme] .student-profile-section>header h4 {
+  font-size: 14px;
+}
+:root[data-school-theme] .student-profile-section>header>strong {
+  color: #0F172A;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+:root[data-school-theme] .student-profile-form {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 10px;
+}
+:root[data-school-theme] .student-profile-form label {
+  color: #475569;
+  font-size: 11px;
+}
+:root[data-school-theme] .student-profile-form>button,
+:root[data-school-theme] .student-record-payment,
+:root[data-school-theme] .student-payment-submit {
+  min-height: 34px;
+  padding: 7px 11px;
+  border: 1px solid #15803D;
+  border-radius: 7px;
+  background: #15803D;
+  color: #FFFFFF;
+  font-size: 11px;
+  font-weight: 650;
+  cursor: pointer;
+}
+:root[data-school-theme] .student-profile-form>button:hover,
+:root[data-school-theme] .student-record-payment:hover,
+:root[data-school-theme] .student-payment-submit:hover:not(:disabled) {
+  background: #166534;
+}
+:root[data-school-theme] .student-profile-average strong,
+:root[data-school-theme] .student-profile-attendance,
+:root[data-school-theme] .student-profile-invoices,
+:root[data-school-theme] .student-profile-subject,
+:root[data-school-theme] .student-profile-last-exam,
+:root[data-school-theme] .student-profile-invoices article {
+  font-variant-numeric: tabular-nums;
+}
+:root[data-school-theme] .student-profile-attendance,
+:root[data-school-theme] .student-profile-last-exam {
+  border-color: #E2E8F0;
+  border-radius: 8px;
+  background: #F8FAFC;
+}
+:root[data-school-theme] .student-profile-invoices article {
+  grid-template-columns: minmax(100px, 1fr) auto auto auto;
+  gap: 8px;
+  padding: 8px 0;
+  border-color: #F1F5F9;
+}
+:root[data-school-theme] .student-profile-invoices article strong {
+  color: #0F172A;
+}
+:root[data-school-theme] .student-profile-invoices article>strong:last-of-type {
+  white-space: nowrap;
+}
+:root[data-school-theme] .student-profile-invoices article small {
+  color: #64748B;
+}
+:root[data-school-theme] .student-profile-status,
+:root[data-school-theme] .student-invoice-status {
+  background: #DCFCE7;
+  color: #166534;
+}
+:root[data-school-theme] .student-invoice-status.status-overdue,
+:root[data-school-theme] .student-invoice-status.status-unpaid {
+  background: #FEF3C7;
+  color: #92400E;
+}
+:root[data-school-theme] .student-record-payment {
+  grid-column: 1/-1;
+  justify-self: start;
+  min-height: 29px;
+  padding: 5px 8px;
+  background: #FFFFFF;
+  color: #15803D;
+}
+:root[data-school-theme] .student-record-payment:hover {
+  background: #F0FDF4;
+}
+:root[data-school-theme] .student-directory-contact {
+  border-color: #F1F5F9;
+}
+:root[data-school-theme] .student-directory-contact strong {
+  color: #0F172A;
+}
+:root[data-school-theme] .student-directory-contact nav a {
+  border-color: #E2E8F0;
+  border-radius: 6px;
+  color: #166534;
+}
+:root[data-school-theme] .student-payment-backdrop {
+  position: fixed;
+  z-index: 1200;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgb(15 23 42 / 36%);
+}
+:root[data-school-theme] .student-payment-modal {
+  width: min(560px, 100%);
+  max-height: min(90vh, 780px);
+  overflow: auto;
+  border: 1px solid #E2E8F0;
+  border-radius: 14px;
+  background: #FFFFFF;
+  color: #0F172A;
+  box-shadow: 0 24px 70px rgb(15 23 42 / 20%);
+}
+:root[data-school-theme] .student-payment-modal>header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 20px;
+  border-bottom: 1px solid #E2E8F0;
+  background: #F8FAFC;
+}
+:root[data-school-theme] .student-payment-modal>header small {
+  color: #15803D;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: .08em;
+}
+:root[data-school-theme] .student-payment-modal>header h2 {
+  margin: 5px 0;
+  color: #0F172A;
+  font-size: 19px;
+}
+:root[data-school-theme] .student-payment-modal>header p {
+  margin: 0;
+  color: #64748B;
+  font-size: 12px;
+}
+:root[data-school-theme] .student-payment-close {
+  width: 34px;
+  height: 34px;
+  border: 1px solid #E2E8F0;
+  border-radius: 8px;
+  background: #FFFFFF;
+  color: #475569;
+  font-size: 22px;
+  cursor: pointer;
+}
+:root[data-school-theme] .student-payment-modal form {
+  display: grid;
+  gap: 14px;
+  padding: 18px 20px;
+}
+:root[data-school-theme] .student-payment-balance {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  border: 1px solid #DCFCE7;
+  border-radius: 8px;
+  background: #F0FDF4;
+  color: #166534;
+  font-size: 12px;
+}
+:root[data-school-theme] .student-payment-balance strong {
+  color: #14532D;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+:root[data-school-theme] .student-payment-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 11px;
+}
+:root[data-school-theme] .student-payment-fields label {
+  display: grid;
+  align-content: start;
+  gap: 5px;
+  color: #475569;
+  font-size: 11px;
+  font-weight: 600;
+}
+:root[data-school-theme] .student-payment-fields input,
+:root[data-school-theme] .student-payment-fields select,
+:root[data-school-theme] .student-payment-fields textarea {
+  width: 100%;
+  min-height: 36px;
+  padding: 7px 9px;
+  border: 1px solid #E2E8F0;
+  border-radius: 7px;
+  background: #FFFFFF;
+  color: #0F172A;
+  font: inherit;
+}
+:root[data-school-theme] .student-payment-fields textarea {
+  resize: vertical;
+}
+:root[data-school-theme] .student-payment-notes {
+  grid-column: 1/-1;
+}
+:root[data-school-theme] .optional-field {
+  color: #64748B;
+  font-weight: 400;
+}
+:root[data-school-theme] .student-payment-modal form>footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid #F1F5F9;
+}
+:root[data-school-theme] .student-payment-modal form>footer>button:first-child {
+  min-height: 34px;
+  padding: 7px 11px;
+  border: 1px solid #E2E8F0;
+  border-radius: 7px;
+  background: #FFFFFF;
+  color: #475569;
+  font-size: 11px;
+}
+:root[data-school-theme] .student-payment-submit:disabled {
+  opacity: .6;
+  cursor: wait;
+}
+@media(max-width:850px) {
+  :root[data-school-theme] .student-directory-layout { grid-template-columns: minmax(210px,250px) minmax(0,1fr); }
+}
+@media(max-width:650px) {
+  :root[data-school-theme] .student-directory-layout { grid-template-columns: 1fr; }
+  :root[data-school-theme] .student-profile-invoices article { grid-template-columns: minmax(0,1fr) auto; }
+  :root[data-school-theme] .student-profile-invoices article>span,
+  :root[data-school-theme] .student-profile-invoices article>strong { justify-self: start; }
+  :root[data-school-theme] .student-payment-fields { grid-template-columns: 1fr; }
+  :root[data-school-theme] .student-payment-notes { grid-column: auto; }
+}
+
 :root[data-school-theme] .portal-content table th {
   color: var(--color-muted);
   font-size: 11px;

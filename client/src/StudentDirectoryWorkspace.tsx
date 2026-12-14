@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import {
   financeInvoices,
   managedUsers,
+  recordProfileFeePayment,
   recordsAttendance,
   recordsGrades,
   schoolClasses,
@@ -22,6 +23,7 @@ import {
   type StaffContactRecord
 } from './api';
 import { buildWhatsAppUrl, emailUrl, phoneCallUrl } from './contact-links';
+import { notifyFinanceDataChanged, subscribeToFinanceDataChanges } from './finance-sync';
 import './student-directory.css';
 
 type Props = { user: SessionUser };
@@ -52,6 +54,12 @@ function money(value: number) {
   return new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(value);
 }
 
+function todayInput() {
+  const date = new Date();
+  date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
+  return date.toISOString().slice(0, 10);
+}
+
 function StaffContact({ member, reason }: { member: StaffContactRecord; reason: string }) {
   const name = `${member.userId.firstName} ${member.userId.lastName}`;
   const email = emailUrl(member.userId.email);
@@ -74,6 +82,7 @@ export function StudentDirectoryWorkspace({ user }: Props) {
   const canEdit = permissions.includes('academics:enroll');
   const canSeeAttendance = permissions.includes('records:read');
   const canSeeFinance = permissions.includes('finance:read');
+  const canRecordProfilePayment = !user.officeMode && user.roles?.some((role) => role.name === 'super_admin') === true;
   const [classes, setClasses] = useState<SchoolClass[]>([]);
   const [students, setStudents] = useState<StudentDirectoryRecord[]>([]);
   const [selectedClassId, setSelectedClassId] = useState('');
@@ -95,6 +104,13 @@ export function StudentDirectoryWorkspace({ user }: Props) {
   const [loading, setLoading] = useState(true);
   const [profileLoading, setProfileLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [paymentInvoice, setPaymentInvoice] = useState<FinanceInvoice | null>(null);
+  const [paymentAmount, setPaymentAmount] = useState('');
+  const [paymentProvider, setPaymentProvider] = useState<'cash' | 'bank_transfer' | 'other'>('cash');
+  const [paymentDate, setPaymentDate] = useState(todayInput);
+  const [paymentReference, setPaymentReference] = useState('');
+  const [paymentNotes, setPaymentNotes] = useState('');
+  const [paymentSaving, setPaymentSaving] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [draft, setDraft] = useState<StudentDraft | null>(null);
@@ -139,6 +155,22 @@ export function StudentDirectoryWorkspace({ user }: Props) {
   }, []);
 
   useEffect(() => {
+    if (!canSeeFinance) return;
+    let active = true;
+    const refreshInvoices = async () => {
+      try {
+        const { invoices: nextInvoices } = await financeInvoices();
+        if (active) setInvoices(nextInvoices);
+      } catch (loadError) {
+        if (active) setError(loadError instanceof Error ? loadError.message : 'Unable to refresh fee balances');
+      }
+    };
+    const unsubscribe = subscribeToFinanceDataChanges(() => { void refreshInvoices(); });
+    const timer = window.setInterval(() => { void refreshInvoices(); }, 30000);
+    return () => { active = false; unsubscribe(); window.clearInterval(timer); };
+  }, [canSeeFinance]);
+
+  useEffect(() => {
     if (!profileStudentId) { setSelectedStudentId(''); return; }
     if (!students.length) return;
     const requestedStudent = students.find((student) => student._id === profileStudentId);
@@ -146,6 +178,15 @@ export function StudentDirectoryWorkspace({ user }: Props) {
     setSelectedStudentId(requestedStudent._id);
     if (requestedStudent.classId?._id) setSelectedClassId(requestedStudent.classId._id);
   }, [profileStudentId, students]);
+
+  useEffect(() => {
+    if (!paymentInvoice) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !paymentSaving) setPaymentInvoice(null);
+    };
+    document.addEventListener('keydown', closeOnEscape);
+    return () => document.removeEventListener('keydown', closeOnEscape);
+  }, [paymentInvoice, paymentSaving]);
 
   const currentClass = classes.find((item) => item._id === selectedClassId);
   const classStudents = students.filter((student) => student.classId?._id === selectedClassId);
@@ -332,6 +373,41 @@ export function StudentDirectoryWorkspace({ user }: Props) {
     }
   }
 
+  async function submitProfilePayment(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!paymentInvoice) return;
+    const amount = Number(paymentAmount);
+    if (!Number.isFinite(amount) || amount <= 0 || amount > paymentInvoice.balance) {
+      setError('Enter a payment amount greater than zero and no more than the current balance.');
+      return;
+    }
+    setPaymentSaving(true);
+    setError('');
+    setNotice('');
+    try {
+      const result = await recordProfileFeePayment({
+        invoiceId: paymentInvoice._id,
+        amount,
+        provider: paymentProvider,
+        paidAt: paymentDate,
+        ...(paymentReference.trim() ? { transactionReference: paymentReference.trim() } : {}),
+        ...(paymentNotes.trim() ? { notes: paymentNotes.trim() } : {})
+      });
+      setInvoices((current) => current.map((invoice) => invoice._id === result.invoice._id ? { ...invoice, ...result.invoice } : invoice));
+      setNotice(`Payment of ${money(result.payment.amount)} recorded for ${paymentInvoice.feeStructureId.name}. Reference: ${result.payment.transactionReference}.`);
+      setPaymentInvoice(null);
+      setPaymentAmount('');
+      setPaymentReference('');
+      setPaymentNotes('');
+      setPaymentDate(todayInput());
+      notifyFinanceDataChanged();
+    } catch (paymentError) {
+      setError(paymentError instanceof Error ? paymentError.message : 'Unable to record the fee payment');
+    } finally {
+      setPaymentSaving(false);
+    }
+  }
+
   if (loading) return <section className="student-directory"><p className="muted" aria-live="polite">Loading classes and student records...</p></section>;
 
   return <section className="student-directory">
@@ -376,7 +452,21 @@ export function StudentDirectoryWorkspace({ user }: Props) {
           {canSeeAttendance && <div className="student-profile-attendance"><strong>Attendance summary</strong>{profileLoading ? <span>Loading...</span> : <span>{attendance.present} present · {attendance.absent} absent · {attendance.late} late · {attendance.excused} excused ({attendance.total} records)</span>}</div>}
         </section>
         {canSeeFinance && <section className="student-profile-section"><header><div><small>FINANCE</small><h4>School fee status</h4></div><strong>{money(activeFeesDue)} outstanding</strong></header>
-          {studentInvoices.length ? <div className="student-profile-invoices">{studentInvoices.map((invoice) => <article key={invoice._id}><div><strong>{invoice.feeStructureId.name}</strong><small>Due {dateLabel(invoice.dueDate)}</small></div><span className={`student-invoice-status status-${invoice.status}`}>{invoice.status}</span><span>{money(invoice.amountPaid)} paid</span><strong>{money(invoice.balance)} due</strong></article>)}</div> : <p className="muted">No fee invoices found for this student.</p>}
+          {studentInvoices.length ? <div className="student-profile-invoices">{studentInvoices.map((invoice) => <article key={invoice._id}>
+            <div><strong>{invoice.feeStructureId.name}</strong><small>Due {dateLabel(invoice.dueDate)}</small></div>
+            <span className={`student-invoice-status status-${invoice.status}`}>{invoice.status}</span>
+            <span>{money(invoice.amountPaid)} paid</span><strong>{money(invoice.balance)} due</strong>
+            {canRecordProfilePayment && invoice.approvalStatus === 'approved' && invoice.balance > 0 && <button className="student-record-payment" type="button" onClick={() => {
+              setPaymentInvoice(invoice);
+              setPaymentAmount('');
+              setPaymentProvider('cash');
+              setPaymentDate(todayInput());
+              setPaymentReference('');
+              setPaymentNotes('');
+              setError('');
+              setNotice('');
+            }}>Record payment / adjust balance</button>}
+          </article>)}</div> : <p className="muted">No fee invoices found for this student.</p>}
         </section>}
         <section className="student-profile-section student-profile-contacts"><header><div><small>CONTACT THE SCHOOL TEAM</small><h4>People who can help</h4></div></header>
           {classTeacher && <><h5>Class teacher</h5><StaffContact member={classTeacher} reason={contactReason} /></>}
@@ -387,6 +477,23 @@ export function StudentDirectoryWorkspace({ user }: Props) {
         </section>
       </section>}
     </div>
+    {paymentInvoice && <div className="student-payment-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !paymentSaving) setPaymentInvoice(null); }}>
+      <section className="student-payment-modal" role="dialog" aria-modal="true" aria-labelledby="student-payment-title">
+        <header><div><small>SUPER ADMIN · FEE MANAGEMENT</small><h2 id="student-payment-title">Record payment / adjust fee balance</h2><p>{selectedStudent ? fullName(selectedStudent) : 'Student profile'} · {paymentInvoice.feeStructureId.name}</p></div><button type="button" className="student-payment-close" onClick={() => setPaymentInvoice(null)} disabled={paymentSaving} aria-label="Close payment form">×</button></header>
+        <form onSubmit={(event) => void submitProfilePayment(event)}>
+          <div className="student-payment-balance"><span>Outstanding balance</span><strong>{money(paymentInvoice.balance)}</strong></div>
+          <div className="student-payment-fields">
+            <label>Amount paid<input type="number" min="0.01" max={paymentInvoice.balance} step="0.01" value={paymentAmount} onChange={(event) => setPaymentAmount(event.target.value)} required /></label>
+            <label>Payment method<select value={paymentProvider} onChange={(event) => setPaymentProvider(event.target.value as typeof paymentProvider)}><option value="cash">Cash</option><option value="bank_transfer">Bank transfer</option><option value="other">Other</option></select></label>
+            <label>Payment date<input type="date" value={paymentDate} onChange={(event) => setPaymentDate(event.target.value)} required /></label>
+            <label>Receipt / reference <span className="optional-field">(optional)</span><input value={paymentReference} onChange={(event) => setPaymentReference(event.target.value)} maxLength={120} placeholder="Generated if left blank" /></label>
+            <label className="student-payment-notes">Notes<textarea value={paymentNotes} onChange={(event) => setPaymentNotes(event.target.value)} maxLength={1000} rows={3} /></label>
+          </div>
+          {error && <p className="student-directory-error" role="alert">{error}</p>}
+          <footer><button type="button" onClick={() => setPaymentInvoice(null)} disabled={paymentSaving}>Cancel</button><button className="student-payment-submit" type="submit" disabled={paymentSaving}>{paymentSaving ? 'Recording...' : 'Record payment'}</button></footer>
+        </form>
+      </section>
+    </div>}
     {classDialogOpen && currentClass && <div className="class-profile-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setClassDialogOpen(false); }}>
       <section ref={classDialogRef} className="class-profile-dialog" role="dialog" aria-modal="true" aria-labelledby="class-profile-title" tabIndex={-1}>
         <header className="class-profile-header"><div><small>CLASS PROFILE</small><h2 id="class-profile-title">{currentClass.name}</h2><p>{currentClass.level}{selectedSchoolYear ? ` · ${selectedSchoolYear.name}` : ''}</p></div><button type="button" className="class-profile-close" onClick={() => setClassDialogOpen(false)} aria-label="Close class profile">×</button></header>

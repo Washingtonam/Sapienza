@@ -722,6 +722,10 @@ export function recordOfflinePayment(input: { invoiceId: string; amount: number;
   return request<{ payment: PaymentTransaction }>('/finance/payments/offline', { method: 'POST', body: JSON.stringify(input) });
 }
 
+export function recordProfileFeePayment(input: { invoiceId: string; amount: number; provider: 'cash' | 'bank_transfer' | 'other'; paidAt: string; transactionReference?: string; notes?: string }) {
+  return request<{ invoice: Pick<FinanceInvoice, '_id' | 'amountPaid' | 'balance' | 'status'>; payment: { _id: string; amount: number; provider: string; transactionReference: string; paidAt: string } }>('/finance/payments/profile', { method: 'POST', body: JSON.stringify(input) });
+}
+
 export function reviewOfflinePayment(paymentId: string, status: 'approved' | 'rejected', reviewNote?: string) {
   return request<{ payment: PaymentTransaction }>(`/finance/payments/${encodeURIComponent(paymentId)}/approval`, { method: 'PATCH', body: JSON.stringify({ status, reviewNote }) });
 }

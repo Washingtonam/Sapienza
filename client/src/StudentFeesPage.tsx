@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { currentSchoolSettings, initializeInvoicePayment, myInvoices, verifyInvoicePayment, type SchoolSettings, type StudentInvoice } from './api';
 import { InvoicePrintDocument, type InvoicePrintData } from './InvoicePrintDocument';
+import { subscribeToFinanceDataChanges } from './finance-sync';
 
 declare global {
   interface Window {
@@ -44,8 +45,8 @@ export function StudentFeesPage() {
   const [notice, setNotice] = useState('');
   const [processingId, setProcessingId] = useState<string | null>(null);
 
-  async function loadInvoices() {
-    setLoading(true);
+  async function loadInvoices(quiet = false) {
+    if (!quiet) setLoading(true);
     setError('');
     try {
       const [result, settingsData] = await Promise.all([myInvoices(), currentSchoolSettings()]);
@@ -54,11 +55,17 @@ export function StudentFeesPage() {
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : 'Unable to load your invoice history');
     } finally {
-      setLoading(false);
+      if (!quiet) setLoading(false);
     }
   }
 
   useEffect(() => { void loadInvoices(); }, []);
+  useEffect(() => {
+    const refresh = () => { void loadInvoices(true); };
+    const unsubscribe = subscribeToFinanceDataChanges(refresh);
+    const timer = window.setInterval(refresh, 30000);
+    return () => { unsubscribe(); window.clearInterval(timer); };
+  }, []);
   useEffect(() => {
     if (!printInvoice) return;
     const timer = window.setTimeout(() => {

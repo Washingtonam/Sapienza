@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { createBulkFinanceInvoices, createFeeStructure, createFinanceInvoice, currentSchoolSettings, financeInvoiceOptions, financeInvoices, financePayments, recordOfflinePayment, reviewFinanceInvoice, reviewOfflinePayment, type FeeStructureRecord, type FinanceClass, type FinanceInvoice, type InvoiceOptionEnrollment, type PaymentTransaction, type SchoolSettings, type SchoolTerm } from './api';
+import { subscribeToFinanceDataChanges } from './finance-sync';
 import { InvoicePrintDocument, type InvoicePrintData } from './InvoicePrintDocument';
 import './bursar-finance.css';
 
@@ -34,8 +35,8 @@ export function BursarFinancePage({ view }: { view: FinanceView }) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
-  async function loadData() {
-    setLoading(true);
+  async function loadData(quiet = false) {
+    if (!quiet) setLoading(true);
     setError('');
     try {
       const [optionData, invoiceData, paymentData, settingsData] = await Promise.all([financeInvoiceOptions(), financeInvoices(), financePayments(), currentSchoolSettings()]);
@@ -53,11 +54,17 @@ export function BursarFinancePage({ view }: { view: FinanceView }) {
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : 'Unable to load finance records');
     } finally {
-      setLoading(false);
+      if (!quiet) setLoading(false);
     }
   }
 
   useEffect(() => { void loadData(); }, []);
+  useEffect(() => {
+    const refresh = () => { void loadData(true); };
+    const unsubscribe = subscribeToFinanceDataChanges(refresh);
+    const timer = window.setInterval(refresh, 30000);
+    return () => { unsubscribe(); window.clearInterval(timer); };
+  }, []);
   useEffect(() => {
     if (!printInvoice) return;
     const timer = window.setTimeout(() => {

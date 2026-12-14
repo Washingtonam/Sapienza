@@ -26,6 +26,14 @@ const invoiceInput = z.object({ studentId: z.string(), feeStructureId: z.string(
 const bulkInvoiceInput = z.object({ feeStructureId: z.string() });
 const paymentInput = z.object({ invoiceId: z.string(), amount: z.number().positive(), provider: z.string().min(1) });
 const offlinePaymentInput = z.object({ invoiceId: z.string(), amount: z.number().positive(), provider: z.enum(['cash', 'bank_transfer', 'other']) });
+const profilePaymentInput = z.object({
+  invoiceId: z.string().regex(/^[\da-f]{24}$/i),
+  amount: z.number().positive(),
+  provider: z.enum(['cash', 'bank_transfer', 'other']),
+  paidAt: z.coerce.date(),
+  transactionReference: z.string().trim().min(1).max(120).optional(),
+  notes: z.string().trim().max(1000).optional()
+});
 const approvalInput = z.object({ status: z.enum(['approved', 'rejected']), reviewNote: z.string().trim().max(1000).optional() });
 const initializePaymentInput = z.object({ invoiceId: z.string(), amount: z.number().positive().optional() });
 const verifyPaymentInput = z.object({ reference: z.string().min(1) });
@@ -49,6 +57,10 @@ export function buildPaystackInitializationPayload({ reference, email, amount, c
     callback_url: callbackUrl,
     currency: 'NGN'
   };
+}
+
+export function hasSuperAdminPaymentAccess(roleNames: string[]) {
+  return roleNames.includes('super_admin');
 }
 
 function verifyWebhookSignature(payload: string, signature: string | undefined) {
@@ -475,6 +487,73 @@ router.post('/payments', authenticate, async (request: AuthenticatedRequest, res
     const payment = await Payment.create({ invoiceId: invoice._id, studentId: invoice.studentId, amount: input.amount, provider: input.provider, transactionReference });
     await writeAuditLog({ request, actorId: request.user!.id, action: 'payment.initiated', entityType: 'Payment', entityId: payment.id, after: { invoiceId: invoice.id, amount: input.amount, provider: input.provider, transactionReference } });
     response.status(201).json({ payment, message: 'Payment initiated. Await provider confirmation.' });
+  } catch (error) { next(error); }
+});
+
+router.post('/payments/profile', authenticate, async (request: AuthenticatedRequest, response, next) => {
+  try {
+    const actorRoles = await Role.find({ _id: { $in: request.user!.roleIds } }).select('name').lean();
+    if (!hasSuperAdminPaymentAccess(actorRoles.map((role) => role.name))) { response.status(403).json({ error: 'Only Super Admins can record profile payments' }); return; }
+    const input = profilePaymentInput.parse(request.body);
+    const invoice = await Invoice.findById(input.invoiceId).select('studentId approvalStatus amount amountPaid balance status');
+    if (!invoice) { response.status(404).json({ error: 'Invoice not found' }); return; }
+    if (invoice.approvalStatus !== 'approved') { response.status(409).json({ error: 'Only approved invoices can receive a payment' }); return; }
+    if (input.amount > invoice.balance) { response.status(400).json({ error: 'Payment amount exceeds the invoice balance' }); return; }
+
+    const transactionReference = input.transactionReference || `PROFILE-${Date.now()}-${randomBytes(6).toString('hex').toUpperCase()}`;
+    if (await Payment.exists({ transactionReference })) { response.status(409).json({ error: 'That payment reference has already been used' }); return; }
+    const payment = await Payment.create({
+      invoiceId: invoice._id,
+      studentId: invoice.studentId,
+      amount: input.amount,
+      provider: input.provider,
+      transactionReference,
+      paidAt: input.paidAt,
+      status: 'successful',
+      approvalStatus: 'approved',
+      recordedBy: request.user!.id,
+      reviewedBy: request.user!.id,
+      reviewedAt: new Date(),
+      ...(input.notes ? { reviewNote: input.notes } : {})
+    });
+    const updatedInvoice = await Invoice.findOneAndUpdate({
+      _id: invoice._id,
+      approvalStatus: 'approved',
+      balance: { $gte: input.amount }
+    }, [
+      { $set: { amountPaid: { $add: [{ $ifNull: ['$amountPaid', 0] }, input.amount] }, balance: { $subtract: ['$balance', input.amount] } } },
+      { $set: { status: { $cond: [{ $eq: ['$balance', 0] }, 'paid', { $cond: [{ $eq: ['$amountPaid', 0] }, 'unpaid', 'partial'] }] } } }
+    ], { new: true });
+    if (!updatedInvoice) {
+      await Payment.deleteOne({ _id: payment._id });
+      response.status(409).json({ error: 'The invoice balance changed before this payment could be recorded. Refresh and try again.' });
+      return;
+    }
+
+    await writeAuditLog({
+      request,
+      actorId: request.user!.id,
+      action: 'payment.profile_recorded',
+      entityType: 'Payment',
+      entityId: payment.id,
+      before: { invoiceAmountPaid: invoice.amountPaid, invoiceBalance: invoice.balance, invoiceStatus: invoice.status },
+      after: {
+        invoiceId: String(invoice._id),
+        studentId: String(invoice.studentId),
+        amount: input.amount,
+        provider: input.provider,
+        paidAt: input.paidAt,
+        transactionReference,
+        invoiceAmountPaid: updatedInvoice.amountPaid,
+        invoiceBalance: updatedInvoice.balance,
+        invoiceStatus: updatedInvoice.status,
+        hasNotes: Boolean(input.notes)
+      }
+    });
+    response.status(201).json({
+      payment: { _id: payment.id, amount: payment.amount, provider: payment.provider, transactionReference: payment.transactionReference, paidAt: payment.paidAt },
+      invoice: { _id: String(updatedInvoice._id), amountPaid: updatedInvoice.amountPaid, balance: updatedInvoice.balance, status: updatedInvoice.status }
+    });
   } catch (error) { next(error); }
 });
 

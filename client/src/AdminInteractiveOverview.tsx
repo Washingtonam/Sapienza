@@ -31,6 +31,7 @@ import {
   type StudentHealthRecord,
   type SupportTicketRecord
 } from './api';
+import { subscribeToFinanceDataChanges } from './finance-sync';
 import './admin-interactive-dashboard.css';
 
 type PreviewKind = 'attendance' | 'support' | 'invoices' | 'payments' | 'health' | 'inventory' | 'maintenance' | 'staff';
@@ -124,6 +125,16 @@ export function AdminInteractiveOverview({ permissions }: { permissions: string[
     const timer = window.setInterval(() => setPulseRefreshKey((key) => key + 1), 30000);
     return () => { active = false; window.clearInterval(timer); };
   }, [canReadAttendance, pulseDate, pulseRefreshKey, refreshKey]);
+
+  useEffect(() => {
+    const refresh = () => {
+      setRefreshKey((key) => key + 1);
+      if (selectedCard?.preview) void loadPreview(selectedCard.preview);
+    };
+    const unsubscribe = subscribeToFinanceDataChanges(refresh);
+    const timer = window.setInterval(refresh, 30000);
+    return () => { unsubscribe(); window.clearInterval(timer); };
+  }, [selectedCard]);
 
   useEffect(() => {
     const classCount = pulse?.classes.filter((item) => !enrolledClassesOnly || item.enrolled > 0).length ?? 0;

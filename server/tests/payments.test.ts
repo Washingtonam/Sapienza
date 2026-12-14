@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildPaystackInitializationPayload } from '../src/routes/finance.js';
+import { buildPaystackInitializationPayload, hasSuperAdminPaymentAccess } from '../src/routes/finance.js';
 
 describe('paystack payment initialization', () => {
   it('includes the invoice amount, email, reference, and callback URL', () => {
@@ -8,6 +8,14 @@ describe('paystack payment initialization', () => {
       email: 'student@sapienza.edu',
       amount: 125000,
       callbackUrl: 'https://school.example/student/fees'
+    });
+
+    describe('profile fee payment access', () => {
+      it('reserves direct profile payments for super admins', () => {
+        expect(hasSuperAdminPaymentAccess(['super_admin'])).toBe(true);
+        expect(hasSuperAdminPaymentAccess(['admin', 'bursar'])).toBe(false);
+        expect(hasSuperAdminPaymentAccess(['teacher'])).toBe(false);
+      });
     });
 
     expect(payload).toMatchObject({
