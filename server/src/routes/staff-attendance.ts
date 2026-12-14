@@ -3,11 +3,58 @@ import { z } from 'zod';
 import { authenticate, requirePermission } from '../middleware/auth.js';
 import { Staff } from '../models/Staff.js';
 import { StaffClockRecord } from '../models/StaffClockRecord.js';
+import { SchoolSettings } from '../models/SchoolSettings.js';
 import { writeAuditLog } from '../services/audit.js';
+import { defaultStaffClockSettings, getStaffClockSettings } from '../services/staff-auto-clock-out.js';
 import type { AuthenticatedRequest } from '../types/auth.js';
 
 const router = Router();
 router.use(authenticate);
+const clockSettingsInput = z.object({
+  enabled: z.boolean(),
+  autoClockOutTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+  timeZone: z.string().trim().min(1).max(64).refine((value) => {
+    try { new Intl.DateTimeFormat('en-US', { timeZone: value }); return true; }
+    catch { return false; }
+  }, 'Provide a valid IANA timezone')
+});
+
+router.get('/settings', requirePermission('staff:clock'), async (_request, response, next) => {
+  try { response.json({ settings: await getStaffClockSettings() }); }
+  catch (error) { next(error); }
+});
+
+router.put('/settings', requirePermission('staff:clock:manage'), async (request: AuthenticatedRequest, response, next) => {
+  try {
+    const input = clockSettingsInput.parse(request.body);
+    const settings = await SchoolSettings.findOneAndUpdate(
+      { status: 'published' },
+      {
+        $set: {
+          staffClockEnabled: input.enabled,
+          staffClockAutoOutTime: input.autoClockOutTime,
+          staffClockTimeZone: input.timeZone
+        },
+        $setOnInsert: { status: 'published' }
+      },
+      { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true }
+    );
+    const savedSettings = {
+      enabled: settings.staffClockEnabled ?? defaultStaffClockSettings.enabled,
+      autoClockOutTime: settings.staffClockAutoOutTime ?? defaultStaffClockSettings.autoClockOutTime,
+      timeZone: settings.staffClockTimeZone ?? defaultStaffClockSettings.timeZone
+    };
+    await writeAuditLog({
+      request,
+      actorId: request.user!.id,
+      action: 'staff_clock.settings_updated',
+      entityType: 'SchoolSettings',
+      entityId: settings.id,
+      after: savedSettings
+    });
+    response.json({ settings: savedSettings });
+  } catch (error) { next(error); }
+});
 
 router.get('/me', requirePermission('staff:clock'), async (request: AuthenticatedRequest, response, next) => {
   try {
@@ -21,6 +68,11 @@ router.get('/me', requirePermission('staff:clock'), async (request: Authenticate
 
 router.post('/clock-in', requirePermission('staff:clock'), async (request: AuthenticatedRequest, response, next) => {
   try {
+    const settings = await getStaffClockSettings();
+    if (!settings.enabled) {
+      response.status(403).json({ error: 'Staff clock-in is currently paused by a school administrator' });
+      return;
+    }
     const userId = request.user!.id;
     const staff = await Staff.findOne({ userId }).select('_id employmentStatus').lean();
     if (staff && staff.employmentStatus !== 'active') {

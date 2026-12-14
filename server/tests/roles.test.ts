@@ -61,6 +61,13 @@ describe('default role permissions', () => {
     expect(defaultPermissions.student).not.toContain('welfare:health:read');
   });
 
+  it('reserves staff clock settings management for administrators', () => {
+    expect(defaultPermissions.admin).toContain('staff:clock:manage');
+    expect(defaultPermissions.super_admin).toContain('staff:clock:manage');
+    expect(defaultPermissions.head_teacher).not.toContain('staff:clock:manage');
+    expect(defaultPermissions.teacher).not.toContain('staff:clock:manage');
+  });
+
   it('allows teachers to enroll students without granting account or role administration', () => {
     expect(defaultPermissions.teacher).toContain('academics:enroll');
     expect(defaultPermissions.teacher).not.toContain('academics:manage');

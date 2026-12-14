@@ -44,11 +44,11 @@ Staff with `maintenance:submit` can file a repair request and optionally link it
 
 ## Staff time clock
 
-Staff accounts with `staff:clock` can clock in and out from **My time clock**. Times are set by the server; staff cannot edit or backdate them, and a partial unique index prevents more than one open shift per account. Every punch is written to the audit log. The Head Teacher, Super Admin, and Administrators can view current clock-ins and recent shift history from **Staff clock-in log**; the live overview refreshes every 30 seconds. No shift schedule or lateness tolerance is configured, so the time clock records work periods only and does not apply automatic lateness or payroll rules.
+Staff accounts with `staff:clock` can clock in or out from their dashboard or **My time clock**. Times are set by the server; staff cannot edit or backdate them, and a partial unique index prevents more than one open shift per account. Every punch is written to the audit log. The Head Teacher, Super Admin, and Administrators can view current clock-ins and recent shift history from **Staff clock-in log**; the live overview refreshes every 30 seconds. Super Admins and Administrators can manage the feature from **Staff clock settings** (`staff:clock:manage`): it is enabled by default, with automatic clock-out at 18:00 Africa/Lagos. Active shifts close at the first configured cutoff after they start; the server checks once a minute and recovers overdue shifts on startup. Pausing clock-in prevents new shifts, but does not prevent staff from clocking out an existing shift. The time clock records work periods only and does not apply automatic lateness or payroll rules.
 
 ## Verification and external setup
 
-Run `npm --prefix server run build`, `npm --prefix server test`, and `npm --prefix client run build` before deployment. Database-backed finance approval workflows and signed-in browser previews require validation against the school's configured database. Configure external email/SMS webhook URLs and credentials only if those channels are enabled. The existing time-clock behavior requires no schedule configuration.
+Run `npm --prefix server run build`, `npm --prefix server test`, and `npm --prefix client run build` before deployment. Database-backed finance approval workflows and signed-in browser previews require validation against the school's configured database. Configure external email/SMS webhook URLs and credentials only if those channels are enabled.
 
 ## Student health and conduct records
 

@@ -84,6 +84,9 @@ const schoolSettingsSchema = new Schema({
   bankName: { type: String, trim: true, maxlength: 120 },
   bankAccountName: { type: String, trim: true, maxlength: 120 },
   bankAccountNumber: { type: String, trim: true, maxlength: 34 },
+  staffClockEnabled: { type: Boolean, default: true },
+  staffClockAutoOutTime: { type: String, default: '18:00', match: /^([01]\d|2[0-3]):[0-5]\d$/ },
+  staffClockTimeZone: { type: String, default: 'Africa/Lagos', trim: true },
   palette: { type: paletteSchema, default: defaultSchoolSettings.palette },
   status: { type: String, enum: ['draft', 'published'], default: 'published' }
 }, { timestamps: true });

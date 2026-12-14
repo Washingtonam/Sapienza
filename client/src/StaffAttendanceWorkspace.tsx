@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { myStaffClock, recentStaffAttendance, staffClockIn, staffClockOut, type StaffClockRecord } from './api';
+import { myStaffClock, recentStaffAttendance, saveStaffClockSettings, staffClockIn, staffClockOut, staffClockSettings, type StaffClockRecord, type StaffClockSettings } from './api';
 import './staff-attendance.css';
+import './staff-clock-dashboard.css';
 
 function messageOf(error: unknown, fallback: string) { return error instanceof Error ? error.message : fallback; }
 function localTime(value: string) { return new Date(value).toLocaleString(); }
@@ -10,9 +11,10 @@ function duration(record: StaffClockRecord, now = Date.now()) {
   return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
 }
 
-export function MyStaffClockWorkspace() {
+export function MyStaffClockWorkspace({ compact = false }: { compact?: boolean } = {}) {
   const [activeShift, setActiveShift] = useState<StaffClockRecord | null>(null);
   const [history, setHistory] = useState<StaffClockRecord[]>([]);
+  const [settings, setSettings] = useState<StaffClockSettings | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -29,10 +31,11 @@ export function MyStaffClockWorkspace() {
     let active = true;
     setLoading(true);
     setError('');
-    myStaffClock().then((result) => {
+    Promise.all([myStaffClock(), staffClockSettings()]).then(([result, clockSettings]) => {
       if (!active) return;
       setActiveShift(result.activeShift);
       setHistory(result.recentShifts);
+      setSettings(clockSettings.settings);
     }).catch((loadError) => { if (active) setError(messageOf(loadError, 'Unable to load your time log')); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
@@ -48,15 +51,57 @@ export function MyStaffClockWorkspace() {
     finally { setSaving(false); }
   }
 
-  return <section className="staff-clock-workspace">
-    <header className="staff-clock-heading"><div><small>STAFF OPERATIONS</small><h2>My time clock</h2><p>Clock in when you arrive and clock out when you finish. Times are recorded by the server.</p></div></header>
+  return <section className={`staff-clock-workspace${compact ? ' staff-clock-compact' : ''}`} aria-label="Staff time clock">
+    {!compact && <header className="staff-clock-heading"><div><small>STAFF OPERATIONS</small><h2>My time clock</h2><p>Clock in when you arrive and clock out when you finish. Times are recorded by the server.</p></div></header>}
     {error && <p className="staff-clock-message staff-clock-error" role="alert">{error}</p>}
     {message && <p className="staff-clock-message" role="status">{message}</p>}
     {loading ? <p className="staff-clock-message" aria-live="polite">Loading your shift...</p> : <section className={`staff-clock-panel${activeShift ? ' is-active' : ''}`}>
-      <div><small>{activeShift ? 'CURRENT SHIFT · CLOCKED IN' : 'NO ACTIVE SHIFT'}</small><strong>{activeShift ? localTime(activeShift.clockInAt) : 'Ready to start your shift'}</strong>{activeShift && <span>Elapsed: {duration(activeShift, now)}</span>}</div>
-      <button type="button" onClick={() => void punch()} disabled={saving}>{saving ? 'Saving...' : activeShift ? 'Clock out' : 'Clock in'}</button>
+      <div><small>{activeShift ? 'CURRENT SHIFT · CLOCKED IN' : settings?.enabled ? 'NO ACTIVE SHIFT' : 'CLOCK-IN PAUSED'}</small><strong>{activeShift ? localTime(activeShift.clockInAt) : settings?.enabled ? 'Ready to start your shift' : 'Clock-in is paused by the school'}</strong>{activeShift && <span>Elapsed: {duration(activeShift, now)}</span>}{settings && <span>Automatic clock-out: {settings.autoClockOutTime} · {settings.timeZone}</span>}</div>
+      {settings && <button type="button" onClick={() => void punch()} disabled={saving || (!settings.enabled && !activeShift)}>{saving ? 'Saving...' : activeShift ? 'Clock out' : 'Clock in'}</button>}
     </section>}
-    <section className="staff-clock-history"><header><small>PERSONAL TIME LOG</small><h3>Recent shifts</h3></header>{history.length ? <div className="staff-clock-table-wrap"><table className="staff-clock-table"><thead><tr><th>Clock in</th><th>Clock out</th><th>Duration</th><th>Status</th></tr></thead><tbody>{history.map((record) => <tr key={record._id}><td>{localTime(record.clockInAt)}</td><td>{record.clockOutAt ? localTime(record.clockOutAt) : '—'}</td><td>{duration(record, now)}</td><td>{record.clockOutAt ? 'Closed' : 'Active'}</td></tr>)}</tbody></table></div> : <p className="staff-clock-message">No shifts recorded yet.</p>}</section>
+    {!compact && <section className="staff-clock-history"><header><small>PERSONAL TIME LOG</small><h3>Recent shifts</h3></header>{history.length ? <div className="staff-clock-table-wrap"><table className="staff-clock-table"><thead><tr><th>Clock in</th><th>Clock out</th><th>Duration</th><th>Status</th></tr></thead><tbody>{history.map((record) => <tr key={record._id}><td>{localTime(record.clockInAt)}</td><td>{record.clockOutAt ? localTime(record.clockOutAt) : '—'}</td><td>{duration(record, now)}</td><td>{record.clockOutAt ? 'Closed' : 'Active'}</td></tr>)}</tbody></table></div> : <p className="staff-clock-message">No shifts recorded yet.</p>}</section>}
+  </section>;
+}
+
+export function StaffClockSettingsWorkspace() {
+  const [settings, setSettings] = useState<StaffClockSettings>({ enabled: true, autoClockOutTime: '18:00', timeZone: 'Africa/Lagos' });
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    staffClockSettings().then(({ settings: saved }) => { if (active) setSettings(saved); })
+      .catch((loadError) => { if (active) setError(messageOf(loadError, 'Unable to load staff clock settings')); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, []);
+
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSaving(true);
+    setError('');
+    setNotice('');
+    try {
+      const result = await saveStaffClockSettings(settings);
+      setSettings(result.settings);
+      setNotice(result.settings.enabled ? 'Staff clock-in is active and the settings have been saved.' : 'Staff clock-in is paused. Existing shifts can still be clocked out.');
+    } catch (saveError) { setError(messageOf(saveError, 'Unable to save staff clock settings')); }
+    finally { setSaving(false); }
+  }
+
+  return <section className="staff-clock-workspace">
+    <header className="staff-clock-heading"><div><small>ADMINISTRATIVE SETTINGS</small><h2>Staff clock-in</h2><p>Enable or pause staff clock-in and set the daily automatic clock-out cutoff.</p></div></header>
+    {error && <p className="staff-clock-message staff-clock-error" role="alert">{error}</p>}
+    {notice && <p className="staff-clock-message" role="status">{notice}</p>}
+    {loading ? <p className="staff-clock-message" aria-live="polite">Loading staff clock settings...</p> : <form className="staff-clock-settings-form" onSubmit={(event) => void submit(event)}>
+      <label className="staff-clock-settings-toggle"><input type="checkbox" checked={settings.enabled} onChange={(event) => setSettings((current) => ({ ...current, enabled: event.target.checked }))} /><span>Staff clock-in is enabled</span></label>
+      <label>Automatic clock-out time<input type="time" value={settings.autoClockOutTime} onChange={(event) => setSettings((current) => ({ ...current, autoClockOutTime: event.target.value }))} required /></label>
+      <label>School timezone<input value={settings.timeZone} onChange={(event) => setSettings((current) => ({ ...current, timeZone: event.target.value }))} placeholder="Africa/Lagos" required /></label>
+      <p className="staff-clock-message">Any shift still active at the configured time is automatically closed using the school timezone. Staff can still clock out manually if the feature is paused.</p>
+      <button type="submit" disabled={saving}>{saving ? 'Saving...' : settings.enabled ? 'Save and activate' : 'Save clock settings'}</button>
+    </form>}
   </section>;
 }
 

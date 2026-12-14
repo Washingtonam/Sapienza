@@ -35,6 +35,7 @@ export type Permission =
   | 'maintenance:submit'
   | 'maintenance:manage'
   | 'staff:clock'
+  | 'staff:clock:manage'
   | 'staff:attendance:read'
   | 'attendance:notifications:manage'
   | 'welfare:health:read'

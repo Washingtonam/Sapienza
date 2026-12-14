@@ -252,6 +252,7 @@ export type StaffClockRecord = {
   isActive: boolean;
   createdAt: string;
 };
+export type StaffClockSettings = { enabled: boolean; autoClockOutTime: string; timeZone: string };
 export type WelfareStudent = {
   _id: string;
   admissionNumber: string;
@@ -510,6 +511,14 @@ export function updateMaintenanceRequest(id: string, input: { status?: Maintenan
 
 export function myStaffClock() {
   return request<{ activeShift: StaffClockRecord | null; recentShifts: StaffClockRecord[] }>('/staff-attendance/me');
+}
+
+export function staffClockSettings() {
+  return request<{ settings: StaffClockSettings }>('/staff-attendance/settings');
+}
+
+export function saveStaffClockSettings(settings: StaffClockSettings) {
+  return request<{ settings: StaffClockSettings }>('/staff-attendance/settings', { method: 'PUT', body: JSON.stringify(settings) });
 }
 
 export function staffClockIn() {
