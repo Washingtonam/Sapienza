@@ -160,7 +160,30 @@ function AuthenticatedLayout({ user, schoolLogo }: { user: SessionUser; schoolLo
     document.addEventListener('keydown', closeOnEscape);
     return () => document.removeEventListener('keydown', closeOnEscape);
   }, [menuOpen]);
-  const officeLabel = (name: string) => name.replace(/_/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
+  const officeLabels: Record<string, string> = {
+    super_admin: 'Super Admin',
+    admin: 'Admin',
+    bursar: 'Bursar',
+    registrar: 'Registrar',
+    teacher: 'Teacher',
+    secretary: 'Secretary',
+    head_teacher: 'Head Teacher',
+    school_nurse: 'School Nurse',
+    pta_executive: 'Parent Executive'
+  };
+  const officeLabel = (name: string) => officeLabels[name] ?? name.replace(/_/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
+  const dashboardAbbreviations: Record<string, string> = {
+    super_admin: 'SA',
+    admin: 'AD',
+    bursar: 'BU',
+    registrar: 'RE',
+    teacher: 'TE',
+    secretary: 'SE',
+    head_teacher: 'HT',
+    school_nurse: 'SN',
+    pta_executive: 'PE'
+  };
+  const dashboardAbbreviation = (mode?: string) => dashboardAbbreviations[mode ?? ''] ?? (mode ? officeLabel(mode).split(/\s+/).map((part) => part[0]).join('').toUpperCase() : 'MY');
   const pageTitle = navigationLinks.find(([, path]) => path === location.pathname)?.[0]
     ?? (location.pathname.startsWith('/admin/users/') ? 'Account details' : 'Dashboard');
   return <main className={`portal-shell${menuOpen ? '' : ' nav-collapsed'}`}>
@@ -170,12 +193,12 @@ function AuthenticatedLayout({ user, schoolLogo }: { user: SessionUser; schoolLo
           {schoolLogo ? <img className="portal-brand-logo" src={schoolLogo.url} alt={schoolLogo.altText} /> : <span className="portal-brand-mark" aria-hidden="true">{settings.schoolName.slice(0, 1).toUpperCase()}</span>}
           <span className="portal-brand-copy"><strong>{settings.schoolName}</strong><span>{settings.tagline}</span></span>
         </Link>
-        <button className="sidebar-toggle" type="button" aria-label={menuOpen ? 'Collapse sidebar' : 'Expand sidebar'} aria-expanded={menuOpen} aria-controls="portal-navigation" title={menuOpen ? 'Collapse sidebar' : 'Expand sidebar'} onClick={() => setMenuOpen((open) => !open)}><span aria-hidden="true">{menuOpen ? '‹' : '›'}</span></button>
+        <button className="sidebar-toggle" type="button" aria-label={menuOpen ? 'Close sidebar' : 'Open sidebar'} aria-expanded={menuOpen} aria-controls="portal-navigation" title={menuOpen ? 'Close sidebar' : 'Open sidebar'} onClick={() => setMenuOpen((open) => !open)}><span aria-hidden="true">{menuOpen ? '×' : '☰'}</span></button>
       </div>
-      {user.officeModes && user.officeModes.length > 0 && <label className="portal-mode-switch">Office view<select aria-label="Office preview mode" value={user.officeMode ?? ''} onChange={(event) => changeMode(event.target.value)}><option value="">My access</option>{user.officeModes.map((mode) => <option key={mode} value={mode}>{officeLabel(mode)}</option>)}</select></label>}
+      {user.officeModes && user.officeModes.length > 0 && <label className="portal-mode-switch"><span className="portal-mode-label">Dashboard view</span><span className="portal-mode-short" aria-hidden="true">{dashboardAbbreviation(user.officeMode)}</span><select aria-label="Switch dashboard view" value={user.officeMode ?? ''} onChange={(event) => changeMode(event.target.value)}><option value="">My access</option>{user.officeModes.map((mode) => <option key={mode} value={mode}>{officeLabel(mode)} dashboard</option>)}</select></label>}
       {user.officeMode && <p className="office-preview-notice" role="status">Read-only preview: {officeLabel(user.officeMode)}</p>}
       <small className="portal-role">{admin ? 'ADMINISTRATION' : bursar ? 'FINANCE OFFICE' : registrar ? 'REGISTRAR OFFICE' : roles.includes('secretary') ? 'SECRETARY OFFICE' : roles.includes('head_teacher') ? 'HEAD TEACHER' : roles.includes('school_nurse') ? 'SCHOOL NURSE' : roles.includes('pta_executive') ? 'PTA EXECUTIVE' : staff ? 'TEACHER PORTAL' : 'STUDENT PORTAL'}</small>
-      <nav className="side-links" aria-label="Portal navigation">{navigationLinks.map(([label, path]) => <Link aria-label={label} aria-current={location.pathname === path ? 'page' : undefined} title={label} className={location.pathname === path ? 'active' : ''} key={path} to={path}><span className="nav-label">{label}</span><span aria-hidden="true">→</span></Link>)}</nav>
+      <nav className="side-links" aria-label="Portal navigation">{navigationLinks.map(([label, path]) => <Link aria-label={label} aria-current={location.pathname === path ? 'page' : undefined} title={label} className={location.pathname === path ? 'active' : ''} key={path} to={path}><span className="nav-label">{label}</span><span className="nav-short" aria-hidden="true">{label.split(/[\s&]+/).filter(Boolean).map((part) => part[0]).join('').toUpperCase()}</span></Link>)}</nav>
       <button className="signout" onClick={() => { localStorage.removeItem('sapienza.token'); officeModeState.setMode(''); navigate('/'); }}>Sign out</button>
     </aside>
     {menuOpen && window.matchMedia('(max-width: 700px)').matches && <button className="portal-nav-backdrop" type="button" aria-label="Close navigation" onClick={() => setMenuOpen(false)} />}

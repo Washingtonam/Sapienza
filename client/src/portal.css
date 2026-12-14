@@ -10,6 +10,22 @@ body{font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-seri
 @media(max-width:700px){.portal-shell aside{position:fixed;inset:0 auto 0 0;z-index:30;width:min(300px,85vw);height:100vh;height:100dvh;overflow-y:auto;box-shadow:8px 0 28px rgba(24,50,45,.2);transition:transform .22s ease,visibility 0s}.portal-shell.nav-collapsed aside{transform:translateX(-100%);visibility:hidden;transition:transform .22s ease,visibility 0s linear .22s}.portal-shell:not(.nav-collapsed) aside{transform:translateX(0);visibility:visible}.portal-shell:not(.nav-collapsed) .sidebar-top{display:flex}.portal-shell:not(.nav-collapsed) .side-links{display:grid;overflow:visible}.portal-shell:not(.nav-collapsed) .signout{display:block}.portal-nav-backdrop{display:block;position:fixed;inset:0;z-index:20;border:0;background:rgba(12,28,25,.45)}}
 @media(prefers-reduced-motion:reduce){.portal-shell{transition:none}.portal-shell aside{transition:none!important}}
 
+.side-links a{justify-content:flex-start}
+.side-links .nav-short{display:none}
+.sidebar-toggle{width:42px;min-width:42px;padding:8px;display:grid;place-items:center}
+.portal-mode-short{display:none}
+@media(min-width:701px){
+  .portal-shell.nav-collapsed .side-links a .nav-label{display:none}
+  .portal-shell.nav-collapsed .side-links a{justify-content:center;min-height:42px;padding:8px 4px;border-left:0;border-radius:8px}
+  .portal-shell.nav-collapsed .side-links a .nav-short{display:grid;place-items:center;min-width:30px;min-height:30px;font-size:11px;font-weight:750;letter-spacing:.02em}
+  .portal-shell.nav-collapsed .sidebar-toggle{min-width:42px;padding:8px}
+  .portal-shell.nav-collapsed .portal-mode-switch{position:relative;display:grid;place-items:center;width:46px;height:40px;margin-inline:auto;padding:0;border:1px solid var(--color-line,#557066);border-radius:8px;background:var(--color-surface,#203d36);cursor:pointer}
+  .portal-shell.nav-collapsed .portal-mode-label{display:none}
+  .portal-shell.nav-collapsed .portal-mode-short{display:grid;place-items:center;color:var(--color-text,#f7f2e9);font-size:11px;font-weight:750}
+  .portal-shell.nav-collapsed .portal-mode-switch select{position:absolute;inset:0;width:100%;height:100%;padding:0;border:0;opacity:0;cursor:pointer}
+  .portal-shell.nav-collapsed .portal-mode-switch select:focus-visible{opacity:1;padding:2px;outline:2px solid var(--color-primary,#d28a67)}
+}
+
 .sidebar-top{min-width:0}
 .sidebar-top .brand{min-width:0;align-items:center}
 .portal-brand-logo,.portal-brand-mark{width:38px;height:38px;flex:0 0 38px;border-radius:10px}
