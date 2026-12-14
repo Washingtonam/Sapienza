@@ -20,6 +20,7 @@ export type ManagedUser = {
   loginCode?: string;
   status: 'active' | 'suspended' | 'archived';
   mustChangePassword: boolean;
+  lastLoginAt?: string;
   roleIds: Array<{ _id: string; name: string }>;
 };
 
@@ -605,6 +606,16 @@ export function currentUser() {
 
 export function adminDashboard() {
   return request<AdminDashboard>('/operations/dashboard');
+}
+
+export type AdminSearchResults = {
+  students: Array<{ _id: string; admissionNumber: string; userId: { firstName: string; lastName: string }; classId?: { name: string; level: string } }>;
+  staff: Array<{ _id: string; employeeNumber: string; jobTitle: string; department?: string; userId: { _id: string; firstName: string; lastName: string; email: string } }>;
+  classes: Array<{ _id: string; name: string; level: string }>;
+};
+
+export function adminSearch(query: string) {
+  return request<AdminSearchResults>(`/admin/search?q=${encodeURIComponent(query)}`);
 }
 
 export function recordsAttendance(filters: { studentId?: string; classId?: string; date?: string; rollCall?: boolean } = {}) {

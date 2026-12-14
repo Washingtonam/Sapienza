@@ -19,7 +19,7 @@ const clockSettingsInput = z.object({
   }, 'Provide a valid IANA timezone')
 });
 
-router.get('/settings', requirePermission('staff:clock'), async (_request, response, next) => {
+router.get('/settings', requirePermission(['staff:clock', 'staff:clock:manage']), async (_request, response, next) => {
   try { response.json({ settings: await getStaffClockSettings() }); }
   catch (error) { next(error); }
 });

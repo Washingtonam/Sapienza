@@ -39,7 +39,7 @@ function personName(person?: SupportPerson | null) { return person ? `${person.f
 export function FacilitiesWorkspace({ view, user }: { view: View; user: SessionUser }) {
   const permissions = user.roles?.flatMap((role) => role.permissions) ?? [];
   const canManageInventory = permissions.includes('inventory:manage');
-  const canReadInventory = permissions.includes('inventory:read');
+  const canReadInventory = permissions.includes('inventory:read') || canManageInventory;
   const canManageMaintenance = permissions.includes('maintenance:manage');
   const canSubmitMaintenance = permissions.includes('maintenance:submit');
   const [items, setItems] = useState<InventoryItemRecord[]>([]);
@@ -162,10 +162,10 @@ export function FacilitiesWorkspace({ view, user }: { view: View; user: SessionU
   }
 
   if (view === 'inventory' && !canReadInventory) return <p className="facilities-message facilities-error" role="alert">You do not have permission to view inventory.</p>;
-  if (view === 'maintenance' && !canSubmitMaintenance) return <p className="facilities-message facilities-error" role="alert">You do not have permission to submit maintenance requests.</p>;
+  if (view === 'maintenance' && !canSubmitMaintenance && !canManageMaintenance) return <p className="facilities-message facilities-error" role="alert">You do not have permission to access maintenance requests.</p>;
 
   return <section className="facilities-workspace">
-    <header className="facilities-heading"><div><small>{view === 'inventory' ? 'SCHOOL ASSETS & SUPPLIES' : 'FACILITIES OPERATIONS'}</small><h2>{view === 'inventory' ? 'Inventory register' : 'Maintenance requests'}</h2><p>{view === 'inventory' ? 'Track equipment, supplies, locations, and stock movements.' : 'Report repairs and follow requests through approval and completion.'}</p></div></header>
+    <header className="facilities-heading"><div><small>{view === 'inventory' ? 'SCHOOL ASSETS & SUPPLIES' : 'FACILITIES OPERATIONS'}</small><h2>{view === 'inventory' ? 'Inventory register' : 'Maintenance requests'}</h2><p>{view === 'inventory' ? 'Track equipment, supplies, locations, and stock movements.' : canSubmitMaintenance ? 'Report repairs and follow requests through approval and completion.' : 'Review, assign, and update requests through completion.'}</p></div></header>
     {error && <p className="facilities-message facilities-error" role="alert">{error}</p>}
     {message && <p className="facilities-message" role="status">{message}</p>}
     {loading ? <p className="facilities-message" aria-live="polite">Loading facilities records...</p> : view === 'inventory' ? <>
@@ -201,7 +201,7 @@ export function FacilitiesWorkspace({ view, user }: { view: View; user: SessionU
       </tr>)}</tbody></table>{!items.length && <p className="facilities-message">No inventory items have been added.</p>}</div>
       {items.some((item) => item.movements.length) && <details className="facilities-history"><summary>Recent stock movements</summary>{items.filter((item) => item.movements.length).map((item) => <section key={item._id}><h3>{item.name}</h3><ul>{[...item.movements].reverse().slice(0, 10).map((movement) => <li key={movement._id}><strong>{movement.quantityChange > 0 ? '+' : ''}{movement.quantityChange} {item.unit}</strong> · {movement.reason} · {new Date(movement.createdAt).toLocaleString()}</li>)}</ul></section>)}</details>}
     </> : <>
-      <form className="facilities-form facilities-request-form" onSubmit={submitRequest}>
+      {canSubmitMaintenance && <form className="facilities-form facilities-request-form" onSubmit={submitRequest}>
         <h3>Submit a maintenance request</h3>
         <label>Issue title<input value={requestDraft.title} onChange={(event) => setRequestDraft({ ...requestDraft, title: event.target.value })} minLength={4} maxLength={120} required /></label>
         <label>Category<input placeholder="Electrical, plumbing, furniture..." value={requestDraft.category} onChange={(event) => setRequestDraft({ ...requestDraft, category: event.target.value })} maxLength={80} required /></label>
@@ -211,7 +211,7 @@ export function FacilitiesWorkspace({ view, user }: { view: View; user: SessionU
         {canManageMaintenance && <label>Estimated cost (optional)<input type="number" min="0" step="0.01" value={requestDraft.estimatedCost} onChange={(event) => setRequestDraft({ ...requestDraft, estimatedCost: event.target.value })} /></label>}
         <label className="facilities-wide">Description<textarea value={requestDraft.description} onChange={(event) => setRequestDraft({ ...requestDraft, description: event.target.value })} minLength={10} maxLength={5000} rows={4} required /></label>
         <button type="submit" disabled={saving}>{saving ? 'Submitting...' : 'Submit request'}</button>
-      </form>
+      </form>}
       {canManageMaintenance && <section className="facilities-requests"><header><small>APPROVAL & FOLLOW-UP</small><h3>Maintenance queue ({queue.length})</h3></header>{queue.map((request) => {
         const draft = drafts[request._id] ?? { status: request.status, assignedTo: request.assignedTo?._id ?? '', estimatedCost: request.estimatedCost?.toString() ?? '', actualCost: '', note: '' };
         const options = [request.status, ...nextStatuses[request.status]];
@@ -229,11 +229,11 @@ export function FacilitiesWorkspace({ view, user }: { view: View; user: SessionU
           </form>}
         </article>;
       })}{!queue.length && <p className="facilities-message">No maintenance requests are in the queue.</p>}</section>}
-      <section className="facilities-requests"><header><small>REQUEST HISTORY</small><h3>My requests ({ownRequests.length})</h3></header>{ownRequests.map((request) => <article className="facilities-request-card" key={request._id}>
+      {canSubmitMaintenance && <section className="facilities-requests"><header><small>REQUEST HISTORY</small><h3>My requests ({ownRequests.length})</h3></header>{ownRequests.map((request) => <article className="facilities-request-card" key={request._id}>
         <header><div><small>{request.priority.toUpperCase()} · {request.category} · {request.location}</small><h4>{request.title}</h4></div><span className={`facilities-status facilities-status-${request.status}`}>{statusNames[request.status]}</span></header>
         <p>{request.description}</p>{request.estimatedCost !== undefined && <small>Estimated cost: {request.estimatedCost}</small>}{request.actualCost !== undefined && <small>Recorded cost: {request.actualCost}</small>}
         <div className="facilities-request-events">{request.events.map((event) => <p key={event._id}><strong>{event.action.replace('_', ' ')}</strong> · {new Date(event.createdAt).toLocaleString()}{event.note ? ` — ${event.note}` : ''}{event.estimatedCost !== undefined ? ` · Estimate ${event.estimatedCost}` : ''}{event.actualCost !== undefined ? ` · Cost ${event.actualCost}` : ''}</p>)}</div>
-      </article>)}{!ownRequests.length && <p className="facilities-message">You have not submitted any maintenance requests.</p>}</section>
+      </article>)}{!ownRequests.length && <p className="facilities-message">You have not submitted any maintenance requests.</p>}</section>}
     </>}
   </section>;
 }

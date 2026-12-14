@@ -1,6 +1,11 @@
 .bursar-workspace { width: 100%; }
 .bursar-heading { display: flex; justify-content: space-between; align-items: end; gap: 1rem; margin-bottom: 1.25rem; }
 .bursar-heading h2 { margin: .25rem 0 0; }
+.bursar-view-tabs { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0 0 1rem; border-bottom: 1px solid var(--line, #dedfd8); }
+.bursar-view-tabs a { padding: .65rem .85rem; border-bottom: 3px solid transparent; color: inherit; text-decoration: none; }
+.bursar-view-tabs a.active { border-bottom-color: #286148; color: #18322d; font-weight: 700; }
+.bursar-student-context { margin: 0 0 1rem; padding: .7rem .85rem; border-left: 3px solid #286148; background: var(--surface, #fff); }
+.bursar-student-context a { margin-left: .35rem; }
 .bursar-heading button, .bursar-items-heading button, .bursar-item-row>button { min-height: 38px; border: 1px solid var(--line, #c8c9c1); background: var(--surface, #fff); color: inherit; padding: .45rem .7rem; cursor: pointer; }
 .bursar-form { margin: 0 0 1.75rem; padding: 1rem 0 1.25rem; border-top: 2px solid #286148; border-bottom: 1px solid var(--line, #dedfd8); }
 .bursar-form>header { margin-bottom: 1rem; }

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   financeInvoices,
   managedUsers,
@@ -79,7 +79,7 @@ export function StudentDirectoryWorkspace({ user }: Props) {
   const [searchParams] = useSearchParams();
   const profileStudentId = searchParams.get('studentId') ?? '';
   const permissions = user.roles?.flatMap((role) => role.permissions) ?? [];
-  const canEdit = permissions.includes('academics:enroll');
+  const canEdit = !user.officeMode && permissions.includes('academics:enroll');
   const canSeeAttendance = permissions.includes('records:read');
   const canSeeFinance = permissions.includes('finance:read');
   const canRecordProfilePayment = !user.officeMode && user.roles?.some((role) => role.name === 'super_admin') === true;
@@ -451,7 +451,7 @@ export function StudentDirectoryWorkspace({ user }: Props) {
           {latestExamGrade && typeof latestExamGrade.assessmentId !== 'string' && <div className="student-profile-last-exam"><strong>Latest exam: {latestExamGrade.assessmentId.title}</strong><span>{latestExamGrade.grade ? `Grade ${latestExamGrade.grade} · ` : ''}{latestExamGrade.score}/{latestExamGrade.assessmentId.maxScore}{latestExamGrade.assessmentId.term ? ` · ${latestExamGrade.assessmentId.term}` : ''}</span>{latestExamGrade.remarks && <small>{latestExamGrade.remarks}</small>}</div>}
           {canSeeAttendance && <div className="student-profile-attendance"><strong>Attendance summary</strong>{profileLoading ? <span>Loading...</span> : <span>{attendance.present} present · {attendance.absent} absent · {attendance.late} late · {attendance.excused} excused ({attendance.total} records)</span>}</div>}
         </section>
-        {canSeeFinance && <section className="student-profile-section"><header><div><small>FINANCE</small><h4>School fee status</h4></div><strong>{money(activeFeesDue)} outstanding</strong></header>
+        {canSeeFinance && <section className="student-profile-section"><header><div><small>FINANCE</small><h4>School fee status</h4></div><strong>{money(activeFeesDue)} outstanding</strong><Link to={`/admin/finance/invoices?studentId=${encodeURIComponent(selectedStudent._id)}`}>Open this student’s invoices</Link></header>
           {studentInvoices.length ? <div className="student-profile-invoices">{studentInvoices.map((invoice) => <article key={invoice._id}>
             <div><strong>{invoice.feeStructureId.name}</strong><small>Due {dateLabel(invoice.dueDate)}</small></div>
             <span className={`student-invoice-status status-${invoice.status}`}>{invoice.status}</span>
@@ -465,7 +465,7 @@ export function StudentDirectoryWorkspace({ user }: Props) {
               setPaymentNotes('');
               setError('');
               setNotice('');
-            }}>Record payment / adjust balance</button>}
+            }}>Record payment</button>}
           </article>)}</div> : <p className="muted">No fee invoices found for this student.</p>}
         </section>}
         <section className="student-profile-section student-profile-contacts"><header><div><small>CONTACT THE SCHOOL TEAM</small><h4>People who can help</h4></div></header>
@@ -479,7 +479,7 @@ export function StudentDirectoryWorkspace({ user }: Props) {
     </div>
     {paymentInvoice && <div className="student-payment-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !paymentSaving) setPaymentInvoice(null); }}>
       <section className="student-payment-modal" role="dialog" aria-modal="true" aria-labelledby="student-payment-title">
-        <header><div><small>SUPER ADMIN · FEE MANAGEMENT</small><h2 id="student-payment-title">Record payment / adjust fee balance</h2><p>{selectedStudent ? fullName(selectedStudent) : 'Student profile'} · {paymentInvoice.feeStructureId.name}</p></div><button type="button" className="student-payment-close" onClick={() => setPaymentInvoice(null)} disabled={paymentSaving} aria-label="Close payment form">×</button></header>
+        <header><div><small>SUPER ADMIN · PAYMENT RECORDING</small><h2 id="student-payment-title">Record payment</h2><p>{selectedStudent ? fullName(selectedStudent) : 'Student profile'} · {paymentInvoice.feeStructureId.name}</p><p>This records money received against the invoice and reduces its outstanding balance; it does not edit the invoice amount or fee structure. The Finance workspace supports creating and reviewing records, but this UI does not provide an action to amend an existing invoice amount. <Link to={`/admin/finance/invoices?studentId=${encodeURIComponent(selectedStudent?._id ?? '')}`}>Open this student’s Finance records</Link>.</p></div><button type="button" className="student-payment-close" onClick={() => setPaymentInvoice(null)} disabled={paymentSaving} aria-label="Close payment form">×</button></header>
         <form onSubmit={(event) => void submitProfilePayment(event)}>
           <div className="student-payment-balance"><span>Outstanding balance</span><strong>{money(paymentInvoice.balance)}</strong></div>
           <div className="student-payment-fields">
@@ -496,7 +496,7 @@ export function StudentDirectoryWorkspace({ user }: Props) {
     </div>}
     {classDialogOpen && currentClass && <div className="class-profile-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setClassDialogOpen(false); }}>
       <section ref={classDialogRef} className="class-profile-dialog" role="dialog" aria-modal="true" aria-labelledby="class-profile-title" tabIndex={-1}>
-        <header className="class-profile-header"><div><small>CLASS PROFILE</small><h2 id="class-profile-title">{currentClass.name}</h2><p>{currentClass.level}{selectedSchoolYear ? ` · ${selectedSchoolYear.name}` : ''}</p></div><button type="button" className="class-profile-close" onClick={() => setClassDialogOpen(false)} aria-label="Close class profile">×</button></header>
+        <header className="class-profile-header"><div><small>CLASS PROFILE</small><h2 id="class-profile-title">{currentClass.name}</h2><p>{currentClass.level}{selectedSchoolYear ? ` · ${selectedSchoolYear.name}` : ''}</p></div><Link className="class-profile-open-page" to={`/admin/classes/${encodeURIComponent(currentClass._id)}`}>Open full profile →</Link><button type="button" className="class-profile-close" onClick={() => setClassDialogOpen(false)} aria-label="Close class profile">×</button></header>
         <div className="class-profile-stats">
           <article><span>Students</span><strong>{classStudents.length}</strong><small>{classStudents.filter((student) => student.enrollmentStatus === 'active' || !student.enrollmentStatus).length} active</small></article>
           {permissions.includes('records:manage') && <article><span>Latest class average</span><strong>{classAverage === null ? '—' : `${classAverage.toFixed(1)}%`}</strong><small>{latestClassReports.length} published student results</small></article>}

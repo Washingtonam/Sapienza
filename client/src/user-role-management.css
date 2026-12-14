@@ -12,7 +12,7 @@
 .role-table td:first-child small { margin-top: .3rem; color: var(--muted, #686b64); text-transform: capitalize; }
 .role-table-controls { display: flex; flex-wrap: wrap; gap: 1rem; margin: 0 0 1rem; }
 .role-table-controls label, .account-detail-grid label { display: grid; gap: .4rem; }
-.role-table-controls select, .account-detail-grid input, .account-detail-grid select { min-width: 13rem; padding: .6rem .7rem; border: 1px solid var(--line, #c8c9c1); background: var(--surface, #fff); color: inherit; }
+.role-table-controls select, .role-table-controls input, .account-detail-grid input, .account-detail-grid select { min-width: 13rem; padding: .6rem .7rem; border: 1px solid var(--line, #c8c9c1); background: var(--surface, #fff); color: inherit; }
 .user-account-link { color: inherit; text-decoration: none; }
 .user-account-link:hover strong, .user-account-link:focus-visible strong { text-decoration: underline; }
 .button-link { display: inline-block; border: 1px solid var(--line, #c8c9c1); background: var(--surface, #fff); color: inherit; padding: .55rem .8rem; text-decoration: none; }

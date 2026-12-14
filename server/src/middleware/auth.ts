@@ -21,6 +21,10 @@ export function hasEffectivePermission(rolePermissions: string[], permission: Pe
   return rolePermissions.includes(permission) && (!permissionCeiling || permissionCeiling.includes(permission));
 }
 
+export function hasAnyEffectivePermission(rolePermissions: string[], permissions: Permission[], permissionCeiling?: Permission[]) {
+  return permissions.some((permission) => hasEffectivePermission(rolePermissions, permission, permissionCeiling));
+}
+
 export async function authenticate(request: AuthenticatedRequest, response: Response, next: NextFunction) {
   const header = request.header('authorization');
   if (!header?.startsWith('Bearer ')) {
@@ -77,14 +81,15 @@ export async function authenticate(request: AuthenticatedRequest, response: Resp
   }
 }
 
-export function requirePermission(permission: Permission) {
+export function requirePermission(permission: Permission | Permission[]) {
   return async (request: AuthenticatedRequest, response: Response, next: NextFunction) => {
     if (!request.user) {
       response.status(401).json({ error: 'Authentication required' });
       return;
     }
     const roles = await Role.find({ _id: { $in: request.user.roleIds } }).select('permissions').lean();
-    const allowed = roles.some((role) => hasEffectivePermission(role.permissions, permission, request.user!.permissionCeiling));
+    const required = Array.isArray(permission) ? permission : [permission];
+    const allowed = roles.some((role) => hasAnyEffectivePermission(role.permissions, required, request.user!.permissionCeiling));
     if (!allowed) {
       response.status(403).json({ error: 'Insufficient permissions' });
       return;

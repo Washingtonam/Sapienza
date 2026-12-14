@@ -37,6 +37,7 @@
 .student-profile-section>header{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}
 .student-profile-section>header h4{margin:4px 0 0;color:#18322d;font-size:16px}
 .student-profile-section>header>strong{color:#8f432f;font-size:13px}
+.student-profile-section>header>a{color:#286148;font-size:12px;font-weight:650;text-decoration:underline;text-underline-offset:3px}
 .student-profile-form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:11px}
 .student-profile-form label{display:grid;gap:5px;color:#426057;font-size:11px}
 .student-profile-form input,.student-profile-form select{min-height:36px;padding:6px 8px;font-size:12px}
@@ -119,3 +120,5 @@
 .class-teacher-contact{display:flex;flex-wrap:wrap;gap:8px;padding:0 24px 22px}
 @media(max-width:850px){.student-directory-layout{grid-template-columns:minmax(220px,280px) minmax(0,1fr)}.student-profile-form{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:650px){.student-directory-layout{grid-template-columns:1fr}.student-directory-roster{position:static}.student-directory-students{max-height:280px}.student-profile-form{grid-template-columns:1fr 1fr}.student-profile-invoices article{grid-template-columns:1fr auto}.student-profile-invoices article>span,.student-profile-invoices article>strong{justify-self:start}.student-directory-contact{align-items:flex-start;flex-direction:column}.student-directory-contact nav{justify-content:flex-start}.student-profile-heading h3{font-size:19px}.class-profile-backdrop{padding:10px}.class-profile-dialog{max-height:94vh}.class-profile-header{padding:17px}.class-profile-stats{padding:12px 17px}.class-profile-teacher{align-items:flex-start;flex-direction:column;margin:0 17px 14px}.class-profile-directory{grid-template-columns:1fr;padding:0 17px 17px}.class-profile-student-preview{position:static}.class-teacher-details{padding:17px}.class-teacher-contact{padding:0 17px 17px}}
+.class-profile-open-page{flex:none;padding:8px 11px;border:1px solid #c7d2c8;border-radius:7px;color:#285d3b;font-size:12px;font-weight:600;text-decoration:none}
+.class-profile-open-page:hover,.class-profile-open-page:focus-visible{background:#eef3ed}

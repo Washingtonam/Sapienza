@@ -62,7 +62,7 @@ const population = [
   { path: 'events.assigneeId', select: 'firstName lastName' }
 ];
 
-router.get('/inventory/items', requirePermission('inventory:read'), async (_request, response, next) => {
+router.get('/inventory/items', requirePermission(['inventory:read', 'inventory:manage']), async (_request, response, next) => {
   try {
     const items = await InventoryItem.find().sort({ active: -1, category: 1, name: 1 }).lean();
     response.json({ items });

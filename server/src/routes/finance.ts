@@ -18,7 +18,8 @@ import { Term } from '../models/Term.js';
 import { SchoolClass } from '../models/Class.js';
 import { writeAuditLog } from '../services/audit.js';
 import { getTeacherScope } from '../services/teacher-access.js';
-import type { AuthenticatedRequest } from '../types/auth.js';
+import { canAccessInvoiceOptions, invoiceOptionsScope } from '../services/finance-access.js';
+import type { AuthenticatedRequest, Permission } from '../types/auth.js';
 
 const router = Router();
 const feeInput = z.object({ name: z.string().min(1), category: z.string().trim().min(1).default('General'), schoolYearId: z.string(), termId: z.string(), classId: z.string(), items: z.array(z.object({ name: z.string().min(1), amount: z.number().nonnegative() })).min(1), dueDate: z.coerce.date() });
@@ -76,12 +77,25 @@ async function accessibleStudentIds(userId: string) {
   return [...owned.map((student) => student._id), ...guardianships.map((link) => link.studentId)];
 }
 
-async function invoiceClassScope(userId: string, roleIds: unknown[]) {
+async function invoiceClassScope(userId: string, roleIds: unknown[], permissionCeiling?: Permission[]) {
   const roles = await Role.find({ _id: { $in: roleIds } }).select('permissions').lean();
-  if (roles.some((role) => role.permissions.includes('finance:read'))) return null;
-  if (!roles.some((role) => role.permissions.includes('finance:invoice:submit'))) return [];
-  const scope = await getTeacherScope(userId);
-  return [...new Set([...scope.classTeacherClassIds, ...scope.assignments.map((assignment) => assignment.classId)])];
+  const optionScope = invoiceOptionsScope(roles, permissionCeiling);
+  if (optionScope === 'all') return null;
+  if (optionScope === 'none') return [];
+  const teacherScope = await getTeacherScope(userId);
+  return [...new Set([...teacherScope.classTeacherClassIds, ...teacherScope.assignments.map((assignment) => assignment.classId)])];
+}
+
+async function requireInvoiceOptionsAccess(request: AuthenticatedRequest, response: Response, next: NextFunction) {
+  if (!request.user) { response.status(401).json({ error: 'Authentication required' }); return; }
+  try {
+    const roles = await Role.find({ _id: { $in: request.user.roleIds } }).select('permissions').lean();
+    if (!canAccessInvoiceOptions(roles, request.user.permissionCeiling)) {
+      response.status(403).json({ error: 'Insufficient permissions to view invoice options' });
+      return;
+    }
+    next();
+  } catch (error) { next(error); }
 }
 
 async function requireInvoiceCreator(request: AuthenticatedRequest, response: Response, next: NextFunction) {
@@ -108,9 +122,9 @@ router.get('/result-gating', authenticate, requirePermission('finance:gating:man
   } catch (error) { next(error); }
 });
 
-router.get('/invoice-options', authenticate, async (request: AuthenticatedRequest, response, next) => {
+router.get('/invoice-options', authenticate, requireInvoiceOptionsAccess, async (request: AuthenticatedRequest, response, next) => {
   try {
-    const classScope = await invoiceClassScope(request.user!.id, request.user!.roleIds);
+    const classScope = await invoiceClassScope(request.user!.id, request.user!.roleIds, request.user!.permissionCeiling);
     const classFilter = classScope ? { _id: { $in: classScope } } : {};
     const classes = await SchoolClass.find(classFilter).populate('schoolYearId', 'name status').sort({ schoolYearId: -1, level: 1, name: 1 }).lean();
     const classIds = classes.map((schoolClass) => schoolClass._id);
@@ -187,15 +201,15 @@ router.delete('/result-gating/exceptions/:id', authenticate, requirePermission('
   } catch (error) { next(error); }
 });
 
-router.get('/fee-structures', authenticate, requirePermission('finance:read'), async (_request, response, next) => {
+router.get('/fee-structures', authenticate, requirePermission(['finance:read', 'finance:manage']), async (_request, response, next) => {
   try { response.json({ feeStructures: await FeeStructure.find().populate('schoolYearId', 'name status').populate('termId', 'name order').populate('classId', 'name level').sort({ createdAt: -1 }).lean() }); } catch (error) { next(error); }
 });
 
-router.get('/classes', authenticate, requirePermission('finance:read'), async (_request, response, next) => {
+router.get('/classes', authenticate, requirePermission(['finance:read', 'finance:manage']), async (_request, response, next) => {
   try { response.json({ classes: await SchoolClass.find().populate('schoolYearId', 'name status').sort({ schoolYearId: -1, level: 1, name: 1 }).lean() }); } catch (error) { next(error); }
 });
 
-router.get('/students', authenticate, requirePermission('finance:read'), async (_request, response, next) => {
+router.get('/students', authenticate, requirePermission(['finance:read', 'finance:manage']), async (_request, response, next) => {
   try {
     const students = await Student.find({ enrollmentStatus: 'active' }).select('admissionNumber userId classId').populate('userId', 'firstName lastName').populate('classId', 'name level').sort({ admissionNumber: 1 }).lean();
     response.json({ students });
@@ -219,14 +233,14 @@ router.post('/fee-structures', authenticate, requirePermission('finance:manage')
   } catch (error) { next(error); }
 });
 
-router.get('/invoices', authenticate, requirePermission('finance:read'), async (_request, response, next) => {
+router.get('/invoices', authenticate, requirePermission(['finance:read', 'finance:manage']), async (_request, response, next) => {
   try {
     const invoices = await Invoice.find().populate({ path: 'studentId', select: 'admissionNumber userId classId', populate: [{ path: 'userId', select: 'firstName lastName' }, { path: 'classId', select: 'name level' }] }).populate('feeStructureId', 'name totalAmount termId').populate('createdBy', 'firstName lastName').populate('reviewedBy', 'firstName lastName').sort({ dueDate: 1 }).lean();
     response.json({ invoices });
   } catch (error) { next(error); }
 });
 
-router.get('/payments', authenticate, requirePermission('finance:read'), async (_request, response, next) => {
+router.get('/payments', authenticate, requirePermission(['finance:read', 'finance:manage']), async (_request, response, next) => {
   try {
     const payments = await Payment.find()
       .populate({ path: 'studentId', select: 'admissionNumber userId classId', populate: [{ path: 'userId', select: 'firstName lastName' }, { path: 'classId', select: 'name level' }] })

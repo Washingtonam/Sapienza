@@ -81,7 +81,7 @@ router.post('/health', requirePermission('welfare:health:manage'), async (reques
   } catch (error) { next(error); }
 });
 
-router.get('/health', requirePermission('welfare:health:read'), async (request, response, next) => {
+router.get('/health', requirePermission(['welfare:health:read', 'welfare:health:manage']), async (request, response, next) => {
   try {
     const filter: Record<string, unknown> = {};
     if (request.query.studentId !== undefined) {
@@ -115,7 +115,7 @@ router.post('/conduct', requirePermission('welfare:conduct:manage'), async (requ
   } catch (error) { next(error); }
 });
 
-router.get('/conduct', requirePermission('welfare:conduct:read'), async (request: AuthenticatedRequest, response, next) => {
+router.get('/conduct', requirePermission(['welfare:conduct:read', 'welfare:conduct:manage']), async (request: AuthenticatedRequest, response, next) => {
   try {
     const filter: Record<string, unknown> = {};
     if (request.query.studentId !== undefined) {

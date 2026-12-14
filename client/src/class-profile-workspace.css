@@ -1,0 +1,43 @@
+.class-profile-workspace{display:grid;gap:18px}
+.class-profile-back-link{width:fit-content;color:#285d3b;font-size:13px;font-weight:600;text-decoration:none}
+.class-profile-back-link:hover,.class-profile-back-link:focus-visible{text-decoration:underline;text-underline-offset:3px}
+.class-profile-message{margin:0;padding:11px 13px;border-radius:7px;font-size:13px}
+.class-profile-error{background:#fff0eb;color:#9b332c}
+.class-profile-notice{background:#eef3ed;color:#285d3b}
+.class-profile-not-found{padding:24px;border:1px solid #d2dcd2;border-radius:10px;background:#fffdf8}
+.class-profile-not-found h2{margin:0 0 7px;font-size:20px}
+.class-profile-not-found p{margin:0;color:#58716b}
+.class-profile-page-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;padding-bottom:16px;border-bottom:1px solid #d2dcd2}
+.class-profile-page-heading small,.class-profile-page-teacher small,.class-profile-page-roster header small{color:#58716b;font-size:10px;font-weight:700;letter-spacing:.1em}
+.class-profile-page-heading h2{margin:5px 0;color:#18322d;font-size:27px}
+.class-profile-page-heading p{margin:0;color:#58716b}
+.class-profile-page-heading>a{padding:9px 12px;border:1px solid #c7d2c8;border-radius:7px;color:#285d3b;font-size:12px;font-weight:600;text-decoration:none}
+.class-profile-page-heading>a:hover,.class-profile-page-heading>a:focus-visible{background:#eef3ed}
+.class-profile-page-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.class-profile-page-stats article{display:grid;gap:5px;padding:14px;border:1px solid #d2dcd2;border-radius:9px;background:#fffdf8}
+.class-profile-page-stats span,.class-profile-page-stats small{color:#58716b;font-size:11px}
+.class-profile-page-stats strong{color:#18322d;font-size:21px;font-variant-numeric:tabular-nums}
+.class-profile-date{display:grid;gap:5px;width:min(240px,100%);color:#426057;font-size:12px}
+.class-profile-date input,.class-profile-page-teacher select,.class-profile-page-roster input{min-height:38px;padding:8px 10px;border:1px solid #aab8ad;border-radius:6px;background:#fff;color:#18322d;font:inherit}
+.class-profile-page-teacher{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:16px;border:1px solid #d2dcd2;border-radius:9px;background:#fffdf8}
+.class-profile-page-teacher>div{display:grid;gap:5px}
+.class-profile-page-teacher>div strong{color:#18322d;font-size:16px}
+.class-profile-page-teacher form{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.class-profile-page-teacher form label{color:#58716b;font-size:12px}
+.class-profile-page-teacher button{min-height:38px;padding:8px 12px;border:0;border-radius:6px;background:#18322d;color:#fff;font:inherit;font-size:12px;font-weight:600;cursor:pointer}
+.class-profile-page-teacher button:disabled{opacity:.6;cursor:wait}
+.class-profile-page-teacher>.muted{margin:0;font-size:12px}
+.class-profile-page-roster{overflow:hidden;border:1px solid #d2dcd2;border-radius:9px;background:#fffdf8}
+.class-profile-page-roster>header{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;padding:14px;border-bottom:1px solid #d2dcd2}
+.class-profile-page-roster header h3{margin:4px 0 0;color:#18322d;font-size:17px}
+.class-profile-page-roster header label{display:grid;gap:5px;color:#58716b;font-size:11px}
+.class-profile-page-table-wrap{overflow-x:auto}
+.class-profile-page-roster table{width:100%;border-collapse:collapse;text-align:left}
+.class-profile-page-roster th,.class-profile-page-roster td{padding:11px 14px;border-bottom:1px solid #e8ece6;font-size:12px;white-space:nowrap}
+.class-profile-page-roster th{color:#58716b;font-size:10px;text-transform:uppercase;letter-spacing:.05em}
+.class-profile-page-roster td>a{display:grid;width:fit-content;color:#18322d;text-decoration:none}
+.class-profile-page-roster td>a:hover,.class-profile-page-roster td>a:focus-visible{color:#285d3b;text-decoration:underline;text-underline-offset:3px}
+.class-profile-page-roster td>a small{margin-top:3px;color:#58716b;font-size:10px}
+.class-profile-page-roster td .class-profile-student-action{display:block;color:#285d3b;font-weight:600}
+.class-profile-page-roster>p{margin:0;padding:18px;color:#58716b;font-size:13px}
+@media(max-width:650px){.class-profile-page-heading,.class-profile-page-teacher,.class-profile-page-roster>header{align-items:flex-start;flex-direction:column}.class-profile-page-teacher form{width:100%;align-items:stretch;flex-direction:column}.class-profile-page-teacher form select,.class-profile-page-teacher form button{width:100%}.class-profile-page-roster>header label,.class-profile-page-roster>header input{width:100%}.class-profile-page-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}

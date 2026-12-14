@@ -6,7 +6,10 @@ import { AuditLog } from '../models/AuditLog.js';
 import { hasIncompatibleRoleCombination, Role } from '../models/Role.js';
 import { User } from '../models/User.js';
 import { Staff } from '../models/Staff.js';
+import { Student } from '../models/Student.js';
+import { SchoolClass } from '../models/Class.js';
 import { SchoolSettings, defaultSchoolSettings, resolveSchoolSettings } from '../models/SchoolSettings.js';
+import { adminSearchScopes, escapeSearchTerm } from '../services/admin-search.js';
 import { createSchoolCodePrefix, createSchoolLoginCode } from '../services/login-codes.js';
 import { decryptStaffNin, encryptStaffNin, isStaffNinEncryptionConfigured } from '../services/staff-national-id.js';
 import { writeAuditLog } from '../services/audit.js';
@@ -46,8 +49,57 @@ router.get('/audit-logs', requirePermission('audit:read'), async (request, respo
 
 router.get('/users', requirePermission('users:read'), async (_request, response, next) => {
   try {
-    const users = await User.find().select('firstName lastName email loginCode status mustChangePassword roleIds').populate('roleIds', 'name').sort({ lastName: 1, firstName: 1 }).lean();
+    const users = await User.find().select('firstName lastName email loginCode status mustChangePassword roleIds lastLoginAt').populate('roleIds', 'name').sort({ lastName: 1, firstName: 1 }).lean();
     response.json({ users });
+  } catch (error) { next(error); }
+});
+
+router.get('/search', async (request: AuthenticatedRequest, response, next) => {
+  try {
+    const { q } = z.object({ q: z.string().trim().min(2).max(80) }).parse(request.query);
+    const roles = await Role.find({ _id: { $in: request.user!.roleIds } }).select('name permissions').lean();
+    const scopes = adminSearchScopes(roles, request.user!.permissionCeiling);
+    if (!roles.some((role) => role.name === 'admin' || role.name === 'super_admin')) {
+      response.status(403).json({ error: 'School administration search is available to administrators only' });
+      return;
+    }
+
+    const expression = new RegExp(escapeSearchTerm(q), 'i');
+    const needsMatchingUsers = scopes.students || scopes.staff;
+    const matchingUsers = needsMatchingUsers
+      ? await User.find({ status: 'active', $or: [{ firstName: expression }, { lastName: expression }, { email: expression }] })
+        .select('_id')
+        .sort({ lastName: 1, firstName: 1 })
+        .limit(100)
+        .lean()
+      : [];
+    const matchingUserIds = matchingUsers.map((user) => user._id);
+
+    const [students, staff, classes] = await Promise.all([
+      scopes.students ? Student.find({ $or: [{ admissionNumber: expression }, { userId: { $in: matchingUserIds } }] })
+        .select('admissionNumber userId classId enrollmentStatus')
+        .populate('userId', 'firstName lastName')
+        .populate('classId', 'name level')
+        .sort({ admissionNumber: 1 })
+        .limit(8)
+        .lean() : Promise.resolve([]),
+      scopes.staff ? Staff.find({
+        employmentStatus: { $ne: 'ended' },
+        $or: [{ employeeNumber: expression }, { jobTitle: expression }, { department: expression }, { userId: { $in: matchingUserIds } }]
+      })
+        .select('employeeNumber jobTitle department userId')
+        .populate({ path: 'userId', select: 'firstName lastName email', match: { status: 'active' } })
+        .sort({ employeeNumber: 1 })
+        .limit(8)
+        .lean() : Promise.resolve([]),
+      scopes.classes ? SchoolClass.find({ $or: [{ name: expression }, { level: expression }] })
+        .select('name level')
+        .sort({ level: 1, name: 1 })
+        .limit(8)
+        .lean() : Promise.resolve([])
+    ]);
+
+    response.json({ students: students.filter((student) => student.userId), staff: staff.filter((member) => member.userId), classes });
   } catch (error) { next(error); }
 });
 

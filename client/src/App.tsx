@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import { Link, Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { changePassword, currentSchoolSettings, currentUser, login, publicContent, publicMedia, type SchoolLogo, type SchoolSettings, type SessionUser } from './api';
+import { adminSearch, changePassword, currentSchoolSettings, currentUser, login, publicContent, publicMedia, type AdminSearchResults, type SchoolLogo, type SchoolSettings, type SessionUser } from './api';
 import { AdminInteractiveOverview } from './AdminInteractiveOverview';
 import { ContentManagement } from './ContentManagement';
 import { AcademicSetupPage } from './AcademicSetupPage';
@@ -29,6 +29,9 @@ import { RegistersWorkspace } from './RegistersWorkspace';
 import { SchoolBankAccountSettings } from './SchoolBankAccountSettings';
 import { StaffContactsWorkspace } from './StaffContactsWorkspace';
 import { ContactProfileWorkspace } from './ContactProfileWorkspace';
+import { ClassProfileWorkspace } from './ClassProfileWorkspace';
+import { getFinancePermissions } from './finance-permissions';
+import { activeRoles, permissionNames, roleNames } from './workspace-permissions';
 import './academic.css';
 import './dashboard-attendance.css';
 
@@ -41,18 +44,6 @@ const SchoolSettingsContext = createContext<SchoolSettings>({
 });
 const OfficeModeContext = createContext<{ mode: string; setMode: (mode: string) => void }>({ mode: '', setMode: () => undefined });
 
-function activeRoles(user: SessionUser | null) {
-  if (!user?.roles) return [];
-  const officeRoles = user.officeMode ? user.officeRoles ?? user.roles : user.roles;
-  return user.officeMode ? officeRoles.filter((role) => role.name === user.officeMode) : user.roles;
-}
-function roleNames(user: SessionUser | null) { return activeRoles(user).map((role) => role.name); }
-function permissionNames(user: SessionUser | null) {
-  const selectedPermissions = activeRoles(user).flatMap((role) => role.permissions);
-  if (!user?.officeMode) return selectedPermissions;
-  const actorPermissions = new Set(user.roles?.flatMap((role) => role.permissions) ?? []);
-  return selectedPermissions.filter((permission) => actorPermissions.has(permission));
-}
 function homeFor(user: SessionUser) {
   const roles = roleNames(user);
   if (roles.includes('student')) return '/student';
@@ -116,8 +107,8 @@ function PasswordChangeWorkspace({ onChanged }: { onChanged: () => void }) {
 }
 
 function ProtectedRoute({ user, roles, schoolLogo, authReady }: { user: SessionUser | null; roles?: string[]; schoolLogo: SchoolLogo | null; authReady: boolean }) { if (!authReady) return <p className="auth-restoring" role="status">Restoring your session...</p>; if (!user) return <Navigate to="/login" replace />; if (roles && !roles.some((role) => roleNames(user).includes(role))) return <Navigate to={homeFor(user)} replace />; return <AuthenticatedLayout user={user} schoolLogo={schoolLogo} />; }
-function PermissionRoute({ user, permission, schoolLogo, authReady }: { user: SessionUser | null; permission: string; schoolLogo: SchoolLogo | null; authReady: boolean }) { if (!authReady) return <p className="auth-restoring" role="status">Restoring your session...</p>; if (!user) return <Navigate to="/login" replace />; if (!permissionNames(user).includes(permission)) return <Navigate to={homeFor(user)} replace />; return <AuthenticatedLayout user={user} schoolLogo={schoolLogo} />; }
-function PermissionGate({ user, permission }: { user: SessionUser | null; permission: string }) { if (!user) return <Navigate to="/login" replace />; if (!permissionNames(user).includes(permission)) return <Navigate to={homeFor(user)} replace />; return <Outlet />; }
+function PermissionRoute({ user, permission, schoolLogo, authReady }: { user: SessionUser | null; permission: string | string[]; schoolLogo: SchoolLogo | null; authReady: boolean }) { if (!authReady) return <p className="auth-restoring" role="status">Restoring your session...</p>; if (!user) return <Navigate to="/login" replace />; const required = Array.isArray(permission) ? permission : [permission]; if (!required.some((item) => permissionNames(user).includes(item))) return <Navigate to={homeFor(user)} replace />; return <AuthenticatedLayout user={user} schoolLogo={schoolLogo} />; }
+function PermissionGate({ user, permission }: { user: SessionUser | null; permission: string | string[] }) { if (!user) return <Navigate to="/login" replace />; const required = Array.isArray(permission) ? permission : [permission]; if (!required.some((item) => permissionNames(user).includes(item))) return <Navigate to={homeFor(user)} replace />; return <Outlet />; }
 function AuthenticatedLayout({ user, schoolLogo }: { user: SessionUser; schoolLogo: SchoolLogo | null }) {
   const settings = useContext(SchoolSettingsContext);
   const officeModeState = useContext(OfficeModeContext);
@@ -125,19 +116,25 @@ function AuthenticatedLayout({ user, schoolLogo }: { user: SessionUser; schoolLo
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(() => window.matchMedia('(min-width: 701px)').matches);
   const [passwordChanged, setPasswordChanged] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchResults, setSearchResults] = useState<Array<{ key: string; kind: string; title: string; subtitle: string; href: string }>>([]);
+  const [searchLoading, setSearchLoading] = useState(false);
+  const [searchError, setSearchError] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
   const roles = roleNames(user);
   const permissions = permissionNames(user);
+  const canReadUsers = permissions.includes('users:read');
   const admin = roles.includes('admin') || roles.includes('super_admin');
   const bursar = roles.includes('bursar');
   const registrar = roles.includes('registrar');
   const staff = roles.some((role) => ['teacher', 'secretary', 'head_teacher', 'school_nurse', 'bursar', 'registrar', 'admin', 'super_admin', 'pta_executive'].includes(role));
   const canManageSchoolContent = permissions.includes('content:manage') || permissions.includes('media:manage');
   const canManageAcademics = permissions.includes('academics:manage');
-  const canReadAcademics = permissions.includes('academics:read') || canManageAcademics;
+  const canReadAcademics = permissions.includes('academics:read');
   const canEnrollStudents = permissions.includes('academics:enroll');
   const links = admin
-    ? [['Dashboard', '/admin'], ...(canReadAcademics ? [['Student profiles', '/admin/student-profiles']] : []), ...(permissions.includes('users:read') ? [['Registers', '/admin/registers'], ['Staff contacts', '/admin/staff-contacts']] : []), ...(permissions.includes('users:manage') ? [['Users & roles', '/admin/users']] : []), ...(permissions.includes('audit:read') ? [['Audit trail', '/admin/audit-logs']] : []), ...(permissions.includes('records:publish') ? [['Report cards', '/admin/report-cards']] : []), ...(permissions.includes('records:read') ? [['Attendance pulse', '/admin/attendance']] : []), ...(permissions.includes('attendance:notifications:manage') ? [['Absence notifications', '/admin/attendance-notifications']] : []), ...(permissions.includes('staff:clock:manage') ? [['Staff clock settings', '/admin/staff-clock-settings']] : []), ...(canReadAcademics ? [['Academics', '/admin/academics']] : []), ...(permissions.includes('finance:read') ? [['Finance', '/admin/finance']] : []), ...(roles.includes('super_admin') ? [['School bank details', '/admin/finance/bank-account']] : []), ...(permissions.includes('finance:gating:manage') ? [['Result clearance', '/admin/finance/gating']] : []), ...(permissions.includes('reports:read') ? [['Reports', '/admin/reports']] : [])]
-    : bursar ? [['Dashboard', '/bursar'], ['Fee structures', '/bursar/fees'], ['Invoices', '/bursar/invoices'], ['Payments', '/bursar/payments']]
+    ? [['Dashboard', '/admin'], ...(canReadAcademics ? [['Student profiles', '/admin/student-profiles']] : []), ...(canEnrollStudents ? [['Student enrollment', '/admin/students']] : []), ...(permissions.includes('users:read') ? [['Registers', '/admin/registers'], ['Staff contacts', '/admin/staff-contacts'], ['Users & roles', '/admin/users']] : []), ...(permissions.includes('audit:read') ? [['Audit trail', '/admin/audit-logs']] : []), ...(permissions.includes('records:publish') ? [['Report cards', '/admin/report-cards']] : []), ...(permissions.includes('records:read') ? [['Attendance pulse', '/admin/attendance']] : []), ...(permissions.includes('attendance:notifications:manage') ? [['Absence notifications', '/admin/attendance-notifications']] : []), ...(permissions.includes('welfare:health:read') || permissions.includes('welfare:health:manage') ? [['Health & sickbay', '/admin/welfare/health']] : []), ...(permissions.includes('welfare:conduct:read') || permissions.includes('welfare:conduct:manage') ? [['Conduct & commendations', '/admin/welfare/conduct']] : []), ...(permissions.includes('staff:clock:manage') ? [['Staff clock settings', '/admin/staff-clock-settings']] : []), ...(canManageAcademics ? [['Academics', '/admin/academics']] : []), ...(permissions.includes('finance:read') || permissions.includes('finance:manage') ? [['Finance', '/admin/finance']] : []), ...(roles.includes('super_admin') ? [['School bank details', '/admin/finance/bank-account']] : []), ...(permissions.includes('finance:gating:manage') ? [['Result clearance', '/admin/finance/gating']] : []), ...(permissions.includes('reports:read') ? [['Reports', '/admin/reports']] : [])]
+    : bursar ? [['Dashboard', '/bursar'], ...(permissions.includes('finance:read') || permissions.includes('finance:manage') ? [['Fee structures', '/bursar/fees'], ['Invoices', '/bursar/invoices'], ['Payments', '/bursar/payments']] : [])]
       : registrar ? [['Dashboard', '/registrar'], ['Students', '/registrar/students'], ['Staff', '/registrar/staff'], ['Classes', '/registrar/classes'], ['Academic records', '/registrar/records']]
         : staff ? [['Dashboard', '/staff'], ...(permissions.includes('records:read') ? [['Attendance', '/staff/attendance'], ['Attendance pulse', '/staff/attendance-command'], ['Assignments', '/staff/assignments'], ['Grades', '/staff/grades']] : []), ...(permissions.includes('finance:invoice:submit') ? [['Student invoices', '/staff/finance/invoices']] : []), ...(permissions.includes('attendance:notifications:manage') ? [['Absence notifications', '/staff/attendance-notifications']] : []), ...(permissions.includes('records:publish') ? [['Report cards', '/staff/report-cards']] : []), ...(permissions.includes('cbt:read') ? [['CBT', '/staff/cbt']] : [])]
         : roles.includes('parent') ? [['Family dashboard', '/family/welfare'], ['Fees', '/family/fees']]
@@ -145,7 +142,7 @@ function AuthenticatedLayout({ user, schoolLogo }: { user: SessionUser; schoolLo
   const registerLink = canEnrollStudents && !registrar && !admin ? [['Student register', '/staff/students']] : [];
   const admissionsLink = permissions.includes('admissions:manage') ? [['Admissions inquiries', admin ? '/admin/admissions' : '/staff/admissions']] : [];
   const guardianLink = permissions.includes('guardians:manage') ? [['Guardian contacts', admin ? '/admin/guardians' : '/staff/guardians']] : [];
-  const navigationLinks = [...links, ...registerLink, ...admissionsLink, ...guardianLink, ...(roles.includes('parent') || roles.some((role) => ['teacher', 'bursar', 'registrar', 'secretary', 'head_teacher', 'school_nurse', 'pta_executive'].includes(role)) ? [['Contact details', '/account/contact']] : []), ['Support desk', '/support'], ...(roles.includes('student') ? [['Student welfare', '/student/welfare']] : []), ...(permissions.includes('inventory:read') ? [['Inventory', '/operations/inventory']] : []), ...(permissions.includes('maintenance:submit') ? [['Maintenance', '/operations/maintenance']] : []), ...(permissions.includes('staff:clock') ? [['My time clock', '/operations/time-clock']] : []), ...(permissions.includes('staff:attendance:read') ? [['Staff clock-in log', '/operations/staff-attendance']] : []), ...(canManageAcademics && !admin && !registrar ? [['Academic setup', '/academic-setup']] : []), ...(canManageSchoolContent ? [['Content & media', '/content-management']] : [])];
+  const navigationLinks = [...links, ...registerLink, ...admissionsLink, ...guardianLink, ...(roles.includes('parent') || roles.some((role) => ['teacher', 'bursar', 'registrar', 'secretary', 'head_teacher', 'school_nurse', 'pta_executive'].includes(role)) ? [['Contact details', '/account/contact']] : []), ['Support desk', '/support'], ...(roles.includes('student') ? [['Student welfare', '/student/welfare']] : []), ...(permissions.includes('inventory:read') || permissions.includes('inventory:manage') ? [['Inventory', '/operations/inventory']] : []), ...(permissions.includes('maintenance:submit') || permissions.includes('maintenance:manage') ? [['Maintenance', '/operations/maintenance']] : []), ...(permissions.includes('staff:clock') ? [['My time clock', '/operations/time-clock']] : []), ...(permissions.includes('staff:attendance:read') ? [['Staff clock-in log', '/operations/staff-attendance']] : []), ...(canManageAcademics && !admin && !registrar ? [['Academic setup', '/academic-setup']] : []), ...(canManageSchoolContent ? [['Content & media', '/content-management']] : [])];
   if (user.mustChangePassword && !passwordChanged) return <PasswordChangeWorkspace onChanged={() => setPasswordChanged(true)} />;
   const changeMode = (mode: string) => {
     officeModeState.setMode(mode);
@@ -162,6 +159,52 @@ function AuthenticatedLayout({ user, schoolLogo }: { user: SessionUser; schoolLo
     document.addEventListener('keydown', closeOnEscape);
     return () => document.removeEventListener('keydown', closeOnEscape);
   }, [menuOpen]);
+  useEffect(() => {
+    const query = searchQuery.trim();
+    if (!admin || query.length < 2 || (!canReadAcademics && !canReadUsers)) {
+      setSearchResults([]);
+      setSearchError('');
+      setSearchLoading(false);
+      return;
+    }
+    let active = true;
+    const timer = window.setTimeout(() => {
+      setSearchLoading(true);
+      setSearchError('');
+      setSearchResults([]);
+      adminSearch(query).then((data: AdminSearchResults) => {
+        if (!active) return;
+        const results = [
+          ...data.classes.map((schoolClass) => ({
+            key: `class-${schoolClass._id}`, kind: 'Class', title: schoolClass.name,
+            subtitle: schoolClass.level, href: `/admin/classes/${encodeURIComponent(schoolClass._id)}`
+          })),
+          ...data.students.map((student) => ({
+            key: `student-${student._id}`, kind: 'Student', title: `${student.userId.firstName} ${student.userId.lastName}`,
+            subtitle: `${student.admissionNumber}${student.classId ? ` · ${student.classId.name}` : ''}`,
+            href: `/admin/student-profiles?studentId=${encodeURIComponent(student._id)}`
+          })),
+          ...data.staff.map((member) => ({
+            key: `staff-${member._id}`, kind: 'Staff', title: `${member.userId.firstName} ${member.userId.lastName}`,
+            subtitle: `${member.jobTitle} · ${member.employeeNumber}`,
+            href: `/admin/users/${encodeURIComponent(member.userId._id)}`
+          }))
+        ];
+        const normalizedQuery = query.toLowerCase();
+        results.sort((first, second) => {
+          const firstRank = first.title.toLowerCase().startsWith(normalizedQuery) ? 0 : 1;
+          const secondRank = second.title.toLowerCase().startsWith(normalizedQuery) ? 0 : 1;
+          return firstRank - secondRank || first.title.localeCompare(second.title);
+        });
+        setSearchResults(results.slice(0, 12));
+      }).catch((searchFailure) => {
+        if (active) setSearchError(searchFailure instanceof Error ? searchFailure.message : 'Unable to search school records');
+      }).finally(() => {
+        if (active) setSearchLoading(false);
+      });
+    }, 250);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [admin, canReadAcademics, canReadUsers, searchQuery]);
   const officeLabels: Record<string, string> = {
     super_admin: 'Super Admin',
     admin: 'Admin',
@@ -174,13 +217,32 @@ function AuthenticatedLayout({ user, schoolLogo }: { user: SessionUser; schoolLo
     pta_executive: 'Parent Executive'
   };
   const officeLabel = (name: string) => officeLabels[name] ?? name.replace(/_/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
-  const adminNavGroups: Array<[string, Array<[string, string]>]> = [
-    ['COMMAND & OVERVIEW', [['Dashboard', '/admin'] as [string, string], ['Live Alerts', '/admin/attendance'] as [string, string]]],
-    ['PEOPLE & ACCESS', navigationLinks.filter(([, path]) => ['/admin/users', '/admin/student-profiles', '/admin/guardians', '/admin/staff-contacts', '/admin/registers'].includes(path)).map(([label, path]) => [label, path] as [string, string])],
-    ['ACADEMICS & WELFARE', navigationLinks.filter(([, path]) => ['/admin/academics', '/admin/report-cards', '/admin/finance/gating', '/admin/attendance', '/admin/welfare/health', '/admin/welfare/conduct'].includes(path)).map(([label, path]) => [label, path] as [string, string])],
-    ['FINANCE & FEES', navigationLinks.filter(([, path]) => ['/admin/finance', '/admin/finance/bank-account', '/admin/admissions'].includes(path)).map(([label, path]) => [label, path] as [string, string])],
-    ['OPERATIONS', navigationLinks.filter(([, path]) => ['/support', '/operations/inventory', '/operations/maintenance', '/operations/staff-attendance'].includes(path)).map(([label, path]) => [label, path] as [string, string])]
+  const navGroups: Array<[string, string[]]> = [
+    ['OVERVIEW', ['/admin']],
+    ['PEOPLE & ACCESS', ['/admin/student-profiles', '/admin/students', '/admin/registers', '/admin/staff-contacts', '/admin/users', '/admin/audit-logs', '/admin/guardians', '/admin/admissions']],
+    ['ACADEMICS & ATTENDANCE', ['/admin/academics', '/admin/report-cards', '/admin/attendance', '/admin/attendance-notifications']],
+    ['FINANCE & FEES', ['/admin/finance', '/admin/finance/bank-account', '/admin/finance/gating']],
+    ['STUDENT WELFARE', ['/admin/welfare/health', '/admin/welfare/conduct']],
+    ['OPERATIONS & REPORTING', ['/admin/staff-clock-settings', '/operations/staff-attendance', '/operations/inventory', '/operations/maintenance', '/operations/time-clock', '/support', '/admin/reports', '/content-management']]
   ];
+  const canAccessAdminPath = (path: string) => {
+    if (path === '/support') return permissions.includes('support:manage') || permissions.includes('support:assigned');
+    if (path === '/operations/inventory') return permissions.includes('inventory:read') || permissions.includes('inventory:manage');
+    if (path === '/operations/maintenance') return permissions.includes('maintenance:submit') || permissions.includes('maintenance:manage');
+    if (path === '/operations/time-clock') return permissions.includes('staff:clock');
+    if (path === '/operations/staff-attendance') return permissions.includes('staff:attendance:read');
+    if (path === '/admin/admissions') return permissions.includes('admissions:manage');
+    if (path === '/admin/guardians') return permissions.includes('guardians:manage');
+    if (path === '/content-management') return canManageSchoolContent;
+    return true;
+  };
+  const adminNavGroups: Array<[string, Array<[string, string]>]> = navGroups.map(([title, paths]) => [
+    title,
+    paths.flatMap((path) => {
+      const link = navigationLinks.find(([, candidate]) => candidate === path);
+      return link && canAccessAdminPath(path) ? [[link[0], link[1]] as [string, string]] : [];
+    })
+  ]);
   const officeModePriority = ['super_admin', 'admin', 'bursar', 'teacher', 'registrar'];
   const availableOfficeModes = [...(user.officeModes ?? [])].sort((first, second) => {
     const firstPriority = officeModePriority.indexOf(first);
@@ -188,7 +250,10 @@ function AuthenticatedLayout({ user, schoolLogo }: { user: SessionUser; schoolLo
     return (firstPriority < 0 ? officeModePriority.length : firstPriority) - (secondPriority < 0 ? officeModePriority.length : secondPriority) || first.localeCompare(second);
   });
   const pageTitle = navigationLinks.find(([, path]) => path === location.pathname)?.[0]
-    ?? (location.pathname.startsWith('/admin/users/') ? 'Account details' : 'Dashboard');
+    ?? (location.pathname.startsWith('/admin/users/') ? 'Account details'
+      : location.pathname.startsWith('/admin/classes/') ? 'Class profile'
+        : location.pathname.startsWith('/admin/finance/') ? 'Finance'
+          : location.pathname.startsWith('/admin/student-profiles') ? 'Student profiles' : 'Dashboard');
   return <main className={`portal-shell${menuOpen ? '' : ' nav-collapsed'}`}>
     <aside id="portal-navigation">
       <div className="sidebar-top">
@@ -213,17 +278,59 @@ function AuthenticatedLayout({ user, schoolLogo }: { user: SessionUser; schoolLo
           <div className="portal-header-actions">
             {availableOfficeModes.length > 0 && <label className="portal-view-switch"><span className="portal-view-icon" aria-hidden="true">▦</span><span className="portal-view-copy"><small>WORKSPACE</small><strong>{user.officeMode ? `Previewing ${officeLabel(user.officeMode)}` : roles.includes('super_admin') ? 'Super Admin access' : 'My access'}</strong></span><select aria-label="Switch workspace view" value={user.officeMode ?? ''} onChange={(event) => changeMode(event.target.value)}><option value="">{roles.includes('super_admin') ? 'My access · Super Admin' : 'My access'}</option>{availableOfficeModes.map((mode) => <option key={mode} value={mode}>{officeLabel(mode)} dashboard</option>)}</select><span className="portal-view-chevron" aria-hidden="true">⌄</span></label>}
             {user.officeMode && <span className="office-preview-status" role="status">Read-only preview</span>}
-            {admin && <><label className="portal-search"><span aria-hidden="true">⌕</span><input aria-label="Search" placeholder="Search" /></label><select className="portal-admin-role-filter" aria-label="Filter by role"><option>All Roles</option></select>{!user.officeMode && <><Link className="header-primary-action" to="/admin/users">+ Add Staff Member</Link><button className="header-secondary-action" type="button">Bulk import</button></>}</>}
+            {admin && <>{(canReadAcademics || canReadUsers) && <div className="portal-search-wrap" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setSearchOpen(false); }}>
+              <label className="portal-search"><span aria-hidden="true">⌕</span><input aria-label="Search students, staff, and classes" aria-controls="admin-search-results" aria-expanded={searchOpen} aria-autocomplete="list" role="combobox" value={searchQuery} placeholder="Search school..." onFocus={() => setSearchOpen(true)} onChange={(event) => { setSearchQuery(event.target.value); setSearchOpen(true); }} onKeyDown={(event) => {
+                if (event.key === 'Escape') setSearchOpen(false);
+                if (event.key === 'Enter' && searchResults[0]) { navigate(searchResults[0].href); setSearchOpen(false); setSearchQuery(''); }
+              }} /></label>
+              {searchOpen && searchQuery.trim().length >= 2 && <div className="admin-search-results" id="admin-search-results" role="listbox" aria-label="School record search results" aria-busy={searchLoading}>
+                {searchLoading ? <p role="status">Searching school records...</p>
+                  : searchError ? <p className="admin-search-error" role="alert">{searchError}</p>
+                    : searchResults.length ? searchResults.map((result) => <Link key={result.key} role="option" aria-selected={false} to={result.href} onClick={() => { setSearchOpen(false); setSearchQuery(''); }}><small>{result.kind}</small><strong>{result.title}</strong><span>{result.subtitle}</span></Link>)
+                      : <p>{searchQuery.trim().length < 2 ? 'Enter at least two characters.' : 'No matching records found.'}</p>}
+              </div>}
+            </div>}
+              {!user.officeMode && permissions.includes('users:manage') && <><Link className="header-primary-action" to="/admin/users#add-staff">+ Add Staff Member</Link><Link className="header-secondary-action" to="/admin/users#staff-import">Import staff</Link></>}
+            </>}
             <span className="header-avatar" title={`${user.firstName} ${user.lastName}`}>{user.firstName[0]}{user.lastName[0]}</span>
           </div>
         </div>
       </header>
-      <Outlet />
+      <fieldset className="portal-workspace-controls" disabled={Boolean(user.officeMode)}>
+        {user.officeMode && <legend>Read-only office preview</legend>}
+        <Outlet />
+      </fieldset>
     </section>
   </main>;
 }
 
 type DashboardModule = [string, string, string, string];
+
+function adminModuleAvailable(path: string, permissions: string[]) {
+  const has = (permission: string) => permissions.includes(permission);
+  if (path === '/admin/student-profiles') return has('academics:read');
+  if (path === '/admin/students') return has('academics:enroll');
+  if (path === '/admin/academics') return has('academics:manage');
+  if (path === '/admin/users') return has('users:read');
+  if (path === '/admin/staff-contacts') return has('users:read');
+  if (path === '/admin/audit-logs') return has('audit:read');
+  if (path === '/admin/attendance-notifications') return has('attendance:notifications:manage');
+  if (path === '/admin/admissions') return has('admissions:manage');
+  if (path === '/admin/guardians') return has('guardians:manage');
+  if (path === '/admin/attendance') return has('records:read');
+  if (path === '/operations/staff-attendance') return has('staff:attendance:read');
+  if (path === '/admin/staff-clock-settings') return has('staff:clock:manage');
+  if (path === '/admin/welfare/health') return has('welfare:health:read') || has('welfare:health:manage');
+  if (path === '/admin/welfare/conduct') return has('welfare:conduct:read') || has('welfare:conduct:manage');
+  if (path === '/support') return has('support:manage') || has('support:assigned');
+  if (path === '/operations/inventory') return has('inventory:read') || has('inventory:manage');
+  if (path === '/operations/maintenance') return has('maintenance:submit') || has('maintenance:manage');
+  if (path === '/admin/report-cards') return has('records:publish');
+  if (path === '/admin/finance/gating') return has('finance:gating:manage');
+  if (path === '/admin/finance') return has('finance:read') || has('finance:manage');
+  if (path === '/admin/reports') return has('reports:read');
+  return false;
+}
 
 function DashboardPage({ kind, permissions = [] }: { kind: 'student' | 'staff' | 'admin' | 'bursar' | 'registrar'; permissions?: string[] }) {
   const copy = {
@@ -238,21 +345,27 @@ function DashboardPage({ kind, permissions = [] }: { kind: 'student' | 'staff' |
     staff: [['Attendance', '/staff/attendance', 'CLASSROOM', 'Open class registers and attendance.'], ['Assignments', '/staff/assignments', 'LEARNING', 'Manage learning tasks and submissions.'], ['Grades', '/staff/grades', 'RECORDS', 'Enter and review student grades.'], ['CBT', '/staff/cbt', 'ASSESSMENTS', 'Manage computer-based tests.']],
     bursar: [['Fee structures', '/bursar/fees', 'FINANCE', 'Configure approved school fees.'], ['Invoices', '/bursar/invoices', 'ACCOUNTS', 'Create and review student invoices.'], ['Payments', '/bursar/payments', 'RECONCILIATION', 'Review receipts and payment status.'], ['Inventory', '/operations/inventory', 'ASSETS', 'Track school assets and supplies.'], ['Maintenance', '/operations/maintenance', 'FACILITIES', 'Submit and follow repair requests.']],
     registrar: [['Students', '/registrar/students', 'ENROLMENT', 'Maintain student records.'], ['Staff', '/registrar/staff', 'PEOPLE', 'Maintain staff profiles.'], ['Classes', '/registrar/classes', 'ACADEMICS', 'Review classes and assignments.'], ['Academic records', '/registrar/records', 'RECORDS', 'Manage school academic records.'], ['Maintenance', '/operations/maintenance', 'FACILITIES', 'Submit and follow repair requests.']],
-    admin: [['Student profiles', '/admin/student-profiles', 'PEOPLE', 'Browse classes, student progress, fees, and school contacts.'], ['Users & roles', '/admin/users', 'PEOPLE', 'Manage accounts and access.'], ['Attendance pulse', '/admin/attendance', 'OPERATIONS', 'Review daily class attendance and absence alerts.'], ['Staff clock-in log', '/operations/staff-attendance', 'STAFF OPERATIONS', 'Monitor active shifts and recent arrivals.'], ['Staff clock settings', '/admin/staff-clock-settings', 'STAFF OPERATIONS', 'Enable staff clock-in and configure automatic clock-out.'], ['Health log', '/admin/welfare/health', 'STUDENT WELFARE', 'Review protected clinic records.'], ['Conduct & commendations', '/admin/welfare/conduct', 'STUDENT WELFARE', 'Review behavior and recognition records.'], ['Support desk', '/support', 'OPERATIONS', 'Review, assign, and resolve community submissions.'], ['Inventory', '/operations/inventory', 'ASSETS', 'Track school property, stock, and usage.'], ['Maintenance', '/operations/maintenance', 'FACILITIES', 'Approve repairs and record costs.'], ['Academics', '/admin/academics', 'LEARNING', 'Open classes, subjects, and school years.'], ['Finance', '/admin/finance', 'OPERATIONS', 'Review fees and payment records.'], ['Reports', '/admin/reports', 'INSIGHTS', 'Open school reporting tools.']]
+    admin: [['Student profiles', '/admin/student-profiles', 'PEOPLE', 'Browse classes, student progress, fees, and school contacts.'], ['Student enrollment', '/admin/students', 'PEOPLE', 'Enroll students into the school roster.'], ['Users & roles', '/admin/users', 'PEOPLE', 'Manage accounts and access.'], ['Admissions inquiries', '/admin/admissions', 'PEOPLE', 'Review prospective families and follow-up.'], ['Guardian contacts', '/admin/guardians', 'PEOPLE', 'Review and update student guardian contacts.'], ['Attendance pulse', '/admin/attendance', 'OPERATIONS', 'Review daily class attendance and absence alerts.'], ['Absence notifications', '/admin/attendance-notifications', 'ATTENDANCE FOLLOW-UP', 'Configure notification channels and review delivery outcomes.'], ['Staff clock-in log', '/operations/staff-attendance', 'STAFF OPERATIONS', 'Monitor active shifts and recent arrivals.'], ['Staff clock settings', '/admin/staff-clock-settings', 'STAFF OPERATIONS', 'Enable staff clock-in and configure automatic clock-out.'], ['Health log', '/admin/welfare/health', 'STUDENT WELFARE', 'Review protected clinic records.'], ['Conduct & commendations', '/admin/welfare/conduct', 'STUDENT WELFARE', 'Review behavior and recognition records.'], ['Support desk', '/support', 'OPERATIONS', 'Review, assign, and resolve community submissions.'], ['Inventory', '/operations/inventory', 'ASSETS', 'Track school property, stock, and usage.'], ['Maintenance', '/operations/maintenance', 'FACILITIES', 'Approve repairs and record costs.'], ['Academics', '/admin/academics', 'LEARNING', 'Open classes, subjects, and school years.'], ['Finance', '/admin/finance', 'OPERATIONS', 'Review fees and payment records.'], ['Reports', '/admin/reports', 'INSIGHTS', 'Open school reporting tools.']]
   };
   const modules = kind === 'admin'
-    ? moduleSets.admin.filter(([, path]) => path !== '/admin/student-profiles' || permissions.includes('academics:read'))
+    ? moduleSets.admin.filter(([, path]) => adminModuleAvailable(path, permissions))
+    : kind === 'bursar'
+    ? moduleSets.bursar.filter(([, path]) => path.startsWith('/bursar/')
+      ? permissions.includes('finance:read') || permissions.includes('finance:manage')
+      : path === '/operations/inventory'
+        ? permissions.includes('inventory:read') || permissions.includes('inventory:manage')
+        : permissions.includes('maintenance:submit') || permissions.includes('maintenance:manage'))
     : kind === 'staff'
     ? [
       ...moduleSets.staff.filter(([, path]) => path === '/staff/attendance' || path === '/staff/assignments' || path === '/staff/grades' ? permissions.includes('records:read') : permissions.includes('cbt:read')),
       ...(permissions.includes('support:manage') || permissions.includes('support:assigned') ? [['Support desk', '/support', 'SCHOOL COMMUNITY', 'Review assigned concerns and follow-up actions.'] as DashboardModule] : []),
-      ...(permissions.includes('inventory:read') ? [['Inventory', '/operations/inventory', 'ASSETS', 'View equipment and stock records.'] as DashboardModule] : []),
-      ...(permissions.includes('maintenance:submit') ? [['Maintenance', '/operations/maintenance', 'FACILITIES', 'Report repairs and review request status.'] as DashboardModule] : []),
+      ...(permissions.includes('inventory:read') || permissions.includes('inventory:manage') ? [['Inventory', '/operations/inventory', 'ASSETS', 'View equipment and stock records.'] as DashboardModule] : []),
+      ...(permissions.includes('maintenance:submit') || permissions.includes('maintenance:manage') ? [['Maintenance', '/operations/maintenance', 'FACILITIES', permissions.includes('maintenance:manage') ? 'Manage requests and approvals.' : 'Report repairs and review request status.'] as DashboardModule] : []),
       ...(permissions.includes('staff:clock') ? [['My time clock', '/operations/time-clock', 'STAFF OPERATIONS', 'Clock in and review your recent shifts.'] as DashboardModule] : []),
       ...(permissions.includes('staff:attendance:read') ? [['Staff clock-in log', '/operations/staff-attendance', 'STAFF OPERATIONS', 'View active shifts and recent staff arrivals.'] as DashboardModule] : []),
       ...(permissions.includes('attendance:notifications:manage') ? [['Absence notifications', '/staff/attendance-notifications', 'ATTENDANCE FOLLOW-UP', 'Configure notification channels and review delivery outcomes.'] as DashboardModule] : []),
-      ...(permissions.includes('welfare:health:read') ? [['Health log', '/staff/welfare/health', 'STUDENT WELFARE', 'Review authorized student clinic records.'] as DashboardModule] : []),
-      ...(permissions.includes('welfare:conduct:read') ? [['Conduct & commendations', '/staff/welfare/conduct', 'STUDENT WELFARE', 'Review records in your authorized class scope.'] as DashboardModule] : []),
+      ...(permissions.includes('welfare:health:read') || permissions.includes('welfare:health:manage') ? [['Health log', '/staff/welfare/health', 'STUDENT WELFARE', 'Review authorized student clinic records.'] as DashboardModule] : []),
+      ...(permissions.includes('welfare:conduct:read') || permissions.includes('welfare:conduct:manage') ? [['Conduct & commendations', '/staff/welfare/conduct', 'STUDENT WELFARE', 'Review records in your authorized class scope.'] as DashboardModule] : []),
       ...(permissions.includes('academics:enroll') ? [['Student register', '/staff/students', 'ENROLMENT', 'Register students in your authorized classes.'] as DashboardModule] : []),
       ...(permissions.includes('records:publish') ? [['Report cards', '/staff/report-cards', 'ACADEMIC RECORDS', 'Review and publish student report cards.'] as DashboardModule] : [])
     ]
@@ -356,18 +469,18 @@ export function App() {
       <Route path="/register" element={<Navigate to="/login" replace />} />
     </Route>
     <Route element={<ProtectedRoute user={user} schoolLogo={schoolLogo} authReady={authReady} />}>
-      <Route path="/support" element={<SupportDesk user={user!} />} />
+      <Route path="/support" element={<SupportDesk user={{ ...user!, roles: activeRoles(user) }} />} />
       <Route path="/family/welfare" element={<StudentWelfareWorkspace view="family" />} />
       <Route path="/account/contact" element={<ContactProfileWorkspace />} />
     </Route>
     <Route element={<ProtectedRoute user={user} roles={['parent']} schoolLogo={schoolLogo} authReady={authReady} />}>
       <Route path="/family/fees" element={<StudentFeesPage />} />
     </Route>
-    <Route element={<PermissionRoute user={user} permission="inventory:read" schoolLogo={schoolLogo} authReady={authReady} />}>
-      <Route path="/operations/inventory" element={<FacilitiesWorkspace view="inventory" user={user!} />} />
+    <Route element={<PermissionRoute user={user} permission={['inventory:read', 'inventory:manage']} schoolLogo={schoolLogo} authReady={authReady} />}>
+      <Route path="/operations/inventory" element={<FacilitiesWorkspace view="inventory" user={{ ...user!, roles: activeRoles(user) }} />} />
     </Route>
-    <Route element={<PermissionRoute user={user} permission="maintenance:submit" schoolLogo={schoolLogo} authReady={authReady} />}>
-      <Route path="/operations/maintenance" element={<FacilitiesWorkspace view="maintenance" user={user!} />} />
+    <Route element={<PermissionRoute user={user} permission={['maintenance:submit', 'maintenance:manage']} schoolLogo={schoolLogo} authReady={authReady} />}>
+      <Route path="/operations/maintenance" element={<FacilitiesWorkspace view="maintenance" user={{ ...user!, roles: activeRoles(user) }} />} />
     </Route>
     <Route element={<PermissionRoute user={user} permission="staff:clock" schoolLogo={schoolLogo} authReady={authReady} />}>
       <Route path="/operations/time-clock" element={<MyStaffClockWorkspace />} />
@@ -375,8 +488,8 @@ export function App() {
     <Route element={<PermissionRoute user={user} permission="staff:attendance:read" schoolLogo={schoolLogo} authReady={authReady} />}>
       <Route path="/operations/staff-attendance" element={<StaffAttendanceWorkspace />} />
     </Route>
-    <Route element={<PermissionRoute user={user} permission="content:manage" schoolLogo={schoolLogo} authReady={authReady} />}>
-      <Route path="/content-management" element={<ContentManagement user={user!} settings={settings} onSettingsChange={setSettings} schoolLogo={schoolLogo} onLogoChange={setSchoolLogo} />} />
+    <Route element={<PermissionRoute user={user} permission={['content:manage', 'media:manage']} schoolLogo={schoolLogo} authReady={authReady} />}>
+      <Route path="/content-management" element={<ContentManagement user={{ ...user!, roles: activeRoles(user) }} settings={settings} onSettingsChange={setSettings} schoolLogo={schoolLogo} onLogoChange={setSchoolLogo} />} />
     </Route>
     <Route element={<PermissionRoute user={user} permission="academics:manage" schoolLogo={schoolLogo} authReady={authReady} />}>
       <Route path="/academic-setup" element={<AcademicSetupPage />} />
@@ -387,7 +500,7 @@ export function App() {
       <Route path="/student/records" element={<StudentResultsPage />} />
       <Route path="/student/welfare" element={<StudentWelfareWorkspace view="family" />} />
       <Route path="/student/fees" element={<StudentFeesPage />} />
-      <Route path="/student/cbt" element={<CbtWorkspace user={user!} />} />
+      <Route path="/student/cbt" element={<CbtWorkspace user={{ ...user!, roles: activeRoles(user) }} />} />
       <Route path="/student/*" element={<PlaceholderPage />} />
     </Route>
     <Route element={<ProtectedRoute user={user} roles={['teacher', 'secretary', 'head_teacher', 'school_nurse', 'pta_executive']} schoolLogo={schoolLogo} authReady={authReady} />}>
@@ -405,7 +518,7 @@ export function App() {
         <Route path="/staff/students" element={<StudentEnrollmentPage />} />
       </Route>
       <Route element={<PermissionGate user={user} permission="cbt:read" />}>
-        <Route path="/staff/cbt" element={<CbtWorkspace user={user!} />} />
+        <Route path="/staff/cbt" element={<CbtWorkspace user={{ ...user!, roles: activeRoles(user) }} />} />
       </Route>
       <Route element={<PermissionGate user={user} permission="records:publish" />}>
         <Route path="/staff/report-cards" element={<RegistrarRecordsPage />} />
@@ -413,11 +526,11 @@ export function App() {
       <Route element={<PermissionGate user={user} permission="attendance:notifications:manage" />}>
         <Route path="/staff/attendance-notifications" element={<AbsenceNotificationSettings />} />
       </Route>
-      <Route element={<PermissionGate user={user} permission="welfare:health:read" />}>
-        <Route path="/staff/welfare/health" element={<StudentWelfareWorkspace view="health" user={user!} />} />
+      <Route element={<PermissionGate user={user} permission={['welfare:health:read', 'welfare:health:manage']} />}>
+        <Route path="/staff/welfare/health" element={<StudentWelfareWorkspace view="health" user={{ ...user!, roles: activeRoles(user) }} />} />
       </Route>
-      <Route element={<PermissionGate user={user} permission="welfare:conduct:read" />}>
-        <Route path="/staff/welfare/conduct" element={<StudentWelfareWorkspace view="conduct" user={user!} />} />
+      <Route element={<PermissionGate user={user} permission={['welfare:conduct:read', 'welfare:conduct:manage']} />}>
+        <Route path="/staff/welfare/conduct" element={<StudentWelfareWorkspace view="conduct" user={{ ...user!, roles: activeRoles(user) }} />} />
       </Route>
       <Route element={<PermissionGate user={user} permission="admissions:manage" />}>
         <Route path="/staff/admissions" element={<AdmissionsInquiryWorkspace />} />
@@ -429,9 +542,11 @@ export function App() {
     </Route>
     <Route element={<ProtectedRoute user={user} roles={['bursar']} schoolLogo={schoolLogo} authReady={authReady} />}>
       <Route path="/bursar" element={<DashboardPage kind="bursar" permissions={permissionNames(user)} />} />
-      <Route path="/bursar/fees" element={<BursarFinancePage view="fees" />} />
-      <Route path="/bursar/invoices" element={<BursarFinancePage view="invoices" />} />
-      <Route path="/bursar/payments" element={<BursarFinancePage view="payments" />} />
+      <Route element={<PermissionGate user={user} permission={['finance:read', 'finance:manage']} />}>
+        <Route path="/bursar/fees" element={<BursarFinancePage view="fees" {...getFinancePermissions(permissionNames(user))} />} />
+        <Route path="/bursar/invoices" element={<BursarFinancePage view="invoices" {...getFinancePermissions(permissionNames(user))} />} />
+        <Route path="/bursar/payments" element={<BursarFinancePage view="payments" {...getFinancePermissions(permissionNames(user))} />} />
+      </Route>
       <Route path="/bursar/*" element={<PlaceholderPage />} />
     </Route>
     <Route element={<ProtectedRoute user={user} roles={['registrar']} schoolLogo={schoolLogo} authReady={authReady} />}>
@@ -448,7 +563,7 @@ export function App() {
         <Route path="/admin/staff-clock-settings" element={<StaffClockSettingsWorkspace />} />
       </Route>
       <Route element={<PermissionGate user={user} permission="records:read" />}>
-        <Route path="/admin/attendance" element={<AttendanceCommandWorkspace />} />
+        <Route path="/admin/attendance" element={<AttendanceCommandWorkspace canReadAcademics={permissionNames(user).includes('academics:read')} />} />
       </Route>
       <Route element={<PermissionGate user={user} permission="attendance:notifications:manage" />}>
         <Route path="/admin/attendance-notifications" element={<AbsenceNotificationSettings />} />
@@ -465,11 +580,11 @@ export function App() {
       <Route element={<PermissionGate user={user} permission="audit:read" />}>
         <Route path="/admin/audit-logs" element={<AuditLogWorkspace />} />
       </Route>
-      <Route element={<PermissionGate user={user} permission="welfare:health:read" />}>
-        <Route path="/admin/welfare/health" element={<StudentWelfareWorkspace view="health" user={user!} />} />
+      <Route element={<PermissionGate user={user} permission={['welfare:health:read', 'welfare:health:manage']} />}>
+        <Route path="/admin/welfare/health" element={<StudentWelfareWorkspace view="health" user={{ ...user!, roles: activeRoles(user) }} />} />
       </Route>
-      <Route element={<PermissionGate user={user} permission="welfare:conduct:read" />}>
-        <Route path="/admin/welfare/conduct" element={<StudentWelfareWorkspace view="conduct" user={user!} />} />
+      <Route element={<PermissionGate user={user} permission={['welfare:conduct:read', 'welfare:conduct:manage']} />}>
+        <Route path="/admin/welfare/conduct" element={<StudentWelfareWorkspace view="conduct" user={{ ...user!, roles: activeRoles(user) }} />} />
       </Route>
       <Route element={<PermissionGate user={user} permission="finance:gating:manage" />}>
         <Route path="/admin/finance/gating" element={<ResultGatingSettings />} />
@@ -478,13 +593,14 @@ export function App() {
         <Route path="/admin/report-cards" element={<RegistrarRecordsPage />} />
       </Route>
       <Route element={<PermissionGate user={user} permission="academics:read" />}>
+        <Route path="/admin/classes/:classId" element={<ClassProfileWorkspace user={{ ...user!, roles: activeRoles(user) }} />} />
         <Route path="/admin/student-profiles" element={<StudentDirectoryWorkspace user={{ ...user!, roles: activeRoles(user) }} />} />
       </Route>
       <Route element={<PermissionGate user={user} permission="users:read" />}>
         <Route path="/admin/registers" element={<RegistersWorkspace />} />
         <Route path="/admin/registers/:role" element={<RegistersWorkspace />} />
-        <Route path="/admin/users" element={<UserRoleManagement />} />
-        <Route path="/admin/users/:id" element={<UserAccountDetails user={{ ...user!, roles: activeRoles(user) }} canManage={permissionNames(user).includes('users:manage')} />} />
+        <Route path="/admin/users" element={<UserRoleManagement canManageUsers={!user?.officeMode && permissionNames(user).includes('users:manage')} />} />
+        <Route path="/admin/users/:id" element={<UserAccountDetails user={{ ...user!, roles: activeRoles(user) }} canManage={!user?.officeMode && permissionNames(user).includes('users:manage')} />} />
       </Route>
       <Route element={<PermissionGate user={user} permission="academics:enroll" />}>
         <Route path="/admin/students" element={<StudentEnrollmentPage />} />
@@ -492,11 +608,11 @@ export function App() {
       <Route element={<PermissionGate user={user} permission="academics:manage" />}>
         <Route path="/admin/academics" element={<AcademicSetupPage />} />
       </Route>
-      <Route element={<PermissionGate user={user} permission="finance:read" />}>
-        <Route path="/admin/finance" element={<BursarFinancePage view="invoices" />} />
-        <Route path="/admin/finance/fees" element={<BursarFinancePage view="fees" />} />
-        <Route path="/admin/finance/invoices" element={<BursarFinancePage view="invoices" />} />
-        <Route path="/admin/finance/payments" element={<BursarFinancePage view="payments" />} />
+      <Route element={<PermissionGate user={user} permission={['finance:read', 'finance:manage']} />}>
+        <Route path="/admin/finance" element={<BursarFinancePage view="invoices" {...getFinancePermissions(permissionNames(user))} />} />
+        <Route path="/admin/finance/fees" element={<BursarFinancePage view="fees" {...getFinancePermissions(permissionNames(user))} />} />
+        <Route path="/admin/finance/invoices" element={<BursarFinancePage view="invoices" {...getFinancePermissions(permissionNames(user))} />} />
+        <Route path="/admin/finance/payments" element={<BursarFinancePage view="payments" {...getFinancePermissions(permissionNames(user))} />} />
       </Route>
       {roleNames(user).includes('super_admin') && <Route path="/admin/finance/bank-account" element={<SchoolBankAccountSettings settings={settings} onSettingsChange={setSettings} />} />}
       <Route element={<PermissionGate user={user} permission="reports:read" />}>

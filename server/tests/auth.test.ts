@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createAccessToken, readAccessToken } from '../src/services/tokens.js';
-import { hasEffectivePermission, isReadOnlyOfficeModeMethod, mayAccessWhilePasswordChangeRequired, mayPreviewOffice } from '../src/middleware/auth.js';
+import { hasAnyEffectivePermission, hasEffectivePermission, isReadOnlyOfficeModeMethod, mayAccessWhilePasswordChangeRequired, mayPreviewOffice } from '../src/middleware/auth.js';
 import { isInitialAdminSetupKeyValid } from '../src/routes/auth.js';
 
 describe('access tokens', () => {
@@ -49,5 +49,11 @@ describe('access tokens', () => {
     expect(hasEffectivePermission(['finance:invoice:submit'], 'finance:invoice:submit', ['finance:read'])).toBe(false);
     expect(hasEffectivePermission(['finance:invoice:submit'], 'finance:invoice:submit', ['finance:invoice:submit'])).toBe(true);
     expect(hasEffectivePermission(['finance:invoice:submit'], 'finance:manage', ['finance:manage'])).toBe(false);
+  });
+
+  it('allows any explicitly granted permission while respecting the office-mode ceiling', () => {
+    expect(hasAnyEffectivePermission(['inventory:manage'], ['inventory:read', 'inventory:manage'])).toBe(true);
+    expect(hasAnyEffectivePermission(['inventory:manage'], ['inventory:read', 'inventory:manage'], ['inventory:read'])).toBe(false);
+    expect(hasAnyEffectivePermission(['inventory:read'], ['inventory:read', 'inventory:manage'], ['inventory:read'])).toBe(true);
   });
 });
