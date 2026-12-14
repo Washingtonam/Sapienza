@@ -218,6 +218,521 @@ body {
   background: var(--color-header-surface);
 }
 
+/* Sacred Ivory & Deep Emerald administrative shell */
+:root[data-school-theme] .portal-shell {
+  grid-template-columns: 248px minmax(0, 1fr);
+  background: #F8F9F7;
+}
+:root[data-school-theme] .portal-shell.nav-collapsed {
+  grid-template-columns: 76px minmax(0, 1fr);
+}
+:root[data-school-theme] .portal-shell aside {
+  min-height: 100vh;
+  padding: 16px 14px 18px;
+  background: #FFFFFF;
+  border-right: 1px solid #E2E8F0;
+  box-shadow: none;
+}
+:root[data-school-theme] .portal-shell aside .brand strong {
+  font-size: 11px;
+  letter-spacing: 0;
+  line-height: 1.25;
+}
+:root[data-school-theme] .portal-shell aside .brand span {
+  margin-top: 2px;
+  font-size: 10px;
+  letter-spacing: 0;
+  opacity: 1;
+}
+:root[data-school-theme] .portal-shell .sidebar-top {
+  min-height: 54px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #F1F5F9;
+}
+:root[data-school-theme] .portal-brand-logo,
+:root[data-school-theme] .portal-brand-mark {
+  width: 34px;
+  height: 34px;
+  flex-basis: 34px;
+  border: 1px solid #E2E8F0;
+  border-radius: 8px;
+  background: #FFFFFF;
+}
+:root[data-school-theme] .portal-shell .sidebar-toggle {
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  flex-basis: 34px;
+  border: 0;
+  border-radius: 7px;
+  color: #64748B;
+  font-size: 18px;
+}
+:root[data-school-theme] .side-nav-group {
+  display: grid;
+  gap: 2px;
+  margin: 10px 0 4px;
+}
+:root[data-school-theme] .nav-group-title {
+  margin: 8px 8px 5px;
+  color: #64748B;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .09em;
+}
+:root[data-school-theme] .portal-shell .side-links a {
+  min-height: 38px;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 7px;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 500;
+  text-decoration: none;
+}
+:root[data-school-theme] .portal-shell .side-links a:hover {
+  background: #F8FAFC;
+  color: #15803D;
+}
+:root[data-school-theme] .portal-shell .side-links a.active {
+  background: #DCFCE7;
+  color: #166534;
+  border: 0;
+  font-weight: 700;
+}
+:root[data-school-theme] .nav-icon {
+  width: 18px;
+  color: #64748B;
+  font-size: 13px;
+  text-align: center;
+}
+:root[data-school-theme] .side-links a.active .nav-icon {
+  color: #15803D;
+}
+:root[data-school-theme] .portal-shell .signout {
+  margin-top: auto;
+  border: 0;
+  border-radius: 7px;
+  color: #475569;
+  font-size: 12px;
+}
+:root[data-school-theme] .portal-content {
+  max-width: none;
+  width: 100%;
+  padding: 0 28px 38px;
+  background: #F8F9F7;
+}
+:root[data-school-theme] .portal-content header.portal-page-header {
+  height: 64px;
+  margin: 0 -28px 24px;
+  padding: 10px 28px;
+  border: 0;
+  border-bottom: 1px solid #E2E8F0;
+  background: #FFFFFF;
+}
+:root[data-school-theme] .portal-header-top {
+  height: 44px;
+}
+:root[data-school-theme] .portal-breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: #64748B;
+  font-size: 11px;
+  white-space: nowrap;
+}
+:root[data-school-theme] .portal-breadcrumb span {
+  color: #0F172A;
+  font-size: 12px;
+  font-weight: 700;
+}
+:root[data-school-theme] .portal-breadcrumb strong {
+  color: #64748B;
+  font-size: 9px;
+  letter-spacing: .08em;
+}
+:root[data-school-theme] .portal-breadcrumb b {
+  color: #CBD5E1;
+  font-weight: 400;
+}
+:root[data-school-theme] .portal-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+:root[data-school-theme] .portal-search {
+  display: flex;
+  align-items: center;
+  width: 170px;
+  height: 34px;
+  padding: 0 9px;
+  border: 1px solid #E2E8F0;
+  border-radius: 7px;
+  background: #FFFFFF;
+  color: #94A3B8;
+}
+:root[data-school-theme] .portal-search input {
+  width: 100%;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #0F172A;
+  font-size: 12px;
+}
+:root[data-school-theme] .portal-header-actions select,
+:root[data-school-theme] .header-primary-action,
+:root[data-school-theme] .header-secondary-action {
+  height: 34px;
+  border: 1px solid #E2E8F0;
+  border-radius: 7px;
+  background: #FFFFFF;
+  color: #475569;
+  font-size: 11px;
+  font-weight: 600;
+}
+:root[data-school-theme] .portal-header-actions select {
+  padding: 0 25px 0 9px;
+}
+:root[data-school-theme] .header-primary-action {
+  display: grid;
+  place-items: center;
+  padding: 0 12px;
+  border-color: #15803D;
+  background: #15803D;
+  color: #FFFFFF;
+  text-decoration: none;
+}
+:root[data-school-theme] .header-secondary-action {
+  padding: 0 11px;
+}
+:root[data-school-theme] .header-avatar {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border-radius: 50%;
+  background: #E2E8F0;
+  color: #475569;
+  font-size: 11px;
+  font-weight: 700;
+}
+:root[data-school-theme] .role-management-heading {
+  align-items: start;
+  margin-bottom: 18px;
+}
+:root[data-school-theme] .role-management-heading h2 {
+  margin: 0;
+  color: #0F172A;
+  font-size: 26px;
+  line-height: 1.15;
+}
+:root[data-school-theme] .role-management-heading p {
+  margin: 5px 0 0;
+  color: #64748B;
+  font-size: 13px;
+}
+:root[data-school-theme] .role-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+:root[data-school-theme] .role-kpi-grid article {
+  position: relative;
+  min-height: 112px;
+  padding: 16px;
+  border: 1px solid #E2E8F0;
+  border-radius: 12px;
+  background: #FFFFFF;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 4%);
+}
+:root[data-school-theme] .role-kpi-grid small {
+  display: block;
+  color: #64748B;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .06em;
+}
+:root[data-school-theme] .role-kpi-grid strong,
+:root[data-school-theme] .role-kpi-grid span,
+:root[data-school-theme] .role-table code {
+  font-variant-numeric: tabular-nums;
+}
+:root[data-school-theme] .role-kpi-grid strong {
+  display: block;
+  margin-top: 7px;
+  color: #0F172A;
+  font-size: 28px;
+  line-height: 1;
+}
+:root[data-school-theme] .role-kpi-grid span {
+  display: block;
+  margin-top: 8px;
+  color: #64748B;
+  font-size: 11px;
+}
+:root[data-school-theme] .role-kpi-grid b {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  color: #94A3B8;
+  font-size: 16px;
+  font-weight: 400;
+}
+:root[data-school-theme] .role-account-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  margin-bottom: 12px;
+  padding: 4px 6px;
+  border: 1px solid #E2E8F0;
+  border-radius: 9px;
+  background: #FFFFFF;
+  overflow-x: auto;
+}
+:root[data-school-theme] .role-account-tabs button {
+  min-height: 34px;
+  flex: 0 0 auto;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #64748B;
+  font-size: 12px;
+  font-weight: 600;
+}
+:root[data-school-theme] .role-account-tabs button.active {
+  background: #DCFCE7;
+  color: #166534;
+}
+:root[data-school-theme] .role-table-wrap {
+  border: 1px solid #E2E8F0;
+  border-radius: 12px;
+  background: #FFFFFF;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 4%);
+}
+:root[data-school-theme] .role-table {
+  min-width: 900px;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+:root[data-school-theme] .role-table th {
+  height: 42px;
+  padding: 10px 12px;
+  border-bottom: 1px solid #E2E8F0;
+  background: #F8FAFC;
+  color: #64748B;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+:root[data-school-theme] .role-table td {
+  height: 58px;
+  padding: 8px 12px;
+  border: 0;
+  border-bottom: 1px solid #F1F5F9;
+  color: #475569;
+  font-size: 12px;
+  vertical-align: middle;
+}
+:root[data-school-theme] .role-table tr:hover td {
+  background: #F8FAFC;
+  cursor: pointer;
+}
+:root[data-school-theme] .role-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+:root[data-school-theme] .role-table td:first-child {
+  display: table-cell;
+  min-width: 210px;
+}
+:root[data-school-theme] .role-user-avatar {
+  display: inline-grid;
+  width: 34px;
+  height: 34px;
+  margin-right: 9px;
+  place-items: center;
+  border-radius: 50%;
+  background: #DCFCE7;
+  color: #166534;
+  font-size: 11px;
+  font-weight: 700;
+  vertical-align: middle;
+}
+:root[data-school-theme] .role-user-copy {
+  display: inline-grid;
+  vertical-align: middle;
+}
+:root[data-school-theme] .role-user-copy strong {
+  color: #0F172A;
+  font-size: 12px;
+}
+:root[data-school-theme] .role-user-copy small {
+  margin-top: 2px;
+  color: #64748B;
+  font-size: 10px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+:root[data-school-theme] .role-badge-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+:root[data-school-theme] .role-badge {
+  padding: 3px 7px;
+  border-radius: 999px;
+  background: #ECFDF5;
+  color: #166534;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: capitalize;
+}
+:root[data-school-theme] .role-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: #DCFCE7;
+  color: #166534;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: capitalize;
+}
+:root[data-school-theme] .role-status.status-suspended,
+:root[data-school-theme] .role-status.status-pending {
+  background: #FEF3C7;
+  color: #92400E;
+}
+:root[data-school-theme] .role-status.status-archived {
+  background: #F1F5F9;
+  color: #64748B;
+}
+:root[data-school-theme] .role-table td > small,
+:root[data-school-theme] .role-table td > code {
+  display: block;
+}
+:root[data-school-theme] .role-table td > small {
+  margin: 0 0 2px;
+  color: #64748B;
+  font-size: 9px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+:root[data-school-theme] .role-table td > code {
+  color: #475569;
+  font-size: 10px;
+  background: transparent;
+  padding: 0;
+}
+:root[data-school-theme] .role-table-actions,
+:root[data-school-theme] .user-account-actions {
+  white-space: nowrap;
+}
+:root[data-school-theme] .role-table button,
+:root[data-school-theme] .role-table .button-link {
+  min-height: 28px;
+  margin: 0 3px 0 0;
+  padding: 5px 8px;
+  border: 1px solid #E2E8F0;
+  border-radius: 6px;
+  background: #FFFFFF;
+  color: #475569;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  text-decoration: none;
+}
+:root[data-school-theme] .role-table-controls {
+  justify-content: flex-end;
+  margin: 0 0 8px;
+}
+:root[data-school-theme] .role-table-controls label {
+  color: #64748B;
+  font-size: 11px;
+}
+:root[data-school-theme] .role-table-controls select {
+  min-width: 120px;
+  height: 32px;
+  padding: 4px 8px;
+  border: 1px solid #E2E8F0;
+  border-radius: 6px;
+  background: #FFFFFF;
+  color: #475569;
+  font-size: 11px;
+}
+:root[data-school-theme] .user-role-management {
+  display: flex;
+  flex-direction: column;
+}
+:root[data-school-theme] .role-management-heading { order: 1; }
+:root[data-school-theme] .role-kpi-grid { order: 2; }
+:root[data-school-theme] .role-account-tabs { order: 3; }
+:root[data-school-theme] .role-table-controls { order: 4; }
+:root[data-school-theme] .role-table-wrap { order: 5; }
+:root[data-school-theme] .role-pagination { order: 6; }
+:root[data-school-theme] .staff-account-section,
+:root[data-school-theme] .existing-staff-profile,
+:root[data-school-theme] .temporary-credential { order: 20; }
+:root[data-school-theme] .role-management-notice,
+:root[data-school-theme] .form-error { order: 7; }
+:root[data-school-theme] .role-pagination {
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  border: 1px solid #E2E8F0;
+  border-top: 0;
+  border-radius: 0 0 12px 12px;
+  background: #FFFFFF;
+  color: #64748B;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+:root[data-school-theme] .role-pagination nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+:root[data-school-theme] .role-pagination button {
+  min-width: 28px;
+  height: 28px;
+  padding: 0 7px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: #64748B;
+  font-size: 11px;
+}
+:root[data-school-theme] .role-pagination button.active {
+  border-color: #DCFCE7;
+  background: #DCFCE7;
+  color: #166534;
+}
+:root[data-school-theme] .staff-account-section,
+:root[data-school-theme] .existing-staff-profile,
+:root[data-school-theme] .temporary-credential {
+  border: 1px solid #E2E8F0;
+  border-radius: 12px;
+  background: #FFFFFF;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 4%);
+}
+@media (max-width: 1100px) {
+  :root[data-school-theme] .portal-header-actions .portal-search { width: 130px; }
+  :root[data-school-theme] .portal-breadcrumb span { display: none; }
+}
+@media (max-width: 900px) {
+  :root[data-school-theme] .role-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  :root[data-school-theme] .portal-header-actions select { display: none; }
+}
+
 :root[data-school-theme] .portal-content table th {
   color: var(--color-muted);
   font-size: 11px;

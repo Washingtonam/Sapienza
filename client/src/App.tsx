@@ -172,6 +172,13 @@ function AuthenticatedLayout({ user, schoolLogo }: { user: SessionUser; schoolLo
     pta_executive: 'Parent Executive'
   };
   const officeLabel = (name: string) => officeLabels[name] ?? name.replace(/_/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
+  const adminNavGroups: Array<[string, Array<[string, string]>]> = [
+    ['COMMAND & OVERVIEW', [['Dashboard', '/admin'] as [string, string], ['Live Alerts', '/admin/attendance'] as [string, string]]],
+    ['PEOPLE & ACCESS', navigationLinks.filter(([, path]) => ['/admin/users', '/admin/student-profiles', '/admin/guardians', '/admin/staff-contacts', '/admin/registers'].includes(path)).map(([label, path]) => [label, path] as [string, string])],
+    ['ACADEMICS & WELFARE', navigationLinks.filter(([, path]) => ['/admin/academics', '/admin/report-cards', '/admin/finance/gating', '/admin/attendance', '/admin/welfare/health', '/admin/welfare/conduct'].includes(path)).map(([label, path]) => [label, path] as [string, string])],
+    ['FINANCE & FEES', navigationLinks.filter(([, path]) => ['/admin/finance', '/admin/finance/bank-account', '/admin/admissions'].includes(path)).map(([label, path]) => [label, path] as [string, string])],
+    ['OPERATIONS', navigationLinks.filter(([, path]) => ['/support', '/operations/inventory', '/operations/maintenance', '/operations/staff-attendance'].includes(path)).map(([label, path]) => [label, path] as [string, string])]
+  ];
   const dashboardAbbreviations: Record<string, string> = {
     super_admin: 'SA',
     admin: 'AD',
@@ -198,12 +205,20 @@ function AuthenticatedLayout({ user, schoolLogo }: { user: SessionUser; schoolLo
       {user.officeModes && user.officeModes.length > 0 && <label className="portal-mode-switch"><span className="portal-mode-label">Dashboard view</span><span className="portal-mode-short" aria-hidden="true">{dashboardAbbreviation(user.officeMode)}</span><select aria-label="Switch dashboard view" value={user.officeMode ?? ''} onChange={(event) => changeMode(event.target.value)}><option value="">My access</option>{user.officeModes.map((mode) => <option key={mode} value={mode}>{officeLabel(mode)} dashboard</option>)}</select></label>}
       {user.officeMode && <p className="office-preview-notice" role="status">Read-only preview: {officeLabel(user.officeMode)}</p>}
       <small className="portal-role">{admin ? 'ADMINISTRATION' : bursar ? 'FINANCE OFFICE' : registrar ? 'REGISTRAR OFFICE' : roles.includes('secretary') ? 'SECRETARY OFFICE' : roles.includes('head_teacher') ? 'HEAD TEACHER' : roles.includes('school_nurse') ? 'SCHOOL NURSE' : roles.includes('pta_executive') ? 'PTA EXECUTIVE' : staff ? 'TEACHER PORTAL' : 'STUDENT PORTAL'}</small>
-      <nav className="side-links" aria-label="Portal navigation">{navigationLinks.map(([label, path]) => <Link aria-label={label} aria-current={location.pathname === path ? 'page' : undefined} title={label} className={location.pathname === path ? 'active' : ''} key={path} to={path}><span className="nav-label">{label}</span><span className="nav-short" aria-hidden="true">{label.split(/[\s&]+/).filter(Boolean).map((part) => part[0]).join('').toUpperCase()}</span></Link>)}</nav>
+            {admin ? <nav className="side-links admin-nav-groups" aria-label="Portal navigation">{adminNavGroups.map(([title, items]) => items.length > 0 && <div className="side-nav-group" key={title}><small className="nav-group-title">{title}</small>{items.map(([label, path]) => <Link aria-label={label} aria-current={location.pathname === path ? 'page' : undefined} title={label} className={location.pathname === path ? 'active' : ''} key={path} to={path}><span className="nav-icon" aria-hidden="true">{label === 'Dashboard' ? '▦' : label === 'Live Alerts' ? '◷' : '○'}</span><span className="nav-label">{label}</span><span className="nav-short" aria-hidden="true">{label.split(/[\s&]+/).filter(Boolean).map((part) => part[0]).join('').toUpperCase()}</span></Link>)}</div>)}</nav>
+        : <nav className="side-links" aria-label="Portal navigation">{navigationLinks.map(([label, path]) => <Link aria-label={label} aria-current={location.pathname === path ? 'page' : undefined} title={label} className={location.pathname === path ? 'active' : ''} key={path} to={path}><span className="nav-label">{label}</span><span className="nav-short" aria-hidden="true">{label.split(/[\s&]+/).filter(Boolean).map((part) => part[0]).join('').toUpperCase()}</span></Link>)}</nav>}
       <button className="signout" onClick={() => { localStorage.removeItem('sapienza.token'); officeModeState.setMode(''); navigate('/'); }}>Sign out</button>
     </aside>
     {menuOpen && window.matchMedia('(max-width: 700px)').matches && <button className="portal-nav-backdrop" type="button" aria-label="Close navigation" onClick={() => setMenuOpen(false)} />}
     <section className="portal-content">
-      <header><div className="portal-header-top">{!menuOpen && <button className="menu-toggle" type="button" aria-label="Open sidebar" aria-expanded={false} aria-controls="portal-navigation" onClick={() => setMenuOpen(true)}><span aria-hidden="true">☰</span></button>}<small>{user.firstName} {user.lastName}</small></div><h1>{pageTitle}</h1></header>
+      <header className="portal-page-header">
+        <div className="portal-header-top">
+          {!menuOpen && <button className="menu-toggle" type="button" aria-label="Open sidebar" aria-expanded={false} aria-controls="portal-navigation" onClick={() => setMenuOpen(true)}><span aria-hidden="true">☰</span></button>}
+          {admin ? <div className="portal-breadcrumb"><span>{settings.schoolName}</span><strong>ADMINISTRATOR</strong><b>/</b><strong>{pageTitle.toUpperCase()}</strong></div>
+            : <small>{user.firstName} {user.lastName}</small>}
+          {admin && <div className="portal-header-actions"><label className="portal-search"><span aria-hidden="true">⌕</span><input aria-label="Search" placeholder="Search" /></label><select aria-label="Filter by role"><option>All Roles</option></select><Link className="header-primary-action" to="/admin/users">+ Add Staff Member</Link><button className="header-secondary-action" type="button">Bulk import</button><span className="header-avatar" title={`${user.firstName} ${user.lastName}`}>{user.firstName[0]}{user.lastName[0]}</span></div>}
+        </div>
+      </header>
       <Outlet />
     </section>
   </main>;

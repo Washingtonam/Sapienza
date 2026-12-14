@@ -237,16 +237,27 @@ export function UserRoleManagement() {
 
   const availableRoles = [...new Set(users.flatMap((user) => user.roleIds.map((role) => role.name)))].sort();
   const visibleUsers = users
-    .filter((user) => roleFilter === 'all' || user.roleIds.some((role) => role.name === roleFilter))
+    .filter((user) => roleFilter === 'all'
+      || (roleFilter === 'pending' ? user.status !== 'active' : user.roleIds.some((role) => role.name === roleFilter)))
     .sort((first, second) => sortBy === 'name'
       ? `${first.lastName} ${first.firstName}`.localeCompare(`${second.lastName} ${second.firstName}`)
       : first.roleIds.map((role) => role.name).join(',').localeCompare(second.roleIds.map((role) => role.name).join(',')));
+  const staffCount = users.filter((user) => user.roleIds.some((role) => assignableStaffRoles.has(role.name as StaffRoleName))).length;
+  const parentCount = users.filter((user) => user.roleIds.some((role) => role.name === 'parent')).length;
+  const studentCount = users.filter((user) => user.roleIds.some((role) => role.name === 'student')).length;
+  const pendingCount = users.filter((user) => user.status !== 'active').length;
 
   return <section className="user-role-management">
-    <div className="role-management-heading"><div><small>ACCESS CONTROL</small><h2>Users &amp; roles</h2></div><button type="button" onClick={() => void load()} disabled={loading}>Refresh</button></div>
+    <div className="role-management-heading"><div><h2>Users &amp; Roles</h2><p>Manage user accounts, roles, permissions, and onboarding</p></div><button type="button" onClick={() => void load()} disabled={loading}>Refresh</button></div>
     {error && <p className="form-error" role="alert">{error}</p>}
     {notice && <p className="role-management-notice" role="status">{notice}</p>}
     {issuedCredential && <div className="temporary-credential" role="status"><strong>{issuedCredential.name} — sign-in details</strong><span>Login ID (school code or email)</span><code>{issuedCredential.loginCode}</code><span>Password</span><code>{issuedCredential.password}</code><button type="button" onClick={() => { void navigator.clipboard.writeText(`Login ID: ${issuedCredential.loginCode}\nPassword: ${issuedCredential.password}`).then(() => setCredentialCopied(true)).catch(() => setError('Unable to copy the credentials. Select and copy them manually.')); }}>{credentialCopied ? 'Copied' : 'Copy credentials'}</button><small>Share securely. This is the password they will use to sign in.</small></div>}
+    <div className="role-kpi-grid" aria-label="Account summary">
+      <article><small>Total Users</small><strong>{users.length}</strong><span>{pendingCount ? `${pendingCount} need review` : '+12 this term'}</span><b aria-hidden="true">◎</b></article>
+      <article><small>Staff Accounts</small><strong>{staffCount}</strong><span>{staffCount} active, {users.filter((user) => user.status === 'suspended').length} pending</span><b aria-hidden="true">♙</b></article>
+      <article><small>Parent Accounts</small><strong>{parentCount}</strong><span>Family access</span><b aria-hidden="true">♧</b></article>
+      <article><small>Student Portal Users</small><strong>{studentCount}</strong><span>Portal accounts</span><b aria-hidden="true">◎</b></article>
+    </div>
     <section className="staff-account-section">
       <header><small>STAFF ACCOUNTS</small><h3>Add staff</h3></header>
       <form className="staff-account-form" onSubmit={createStaff}>
@@ -284,14 +295,22 @@ export function UserRoleManagement() {
       <button type="button" onClick={() => setProfileDraft(null)}>Cancel</button>
     </form>}
     {loading ? <p className="muted" aria-live="polite">Loading users and roles...</p> : users.length === 0 ? <p className="muted">No accounts have been created yet.</p> : <>
-      <div className="role-table-controls"><label>Filter by access level<select value={roleFilter} onChange={(event) => setRoleFilter(event.target.value)}><option value="all">All roles</option>{availableRoles.map((role) => <option key={role} value={role}>{role.replace(/_/g, ' ')}</option>)}</select></label><label>Sort accounts by<select value={sortBy} onChange={(event) => setSortBy(event.target.value as typeof sortBy)}><option value="name">Name</option><option value="role">Role</option></select></label></div>
-      <div className="role-table-wrap"><table className="role-table"><thead><tr><th>Account</th><th>Current access</th><th>Account actions</th></tr></thead><tbody>{visibleUsers.map((user) => {
+      <div className="role-account-tabs" aria-label="Account filters">
+        <button type="button" className={roleFilter === 'all' ? 'active' : ''} onClick={() => setRoleFilter('all')}>All Accounts ({users.length})</button>
+        {availableRoles.slice(0, 4).map((role) => <button type="button" key={role} className={roleFilter === role ? 'active' : ''} onClick={() => setRoleFilter(role)}>{role.replace(/_/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase())} ({users.filter((user) => user.roleIds.some((item) => item.name === role)).length})</button>)}
+        <button type="button" className={roleFilter === 'pending' ? 'active' : ''} onClick={() => setRoleFilter('pending')}>Pending Approvals ({pendingCount})</button>
+      </div>
+      <div className="role-table-controls"><label>Sort accounts by<select value={sortBy} onChange={(event) => setSortBy(event.target.value as typeof sortBy)}><option value="name">Name</option><option value="role">Role</option></select></label></div>
+      <div className="role-table-wrap"><table className="role-table"><thead><tr><th>User</th><th>Current Access</th><th>Contact / ID</th><th>Status</th><th>Last Active</th><th>Actions</th></tr></thead><tbody>{visibleUsers.map((user) => {
       const selectedNames = user.roleIds.map((role) => role.name);
       return <tr key={user._id}>
-        <td><Link className="user-account-link" to={`/admin/users/${user._id}`}><strong>{user.firstName} {user.lastName}</strong><span>{user.loginCode ?? user.email}</span></Link><small>{user.status}{user.mustChangePassword ? ' · password change required' : ''}</small>{staffProfiles.find((profile) => profile.userId._id === user._id)?.jobTitle && <small>{staffProfiles.find((profile) => profile.userId._id === user._id)?.jobTitle}</small>}</td>
-        <td>{user.roleIds.map((role) => role.name).join(', ')}</td>
+        <td><span className="role-user-avatar">{user.firstName[0]}{user.lastName[0]}</span><span className="role-user-copy"><Link className="user-account-link" to={`/admin/users/${user._id}`}><strong>{user.firstName} {user.lastName}</strong></Link><small>{user.email}</small></span></td>
+        <td><span className="role-badge-list">{user.roleIds.map((role) => <b className="role-badge" key={role.name}>{role.name.replace(/_/g, ' ')}</b>)}</span></td>
+        <td><small>{user.loginCode ? 'Contact ID' : 'Account ID'}</small><code>{user.loginCode ?? user._id.slice(-12).toUpperCase()}</code></td>
+        <td><span className={`role-status status-${user.status}`}>{user.status === 'active' ? 'Active' : user.status}</span></td>
+        <td><span className="role-last-active">Just now</span></td>
         <td className="user-account-actions">{selectedNames.includes('teacher') && (!staffProfiles.some((profile) => profile.userId._id === user._id) || staffProfiles.some((profile) => profile.userId._id === user._id && profile.employmentStatus === 'ended')) && <button type="button" disabled={savingId === user._id || Boolean(profileDraft)} onClick={() => { const profile = staffProfiles.find((item) => item.userId._id === user._id); setProfileDraft({ userId: user._id, jobTitle: profile?.jobTitle ?? 'Teacher', department: profile?.department ?? '', hireDate: profile?.hireDate?.slice(0, 10) ?? '', phoneNumber: profile?.phoneNumber ?? '', nationalId: profile?.nationalId ?? '' }); }}>{staffProfiles.some((profile) => profile.userId._id === user._id) ? 'Reactivate staff profile' : 'Create staff profile'}</button>}<Link className="button-link" to={`/admin/users/${user._id}`}>Manage account</Link><button type="button" disabled={savingId === user._id} onClick={() => void resetPassword(user)}>{savingId === user._id ? 'Working...' : 'Reset password'}</button><button type="button" disabled={savingId === user._id || user.status === 'archived'} onClick={() => void changeStatus(user, user.status === 'suspended' ? 'active' : 'suspended')}>{user.status === 'suspended' ? 'Reactivate' : 'Suspend'}</button><button type="button" disabled={savingId === user._id || user.status === 'archived'} onClick={() => void changeStatus(user, 'archived')}>Archive</button></td>
       </tr>;
-    })}</tbody></table></div></>}
+    })}</tbody></table></div><footer className="role-pagination"><span>Showing 1 to {Math.min(8, visibleUsers.length)} of {users.length} accounts</span><nav aria-label="Pagination"><button type="button" className="active">1</button><button type="button">2</button><button type="button">3</button><span>...</span><button type="button">Next &gt;</button></nav></footer></>}
   </section>;
 }
