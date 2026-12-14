@@ -733,6 +733,126 @@ body {
   :root[data-school-theme] .portal-header-actions select { display: none; }
 }
 
+:root[data-school-theme] .portal-view-switch {
+  position: relative;
+  display: grid;
+  grid-template-columns: 30px minmax(105px, 1fr) 12px;
+  align-items: center;
+  gap: 8px;
+  min-width: 205px;
+  height: 40px;
+  padding: 4px 9px;
+  border: 1px solid #DCE7DF;
+  border-radius: 9px;
+  background: #F8FAFC;
+  color: #334155;
+  cursor: pointer;
+  transition: background-color .15s ease, border-color .15s ease, box-shadow .15s ease;
+}
+:root[data-school-theme] .portal-view-switch:hover {
+  border-color: #86EFAC;
+  background: #F0FDF4;
+}
+:root[data-school-theme] .portal-view-switch:focus-within {
+  border-color: #15803D;
+  box-shadow: 0 0 0 3px rgb(21 128 61 / 12%);
+}
+:root[data-school-theme] .portal-view-icon {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border-radius: 7px;
+  background: #DCFCE7;
+  color: #15803D;
+  font-size: 15px;
+}
+:root[data-school-theme] .portal-view-copy {
+  display: grid;
+  min-width: 0;
+  gap: 1px;
+  line-height: 1.2;
+}
+:root[data-school-theme] .portal-view-copy small {
+  color: #64748B;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: .08em;
+}
+:root[data-school-theme] .portal-view-copy strong {
+  overflow: hidden;
+  color: #0F172A;
+  font-size: 11px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:root[data-school-theme] .portal-view-switch select {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+:root[data-school-theme] .portal-view-chevron {
+  color: #64748B;
+  font-size: 13px;
+  pointer-events: none;
+}
+:root[data-school-theme] .office-preview-status {
+  padding: 5px 8px;
+  border: 1px solid #FDE68A;
+  border-radius: 999px;
+  background: #FFFBEB;
+  color: #92400E;
+  font-size: 9px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+@media (max-width: 900px) {
+  :root[data-school-theme] .portal-header-actions .portal-view-switch select {
+    display: block;
+  }
+  :root[data-school-theme] .portal-header-actions .portal-admin-role-filter,
+  :root[data-school-theme] .portal-header-actions .portal-search,
+  :root[data-school-theme] .portal-header-actions .header-secondary-action {
+    display: none;
+  }
+  :root[data-school-theme] .portal-view-switch {
+    min-width: 190px;
+  }
+}
+@media (max-width: 700px) {
+  :root[data-school-theme] .portal-header-actions {
+    gap: 6px;
+  }
+  :root[data-school-theme] .portal-view-switch {
+    grid-template-columns: 26px minmax(80px, 1fr) 10px;
+    min-width: 165px;
+    height: 36px;
+    padding: 3px 6px;
+  }
+  :root[data-school-theme] .portal-view-icon {
+    width: 25px;
+    height: 25px;
+  }
+  :root[data-school-theme] .portal-view-copy small,
+  :root[data-school-theme] .office-preview-status {
+    display: none;
+  }
+  :root[data-school-theme] .portal-view-copy strong {
+    font-size: 10px;
+  }
+  :root[data-school-theme] .portal-header-actions .header-primary-action {
+    display: none;
+  }
+}
+
 :root[data-school-theme] .portal-content table th {
   color: var(--color-muted);
   font-size: 11px;
@@ -791,7 +911,6 @@ body {
   color: var(--color-primary);
 }
 
-:root[data-school-theme] .overview-absent-preview button,
 :root[data-school-theme] .quick-record-actions,
 :root[data-school-theme] .quick-drawer-close {
   border-color: var(--color-line);
@@ -799,40 +918,35 @@ body {
   color: var(--color-text);
 }
 
-:root[data-school-theme] .overview-absent-preview button:hover,
-:root[data-school-theme] .overview-absent-preview button:focus-visible {
-  border-color: var(--color-primary);
-  background: var(--color-header-surface);
-}
-
-:root[data-school-theme] .quick-drawer-backdrop,
+:root[data-school-theme] .quick-modal-backdrop,
 :root[data-school-theme] .quick-record-backdrop {
-  background: rgb(15 23 42 / 28%);
+  background: rgb(15 23 42 / 32%);
 }
 
-:root[data-school-theme] .quick-edit-drawer {
-  border-left: 1px solid var(--color-line);
+:root[data-school-theme] .quick-edit-modal {
+  border: 1px solid var(--color-line);
+  border-radius: 14px;
   background: #FFFFFF;
   color: var(--color-text);
-  box-shadow: -12px 0 36px rgb(15 23 42 / 12%);
+  box-shadow: 0 24px 70px rgb(15 23 42 / 22%);
 }
 
-:root[data-school-theme] .quick-edit-drawer > header {
+:root[data-school-theme] .quick-edit-modal > header {
   border-color: var(--color-line);
   background: var(--color-header-surface);
   margin: 0;
   padding: 14px 0 18px;
 }
 
-:root[data-school-theme] .quick-edit-drawer > header small,
-:root[data-school-theme] .quick-edit-drawer > header p,
+:root[data-school-theme] .quick-edit-modal > header small,
+:root[data-school-theme] .quick-edit-modal > header p,
 :root[data-school-theme] .quick-record-row small,
 :root[data-school-theme] .quick-record-status,
 :root[data-school-theme] .quick-record-details dt {
   color: var(--color-muted);
 }
 
-:root[data-school-theme] .quick-edit-drawer > header h2,
+:root[data-school-theme] .quick-edit-modal > header h2,
 :root[data-school-theme] .quick-record-details dd {
   color: var(--color-text);
 }
@@ -860,6 +974,12 @@ body {
   color: var(--color-text);
 }
 
+:root[data-school-theme] .quick-record-open {
+  border-color: var(--color-line);
+  background: #FFFFFF;
+  color: var(--color-text);
+}
+
 :root[data-school-theme] .quick-action-buttons button {
   min-height: 38px;
   border-radius: 8px;
@@ -872,7 +992,7 @@ body {
   background: var(--color-danger);
 }
 
-:root[data-school-theme] .quick-edit-drawer > footer a,
+:root[data-school-theme] .quick-edit-modal > footer a,
 :root[data-school-theme] .overview-pulse-footer a,
 :root[data-school-theme] .overview-action {
   color: var(--color-primary);

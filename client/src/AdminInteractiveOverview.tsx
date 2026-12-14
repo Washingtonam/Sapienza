@@ -42,7 +42,7 @@ type PreviewAction =
   | { kind: 'inventory'; item: InventoryItemRecord }
   | { kind: 'maintenance'; request: MaintenanceRequestRecord }
   | { kind: 'readonly'; entityType?: string };
-type PreviewRecord = { id: string; title: string; subtitle: string; status: string; details: string[]; history: string[]; action: PreviewAction };
+type PreviewRecord = { id: string; title: string; subtitle: string; status: string; details: string[]; history: string[]; action: PreviewAction; studentId?: string };
 type DashboardCard = { id: string; label: string; value: string; caption: string; href: string; preview?: PreviewKind };
 
 const today = () => {
@@ -54,6 +54,12 @@ const number = (value: number) => new Intl.NumberFormat().format(value);
 const money = (value: number) => new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(value);
 const getName = (person: { firstName: string; lastName: string } | string | null | undefined) =>
   typeof person === 'string' ? person : person ? `${person.firstName} ${person.lastName}` : 'Unknown';
+const studentProfileHref = (studentId: string) => `/admin/student-profiles?studentId=${encodeURIComponent(studentId)}`;
+const loadErrorMessage = (error: unknown, fallback: string) => {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return "You're offline. Check your internet connection and try again.";
+  if (error instanceof Error && /failed to fetch|networkerror|load failed/i.test(error.message)) return "Can't reach the school server right now. Check your connection or try again.";
+  return error instanceof Error ? error.message : fallback;
+};
 const maintenanceNextStatuses: Record<MaintenanceStatus, MaintenanceStatus[]> = {
   submitted: ['approved', 'rejected'],
   approved: ['in_progress', 'rejected'],
@@ -105,7 +111,7 @@ export function AdminInteractiveOverview({ permissions }: { permissions: string[
     setLoading(true);
     setError('');
     adminDashboard().then((result) => { if (active) setDashboard(result); })
-      .catch((loadError) => { if (active) setError(loadError instanceof Error ? loadError.message : 'Unable to load dashboard data'); })
+      .catch((loadError) => { if (active) setError(loadErrorMessage(loadError, 'Unable to load dashboard data')); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [refreshKey]);
@@ -114,7 +120,7 @@ export function AdminInteractiveOverview({ permissions }: { permissions: string[
     if (!canReadAttendance) { setPulse(null); return; }
     let active = true;
     attendanceCommand(pulseDate).then((result) => { if (active) setPulse(result); })
-      .catch((loadError) => { if (active) setError(loadError instanceof Error ? loadError.message : 'Unable to load today’s attendance pulse'); });
+      .catch((loadError) => { if (active) setError(loadErrorMessage(loadError, 'Unable to load today’s attendance pulse')); });
     const timer = window.setInterval(() => setPulseRefreshKey((key) => key + 1), 30000);
     return () => { active = false; window.clearInterval(timer); };
   }, [canReadAttendance, pulseDate, pulseRefreshKey, refreshKey]);
@@ -131,10 +137,14 @@ export function AdminInteractiveOverview({ permissions }: { permissions: string[
 
   useEffect(() => {
     if (!selectedCard) return;
-    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === 'Escape') closeDrawer(); };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      if (activeRecord) setActiveRecord(null);
+      else closeDrawer();
+    };
     document.addEventListener('keydown', closeOnEscape);
     return () => document.removeEventListener('keydown', closeOnEscape);
-  }, [selectedCard]);
+  }, [selectedCard, activeRecord]);
 
   const cards: DashboardCard[] = dashboard ? [
     ...(can('users:read') ? [{ id: 'people', label: 'People registers', value: 'Open', caption: 'Browse students and people by role', href: '/admin/registers' }] : []),
@@ -196,7 +206,7 @@ export function AdminInteractiveOverview({ permissions }: { permissions: string[
         const result = await attendanceCommand(pulseDate);
         setPulse(result);
         next = result.absentStudents.map((student) => ({
-          id: student.studentId, title: student.studentName, subtitle: `${student.admissionNumber} · ${student.className}`, status: 'Absent',
+          id: student.studentId, studentId: student.studentId, title: student.studentName, subtitle: `${student.admissionNumber} · ${student.className}`, status: 'Absent',
           details: student.guardianContacts.map((contact) => `${contact.name} · ${contact.relationship} · ${contact.phoneNumber ?? contact.email}`),
           history: [], action: { kind: 'attendance', studentId: student.studentId, classId: student.classId, date: result.date }
         }));
@@ -211,21 +221,21 @@ export function AdminInteractiveOverview({ permissions }: { permissions: string[
       } else if (kind === 'invoices') {
         const result = await financeInvoices();
         next = result.invoices.filter((invoice) => invoice.approvalStatus === 'pending' || invoice.balance > 0).slice(0, 30).map((invoice) => ({
-          id: invoice._id, title: `${invoice.studentId.userId.firstName} ${invoice.studentId.userId.lastName}`, subtitle: `${invoice.studentId.admissionNumber} · ${invoice.feeStructureId.name}`,
+          id: invoice._id, studentId: invoice.studentId._id, title: `${invoice.studentId.userId.firstName} ${invoice.studentId.userId.lastName}`, subtitle: `${invoice.studentId.admissionNumber} · ${invoice.feeStructureId.name}`,
           status: `${invoice.approvalStatus ?? 'approved'} · ${invoice.status}`, details: [`Amount ${money(invoice.amount)}`, `Paid ${money(invoice.amountPaid)}`, `Balance ${money(invoice.balance)}`, `Due ${new Date(invoice.dueDate).toLocaleDateString()}`],
           history: [invoice.createdBy ? `Created by ${getName(invoice.createdBy)}` : '', invoice.reviewedBy ? `Reviewed by ${getName(invoice.reviewedBy)}` : ''].filter(Boolean), action: { kind: 'invoice', invoice }
         }));
       } else if (kind === 'payments') {
         const result = await financePayments();
         next = result.payments.slice(0, 30).map((payment) => ({
-          id: payment._id, title: payment.transactionReference, subtitle: payment.studentId ? `${payment.studentId.userId.firstName} ${payment.studentId.userId.lastName} · ${payment.studentId.admissionNumber}` : 'Student record unavailable',
+          id: payment._id, studentId: payment.studentId?._id, title: payment.studentId ? `${payment.studentId.userId.firstName} ${payment.studentId.userId.lastName}` : payment.transactionReference, subtitle: payment.studentId ? `${payment.studentId.admissionNumber} · ${payment.transactionReference}` : `Student record unavailable · ${payment.transactionReference}`,
           status: payment.approvalStatus ?? payment.status, details: [`${money(payment.amount)} · ${payment.provider}`, `Recorded ${new Date(payment.createdAt).toLocaleString()}`, `Invoice ${payment.invoiceId?.feeStructureId?.name ?? 'unavailable'}`],
           history: [], action: { kind: 'payment', payment }
         }));
       } else if (kind === 'health') {
         const result = await studentHealthRecords();
         next = result.records.slice(0, 30).map((record: StudentHealthRecord) => ({
-          id: record._id, title: `${record.studentId.userId.firstName} ${record.studentId.userId.lastName}`, subtitle: `${record.studentId.admissionNumber} · ${new Date(record.visitedAt).toLocaleString()}`,
+          id: record._id, studentId: record.studentId._id, title: `${record.studentId.userId.firstName} ${record.studentId.userId.lastName}`, subtitle: `${record.studentId.admissionNumber} · ${new Date(record.visitedAt).toLocaleString()}`,
           status: 'Clinic visit', details: [record.visitReason, record.medication ? `Medication: ${record.medication}` : '', record.allergyNote ? `Care note: ${record.allergyNote}` : '', `Guardian summary: ${record.guardianSummary}`, record.internalNotes ? `Internal note: ${record.internalNotes}` : ''].filter(Boolean),
           history: [record.loggedBy ? `Logged by ${getName(record.loggedBy)}` : ''].filter(Boolean), action: { kind: 'readonly', entityType: 'StudentHealthRecord' }
         }));
@@ -255,7 +265,7 @@ export function AdminInteractiveOverview({ permissions }: { permissions: string[
       }
       setRecords(next);
     } catch (loadError) {
-      setPreviewError(loadError instanceof Error ? loadError.message : 'Unable to load records');
+      setPreviewError(loadErrorMessage(loadError, 'Unable to load records'));
     } finally {
       setPreviewLoading(false);
     }
@@ -284,7 +294,7 @@ export function AdminInteractiveOverview({ permissions }: { permissions: string[
       const { logs } = await auditLogs({ entityType, entityId: record.id });
       setRecordAudit(logs);
     } catch (loadError) {
-      setAuditError(loadError instanceof Error ? loadError.message : 'Unable to load this record’s audit history');
+      setAuditError(loadErrorMessage(loadError, 'Unable to load this record’s audit history'));
     } finally {
       setAuditLoading(false);
     }
@@ -332,7 +342,7 @@ export function AdminInteractiveOverview({ permissions }: { permissions: string[
       setActiveRecord(null);
     } catch (saveError) {
       if (previous) setActiveRecord(previous);
-      setActionError(saveError instanceof Error ? saveError.message : 'Unable to save this update');
+      setActionError(loadErrorMessage(saveError, 'Unable to save this update'));
     } finally {
       setSaving(false);
     }
@@ -370,30 +380,31 @@ export function AdminInteractiveOverview({ permissions }: { permissions: string[
           return <tr key={item._id}><td><Link className="overview-cell-action" to={`/admin/attendance?classId=${encodeURIComponent(item._id)}&date=${encodeURIComponent(pulse.date)}`}><strong>{item.name}</strong><small>{item.level}</small></Link></td><td>{item.enrolled}</td><td>{item.counts.present}</td><td>{item.counts.absent > 0 ? <button className="overview-count-action" type="button" aria-label={`View ${item.counts.absent} absent students in ${item.name}`} onClick={() => showAttendanceRows(absentInClass, `${item.name} absentees`)}>{item.counts.absent}</button> : item.counts.absent}</td><td>{item.counts.late}</td><td>{item.counts.excused}</td><td>{item.counts.unmarked}</td></tr>;
         })}</tbody></table>{!attendanceClasses.length && <p className="muted">{enrolledClassesOnly ? 'No enrolled classes are in the attendance scope.' : 'No classes are in the attendance scope.'}</p>}</div>
         {attendancePageCount > 1 && <footer className="overview-pulse-pagination"><span>Showing {attendancePage * attendancePageSize + 1}–{Math.min((attendancePage + 1) * attendancePageSize, attendanceClasses.length)} of {attendanceClasses.length} classes</span><div><button type="button" disabled={attendancePage === 0} onClick={() => setAttendancePage((page) => page - 1)}>Previous</button><span>Page {attendancePage + 1} of {attendancePageCount}</span><button type="button" disabled={attendancePage >= attendancePageCount - 1} onClick={() => setAttendancePage((page) => page + 1)}>Next</button></div></footer>}
-        {pulse.absentStudents.length > 0 && <div className="overview-absent-preview"><h4>Absent today</h4>{pulse.absentStudents.slice(0, 8).map((student) => <button key={student.studentId} type="button" onClick={() => {
-          showAttendanceRows([student], 'Today’s absentees');
-        }}><strong>{student.studentName}</strong><span>{student.className} · {student.admissionNumber}</span><span aria-hidden="true">→</span></button>)}</div>}
+        {pulse.absentStudents.length > 0 && <div className="overview-absent-preview"><h4>Absent today</h4>{pulse.absentStudents.slice(0, 8).map((student) => <div className="overview-absent-row" key={student.studentId}>
+          <Link className="overview-student-profile-link" to={studentProfileHref(student.studentId)}><strong>{student.studentName}</strong></Link>
+          <span>{student.className} · {student.admissionNumber}</span>
+          <button type="button" onClick={() => showAttendanceRows([student], 'Today’s absentees')}>Review <span aria-hidden="true">→</span></button>
+        </div>)}</div>}
       </>}
     </section>}
     {dashboard.attendance.length > 0 && <div className="overview-attendance"><div><small>ALL-TIME ATTENDANCE RECORDS</small><h3>Recorded status totals</h3></div><dl>{dashboard.attendance.map((item) => <div key={item._id}><dt>{item._id}</dt><dd>{number(item.count)}</dd></div>)}</dl></div>}
-    {selectedCard && <div className="quick-drawer-backdrop">
-      <button className="quick-drawer-dismiss" type="button" aria-label="Close quick edit drawer" onClick={closeDrawer} />
-      <aside className="quick-edit-drawer" role="dialog" aria-modal="true" aria-labelledby="quick-drawer-title">
-        <header><div><small>QUICK VIEW &amp; EDIT</small><h2 id="quick-drawer-title">{selectedCard.label}</h2><p>{selectedCard.caption}</p></div><button type="button" className="quick-drawer-close" onClick={closeDrawer} aria-label="Close drawer">×</button></header>
+    {selectedCard && <div className="quick-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) closeDrawer(); }}>
+      <section className="quick-edit-modal" role="dialog" aria-modal="true" aria-labelledby="quick-drawer-title">
+        <header><div><small>QUICK VIEW &amp; EDIT</small><h2 id="quick-drawer-title">{selectedCard.label}</h2><p>{selectedCard.caption}</p></div><button type="button" className="quick-drawer-close" onClick={closeDrawer} aria-label="Close modal">×</button></header>
         {selectedCard.preview ? <>
           {previewError && <p className="quick-drawer-error" role="alert">{previewError}<button type="button" onClick={() => void loadPreview(selectedCard.preview!)}>Retry</button></p>}
-          {previewLoading ? <p className="muted" aria-live="polite">Loading current records...</p> : <div className="quick-record-list">{records.map((record) =>           <button className="quick-record-row" type="button" key={record.id} onClick={() => void selectRecord(record)}>
-            <span><strong>{record.title}</strong><small>{record.subtitle}</small></span><span className="quick-record-status">{record.status}</span><span aria-hidden="true">›</span>
-          </button>)}</div>}
+          {previewLoading ? <p className="muted" aria-live="polite">Loading current records...</p> : <div className="quick-record-list">{records.map((record) => <div className="quick-record-row" key={record.id}>
+            <span className="quick-record-identity">{record.studentId ? <Link className="quick-student-profile-link" to={studentProfileHref(record.studentId)} onClick={closeDrawer}>{record.title}</Link> : <strong>{record.title}</strong>}<small>{record.subtitle}</small></span>
+            <span className="quick-record-status">{record.status}</span><button className="quick-record-open" type="button" aria-label={`View details for ${record.title}`} onClick={() => void selectRecord(record)}>›</button>
+          </div>)}</div>}
           {!previewLoading && !previewError && !records.length && <p className="muted">No records need attention right now.</p>}
         </> : <p className="muted">Use the linked workspace for this area.</p>}
         <footer><Link to={selectedCard.href} onClick={closeDrawer}>Open full workspace →</Link></footer>
-      </aside>
+      </section>
     </div>}
-    {activeRecord && <div className="quick-record-backdrop">
-      <button className="quick-drawer-dismiss" type="button" aria-label="Close record details" onClick={() => setActiveRecord(null)} />
-      <aside className="quick-edit-drawer quick-record-drawer" role="dialog" aria-modal="true" aria-labelledby="quick-record-title">
-        <header><div><small>RECORD DETAILS</small><h2 id="quick-record-title">{activeRecord.title}</h2><p>{activeRecord.subtitle}</p></div><button type="button" className="quick-drawer-close" onClick={() => setActiveRecord(null)} aria-label="Close record">×</button></header>
+    {activeRecord && <div className="quick-record-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setActiveRecord(null); }}>
+      <section className="quick-edit-modal quick-record-modal" role="dialog" aria-modal="true" aria-labelledby="quick-record-title">
+        <header><div><small>RECORD DETAILS</small>{activeRecord.studentId ? <h2 id="quick-record-title"><Link className="quick-student-profile-link" to={studentProfileHref(activeRecord.studentId)} onClick={closeDrawer}>{activeRecord.title}</Link></h2> : <h2 id="quick-record-title">{activeRecord.title}</h2>}<p>{activeRecord.subtitle}</p></div><button type="button" className="quick-drawer-close" onClick={() => setActiveRecord(null)} aria-label="Close record details">×</button></header>
         <dl className="quick-record-details"><div><dt>Status</dt><dd>{activeRecord.status}</dd></div>{activeRecord.details.map((detail) => <div key={detail}><dt>Details</dt><dd>{detail}</dd></div>)}</dl>
         {activeRecord.history.length > 0 && <section className="quick-record-history"><h3>Recent activity</h3><ol>{activeRecord.history.map((entry, index) => <li key={`${entry}-${index}`}>{entry}</li>)}</ol></section>}
         {can('audit:read') && <section className="quick-record-history"><h3>Audit history</h3>{auditLoading ? <p role="status">Loading audit history...</p> : auditError ? <p className="quick-drawer-error" role="alert">{auditError}</p> : recordAudit.length ? <ol>{recordAudit.map((entry) => <li key={entry._id}>{new Date(entry.createdAt).toLocaleString()} · {typeof entry.actorId === 'object' && entry.actorId ? `${entry.actorId.firstName} ${entry.actorId.lastName}` : typeof entry.actorId === 'string' ? 'Staff account' : 'System'} · {entry.action}</li>)}</ol> : <p className="muted">No audit entries are recorded for this item.</p>}</section>}
@@ -414,7 +425,7 @@ export function AdminInteractiveOverview({ permissions }: { permissions: string[
         </section>}
         {activeRecord.action.kind === 'readonly' && <p className="muted">This record is available for review; editing is managed in its full workspace.</p>}
         <footer><Link to={selectedCard?.href ?? '/admin'} onClick={closeDrawer}>Open full workspace →</Link></footer>
-      </aside>
+      </section>
     </div>}
   </section>;
 }

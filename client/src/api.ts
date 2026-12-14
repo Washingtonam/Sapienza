@@ -8,6 +8,7 @@ export type SessionUser = {
   mustChangePassword?: boolean;
   roles?: Array<{ name: string; permissions: string[] }>;
   officeModes?: string[];
+  officeRoles?: Array<{ name: string; permissions: string[] }>;
   officeMode?: string;
 };
 

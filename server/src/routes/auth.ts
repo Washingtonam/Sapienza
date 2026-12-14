@@ -117,10 +117,10 @@ router.get('/me', authenticate, async (request: AuthenticatedRequest, response, 
     const canPreviewOffices = roleNames.some((name) => ['super_admin', 'admin', 'bursar'].includes(name));
     const officeRoleNames = ['super_admin', 'admin', 'bursar', 'registrar', 'teacher', 'secretary', 'head_teacher', 'school_nurse', 'pta_executive'];
     const allowedOfficeNames = officeRoleNames.filter((name) => name !== 'super_admin' || roleNames.includes('super_admin'));
-    const officeModes = canPreviewOffices
-      ? await Role.find({ name: { $in: allowedOfficeNames } }).select('name').sort({ name: 1 }).lean()
+    const officeRoles = canPreviewOffices
+      ? await Role.find({ name: { $in: allowedOfficeNames } }).select('name permissions').sort({ name: 1 }).lean()
       : [];
-    response.json({ user: { id: user._id, email: user.email, firstName: user.firstName, lastName: user.lastName, mustChangePassword: user.mustChangePassword, roles: user.roleIds, officeModes: officeModes.map((role) => role.name) } });
+    response.json({ user: { id: user._id, email: user.email, firstName: user.firstName, lastName: user.lastName, mustChangePassword: user.mustChangePassword, roles: user.roleIds, officeModes: officeRoles.map((role) => role.name), officeRoles } });
   } catch (error) { next(error); }
 });
 

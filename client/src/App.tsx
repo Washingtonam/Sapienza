@@ -43,7 +43,8 @@ const OfficeModeContext = createContext<{ mode: string; setMode: (mode: string) 
 
 function activeRoles(user: SessionUser | null) {
   if (!user?.roles) return [];
-  return user.officeMode ? user.roles.filter((role) => role.name === user.officeMode) : user.roles;
+  const officeRoles = user.officeMode ? user.officeRoles ?? user.roles : user.roles;
+  return user.officeMode ? officeRoles.filter((role) => role.name === user.officeMode) : user.roles;
 }
 function roleNames(user: SessionUser | null) { return activeRoles(user).map((role) => role.name); }
 function permissionNames(user: SessionUser | null) {
@@ -179,18 +180,12 @@ function AuthenticatedLayout({ user, schoolLogo }: { user: SessionUser; schoolLo
     ['FINANCE & FEES', navigationLinks.filter(([, path]) => ['/admin/finance', '/admin/finance/bank-account', '/admin/admissions'].includes(path)).map(([label, path]) => [label, path] as [string, string])],
     ['OPERATIONS', navigationLinks.filter(([, path]) => ['/support', '/operations/inventory', '/operations/maintenance', '/operations/staff-attendance'].includes(path)).map(([label, path]) => [label, path] as [string, string])]
   ];
-  const dashboardAbbreviations: Record<string, string> = {
-    super_admin: 'SA',
-    admin: 'AD',
-    bursar: 'BU',
-    registrar: 'RE',
-    teacher: 'TE',
-    secretary: 'SE',
-    head_teacher: 'HT',
-    school_nurse: 'SN',
-    pta_executive: 'PE'
-  };
-  const dashboardAbbreviation = (mode?: string) => dashboardAbbreviations[mode ?? ''] ?? (mode ? officeLabel(mode).split(/\s+/).map((part) => part[0]).join('').toUpperCase() : 'MY');
+  const officeModePriority = ['super_admin', 'admin', 'bursar', 'teacher', 'registrar'];
+  const availableOfficeModes = [...(user.officeModes ?? [])].sort((first, second) => {
+    const firstPriority = officeModePriority.indexOf(first);
+    const secondPriority = officeModePriority.indexOf(second);
+    return (firstPriority < 0 ? officeModePriority.length : firstPriority) - (secondPriority < 0 ? officeModePriority.length : secondPriority) || first.localeCompare(second);
+  });
   const pageTitle = navigationLinks.find(([, path]) => path === location.pathname)?.[0]
     ?? (location.pathname.startsWith('/admin/users/') ? 'Account details' : 'Dashboard');
   return <main className={`portal-shell${menuOpen ? '' : ' nav-collapsed'}`}>
@@ -202,8 +197,6 @@ function AuthenticatedLayout({ user, schoolLogo }: { user: SessionUser; schoolLo
         </Link>
         <button className="sidebar-toggle" type="button" aria-label={menuOpen ? 'Close sidebar' : 'Open sidebar'} aria-expanded={menuOpen} aria-controls="portal-navigation" title={menuOpen ? 'Close sidebar' : 'Open sidebar'} onClick={() => setMenuOpen((open) => !open)}><span aria-hidden="true">{menuOpen ? '×' : '☰'}</span></button>
       </div>
-      {user.officeModes && user.officeModes.length > 0 && <label className="portal-mode-switch"><span className="portal-mode-label">Dashboard view</span><span className="portal-mode-short" aria-hidden="true">{dashboardAbbreviation(user.officeMode)}</span><select aria-label="Switch dashboard view" value={user.officeMode ?? ''} onChange={(event) => changeMode(event.target.value)}><option value="">My access</option>{user.officeModes.map((mode) => <option key={mode} value={mode}>{officeLabel(mode)} dashboard</option>)}</select></label>}
-      {user.officeMode && <p className="office-preview-notice" role="status">Read-only preview: {officeLabel(user.officeMode)}</p>}
       <small className="portal-role">{admin ? 'ADMINISTRATION' : bursar ? 'FINANCE OFFICE' : registrar ? 'REGISTRAR OFFICE' : roles.includes('secretary') ? 'SECRETARY OFFICE' : roles.includes('head_teacher') ? 'HEAD TEACHER' : roles.includes('school_nurse') ? 'SCHOOL NURSE' : roles.includes('pta_executive') ? 'PTA EXECUTIVE' : staff ? 'TEACHER PORTAL' : 'STUDENT PORTAL'}</small>
             {admin ? <nav className="side-links admin-nav-groups" aria-label="Portal navigation">{adminNavGroups.map(([title, items]) => items.length > 0 && <div className="side-nav-group" key={title}><small className="nav-group-title">{title}</small>{items.map(([label, path]) => <Link aria-label={label} aria-current={location.pathname === path ? 'page' : undefined} title={label} className={location.pathname === path ? 'active' : ''} key={path} to={path}><span className="nav-icon" aria-hidden="true">{label === 'Dashboard' ? '▦' : label === 'Live Alerts' ? '◷' : '○'}</span><span className="nav-label">{label}</span><span className="nav-short" aria-hidden="true">{label.split(/[\s&]+/).filter(Boolean).map((part) => part[0]).join('').toUpperCase()}</span></Link>)}</div>)}</nav>
         : <nav className="side-links" aria-label="Portal navigation">{navigationLinks.map(([label, path]) => <Link aria-label={label} aria-current={location.pathname === path ? 'page' : undefined} title={label} className={location.pathname === path ? 'active' : ''} key={path} to={path}><span className="nav-label">{label}</span><span className="nav-short" aria-hidden="true">{label.split(/[\s&]+/).filter(Boolean).map((part) => part[0]).join('').toUpperCase()}</span></Link>)}</nav>}
@@ -216,7 +209,12 @@ function AuthenticatedLayout({ user, schoolLogo }: { user: SessionUser; schoolLo
           {!menuOpen && <button className="menu-toggle" type="button" aria-label="Open sidebar" aria-expanded={false} aria-controls="portal-navigation" onClick={() => setMenuOpen(true)}><span aria-hidden="true">☰</span></button>}
           {admin ? <div className="portal-breadcrumb"><span>{settings.schoolName}</span><strong>ADMINISTRATOR</strong><b>/</b><strong>{pageTitle.toUpperCase()}</strong></div>
             : <small>{user.firstName} {user.lastName}</small>}
-          {admin && <div className="portal-header-actions"><label className="portal-search"><span aria-hidden="true">⌕</span><input aria-label="Search" placeholder="Search" /></label><select aria-label="Filter by role"><option>All Roles</option></select><Link className="header-primary-action" to="/admin/users">+ Add Staff Member</Link><button className="header-secondary-action" type="button">Bulk import</button><span className="header-avatar" title={`${user.firstName} ${user.lastName}`}>{user.firstName[0]}{user.lastName[0]}</span></div>}
+          <div className="portal-header-actions">
+            {availableOfficeModes.length > 0 && <label className="portal-view-switch"><span className="portal-view-icon" aria-hidden="true">▦</span><span className="portal-view-copy"><small>WORKSPACE</small><strong>{user.officeMode ? `Previewing ${officeLabel(user.officeMode)}` : roles.includes('super_admin') ? 'Super Admin access' : 'My access'}</strong></span><select aria-label="Switch workspace view" value={user.officeMode ?? ''} onChange={(event) => changeMode(event.target.value)}><option value="">{roles.includes('super_admin') ? 'My access · Super Admin' : 'My access'}</option>{availableOfficeModes.map((mode) => <option key={mode} value={mode}>{officeLabel(mode)} dashboard</option>)}</select><span className="portal-view-chevron" aria-hidden="true">⌄</span></label>}
+            {user.officeMode && <span className="office-preview-status" role="status">Read-only preview</span>}
+            {admin && <><label className="portal-search"><span aria-hidden="true">⌕</span><input aria-label="Search" placeholder="Search" /></label><select className="portal-admin-role-filter" aria-label="Filter by role"><option>All Roles</option></select>{!user.officeMode && <><Link className="header-primary-action" to="/admin/users">+ Add Staff Member</Link><button className="header-secondary-action" type="button">Bulk import</button></>}</>}
+            <span className="header-avatar" title={`${user.firstName} ${user.lastName}`}>{user.firstName[0]}{user.lastName[0]}</span>
+          </div>
         </div>
       </header>
       <Outlet />

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   financeInvoices,
   managedUsers,
@@ -67,6 +68,8 @@ function StaffContact({ member, reason }: { member: StaffContactRecord; reason: 
 }
 
 export function StudentDirectoryWorkspace({ user }: Props) {
+  const [searchParams] = useSearchParams();
+  const profileStudentId = searchParams.get('studentId') ?? '';
   const permissions = user.roles?.flatMap((role) => role.permissions) ?? [];
   const canEdit = permissions.includes('academics:enroll');
   const canSeeAttendance = permissions.includes('records:read');
@@ -74,7 +77,7 @@ export function StudentDirectoryWorkspace({ user }: Props) {
   const [classes, setClasses] = useState<SchoolClass[]>([]);
   const [students, setStudents] = useState<StudentDirectoryRecord[]>([]);
   const [selectedClassId, setSelectedClassId] = useState('');
-  const [selectedStudentId, setSelectedStudentId] = useState('');
+  const [selectedStudentId, setSelectedStudentId] = useState(profileStudentId);
   const [classDialogOpen, setClassDialogOpen] = useState(false);
   const [teacherDialogOpen, setTeacherDialogOpen] = useState(false);
   const [hoverStudentId, setHoverStudentId] = useState('');
@@ -127,12 +130,22 @@ export function StudentDirectoryWorkspace({ user }: Props) {
       setYears(yearData.schoolYears);
       setStaffRoles(Object.fromEntries(userData.users.map((account) => [account._id, account.roleIds.map((role) => role.name)])));
       const activeClass = classData.classes[0];
-      setSelectedClassId((current) => current || activeClass?._id || '');
+      const requestedStudent = studentData.students.find((student) => student._id === profileStudentId);
+      setSelectedClassId((current) => current || requestedStudent?.classId?._id || activeClass?._id || '');
     }).catch((loadError) => {
       if (active) setError(loadError instanceof Error ? loadError.message : 'Unable to load the student directory');
     }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, []);
+
+  useEffect(() => {
+    if (!profileStudentId) { setSelectedStudentId(''); return; }
+    if (!students.length) return;
+    const requestedStudent = students.find((student) => student._id === profileStudentId);
+    if (!requestedStudent) { setSelectedStudentId(''); return; }
+    setSelectedStudentId(requestedStudent._id);
+    if (requestedStudent.classId?._id) setSelectedClassId(requestedStudent.classId._id);
+  }, [profileStudentId, students]);
 
   const currentClass = classes.find((item) => item._id === selectedClassId);
   const classStudents = students.filter((student) => student.classId?._id === selectedClassId);
