@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   financeInvoices,
   managedUsers,
@@ -6,13 +6,16 @@ import {
   recordsGrades,
   schoolClasses,
   schoolReportCards,
+  schoolYears,
   studentDirectory,
   staffContactDirectory,
   updateStudentByLoginCode,
   type FinanceInvoice,
   type GradeRecord,
   type ManagedReportCard,
+  type AttendanceRecord,
   type SchoolClass,
+  type SchoolYear,
   type StudentDirectoryRecord,
   type SessionUser,
   type StaffContactRecord
@@ -72,10 +75,17 @@ export function StudentDirectoryWorkspace({ user }: Props) {
   const [students, setStudents] = useState<StudentDirectoryRecord[]>([]);
   const [selectedClassId, setSelectedClassId] = useState('');
   const [selectedStudentId, setSelectedStudentId] = useState('');
+  const [classDialogOpen, setClassDialogOpen] = useState(false);
+  const [teacherDialogOpen, setTeacherDialogOpen] = useState(false);
+  const [hoverStudentId, setHoverStudentId] = useState('');
   const [query, setQuery] = useState('');
+  const [years, setYears] = useState<SchoolYear[]>([]);
   const [reportCards, setReportCards] = useState<ManagedReportCard[]>([]);
   const [invoices, setInvoices] = useState<FinanceInvoice[]>([]);
   const [attendance, setAttendance] = useState<AttendanceSummary>({ total: 0, present: 0, absent: 0, late: 0, excused: 0 });
+  const [classAttendance, setClassAttendance] = useState<AttendanceSummary>({ total: 0, present: 0, absent: 0, late: 0, excused: 0 });
+  const [classAttendanceByStudent, setClassAttendanceByStudent] = useState<Record<string, AttendanceSummary>>({});
+  const [classAttendanceLoading, setClassAttendanceLoading] = useState(false);
   const [examGrades, setExamGrades] = useState<GradeRecord[]>([]);
   const [staffContacts, setStaffContacts] = useState<StaffContactRecord[]>([]);
   const [staffRoles, setStaffRoles] = useState<Record<string, string[]>>({});
@@ -96,22 +106,25 @@ export function StudentDirectoryWorkspace({ user }: Props) {
       Promise<{ reportCards: ManagedReportCard[] }> | Promise<{ reportCards: ManagedReportCard[] }>,
       Promise<{ invoices: FinanceInvoice[] }> | Promise<{ invoices: FinanceInvoice[] }>,
       Promise<{ staff: StaffContactRecord[] }> | Promise<{ staff: StaffContactRecord[] }>,
-      Promise<{ users: Awaited<ReturnType<typeof managedUsers>>['users'] }> | Promise<{ users: Awaited<ReturnType<typeof managedUsers>>['users'] }>
+      Promise<{ users: Awaited<ReturnType<typeof managedUsers>>['users'] }> | Promise<{ users: Awaited<ReturnType<typeof managedUsers>>['users'] }>,
+      Promise<{ schoolYears: SchoolYear[] }>
     ] = [
       schoolClasses(),
       studentDirectory(),
       permissions.includes('records:manage') ? schoolReportCards() : Promise.resolve({ reportCards: [] }),
       canSeeFinance ? financeInvoices() : Promise.resolve({ invoices: [] }),
       permissions.includes('users:read') ? staffContactDirectory() : Promise.resolve({ staff: [] }),
-      permissions.includes('users:read') ? managedUsers() : Promise.resolve({ users: [] })
+      permissions.includes('users:read') ? managedUsers() : Promise.resolve({ users: [] }),
+      permissions.includes('academics:read') ? schoolYears() : Promise.resolve({ schoolYears: [] })
     ];
-    Promise.all(requests).then(([classData, studentData, reportData, invoiceData, staffData, userData]) => {
+    Promise.all(requests).then(([classData, studentData, reportData, invoiceData, staffData, userData, yearData]) => {
       if (!active) return;
       setClasses(classData.classes);
       setStudents(studentData.students);
       setReportCards(reportData.reportCards);
       setInvoices(invoiceData.invoices);
       setStaffContacts(staffData.staff);
+      setYears(yearData.schoolYears);
       setStaffRoles(Object.fromEntries(userData.users.map((account) => [account._id, account.roleIds.map((role) => role.name)])));
       const activeClass = classData.classes[0];
       setSelectedClassId((current) => current || activeClass?._id || '');
@@ -122,12 +135,14 @@ export function StudentDirectoryWorkspace({ user }: Props) {
   }, []);
 
   const currentClass = classes.find((item) => item._id === selectedClassId);
+  const classStudents = students.filter((student) => student.classId?._id === selectedClassId);
   const visibleStudents = useMemo(() => students
     .filter((student) => student.classId?._id === selectedClassId)
     .filter((student) => `${fullName(student)} ${student.admissionNumber}`.toLowerCase().includes(query.trim().toLowerCase()))
     .sort((left, right) => left.userId.lastName.localeCompare(right.userId.lastName) || left.userId.firstName.localeCompare(right.userId.firstName)),
   [students, selectedClassId, query]);
   const selectedStudent = students.find((student) => student._id === selectedStudentId);
+  const hoverStudent = classStudents.find((student) => student._id === hoverStudentId) ?? classStudents[0];
 
   useEffect(() => {
     if (!selectedStudent) { setDraft(null); return; }
@@ -161,14 +176,119 @@ export function StudentDirectoryWorkspace({ user }: Props) {
   const studentInvoices = invoices.filter((invoice) => invoice.studentId._id === selectedStudentId)
     .sort((left, right) => new Date(right.dueDate).getTime() - new Date(left.dueDate).getTime());
   const activeFeesDue = studentInvoices.reduce((total, invoice) => total + invoice.balance, 0);
+  const classStudentIds = new Set(classStudents.map((student) => student._id));
+  const sortedClassReports = [...reportCards]
+    .filter((card) => classStudentIds.has(card.studentId._id) && card.publishedAt)
+    .sort((left, right) => new Date(right.publishedAt ?? 0).getTime() - new Date(left.publishedAt ?? 0).getTime());
+  const latestClassReportsByStudent = new Map<string, ManagedReportCard>();
+  sortedClassReports.forEach((card) => {
+    if (!latestClassReportsByStudent.has(card.studentId._id)) latestClassReportsByStudent.set(card.studentId._id, card);
+  });
+  const latestClassReports = [...latestClassReportsByStudent.values()];
+  const classAverage = latestClassReports.length ? latestClassReports.reduce((sum, card) => sum + card.average, 0) / latestClassReports.length : null;
+  const classInvoices = invoices.filter((invoice) => classStudentIds.has(invoice.studentId._id));
+  const classFeesDue = classInvoices.reduce((total, invoice) => total + invoice.balance, 0);
+  const selectedSchoolYear = years.find((year) => year._id === currentClass?.schoolYearId);
   const classTeacherId = typeof currentClass?.classTeacherId === 'object' && currentClass.classTeacherId ? currentClass.classTeacherId._id : '';
   const classTeacher = staffContacts.find((member) => member._id === classTeacherId);
+  const classTeacherProfile = typeof currentClass?.classTeacherId === 'object' && currentClass.classTeacherId ? currentClass.classTeacherId : null;
+  const teacherClasses = classes.filter((schoolClass) => {
+    const teacherId = typeof schoolClass.classTeacherId === 'object' && schoolClass.classTeacherId ? schoolClass.classTeacherId._id : schoolClass.classTeacherId;
+    return Boolean(classTeacherId) && teacherId === classTeacherId;
+  });
+  const hoverStudentReports = reportCards
+    .filter((card) => card.studentId._id === hoverStudent?._id && card.publishedAt)
+    .sort((left, right) => new Date(right.publishedAt ?? 0).getTime() - new Date(left.publishedAt ?? 0).getTime());
+  const hoverStudentInvoices = canSeeFinance ? invoices.filter((invoice) => invoice.studentId._id === hoverStudent?._id) : [];
+  const hoverStudentFeesDue = hoverStudentInvoices.reduce((total, invoice) => total + invoice.balance, 0);
+  const hoverStudentAttendance = hoverStudent ? classAttendanceByStudent[hoverStudent._id] : undefined;
+  const sortedClassStudents = [...classStudents].sort((left, right) => left.userId.lastName.localeCompare(right.userId.lastName) || left.userId.firstName.localeCompare(right.userId.firstName));
   const teachers = staffContacts.filter((member) => staffRoles[member.userId._id]?.includes('teacher'));
   const bursars = staffContacts.filter((member) => staffRoles[member.userId._id]?.includes('bursar'));
   const administrators = staffContacts.filter((member) => staffRoles[member.userId._id]?.some((role) => role === 'admin' || role === 'super_admin'));
   const contactReason = selectedStudent
     ? `Hello, I am following up about ${fullName(selectedStudent)} (${selectedStudent.admissionNumber}) in ${selectedStudent.classId?.name ?? 'their class'}. Please review the student record.`
     : 'Hello, I would like to follow up about a student record.';
+  const classTeacherName = classTeacher
+    ? `${classTeacher.userId.firstName} ${classTeacher.userId.lastName}`
+    : classTeacherProfile?.userId ? `${classTeacherProfile.userId.firstName} ${classTeacherProfile.userId.lastName}` : 'No class teacher assigned';
+  const teacherEmail = classTeacher ? emailUrl(classTeacher.userId.email) : undefined;
+  const teacherCall = classTeacher ? phoneCallUrl(classTeacher.phoneNumber) : undefined;
+  const teacherWhatsApp = classTeacher ? buildWhatsAppUrl(classTeacher.whatsappNumber, `Hello ${classTeacher.userId.firstName}, I would like to follow up about ${currentClass?.name ?? 'your class'}.`) : undefined;
+  const classDialogRef = useRef<HTMLElement>(null);
+  const teacherDialogRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (!classDialogOpen || !currentClass || !canSeeAttendance) return;
+    let active = true;
+    setClassAttendanceLoading(true);
+    const date = new Date();
+    date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
+    recordsAttendance({ classId: currentClass._id, date: date.toISOString().slice(0, 10), rollCall: true })
+      .then(({ attendance: records }) => {
+        if (!active) return;
+        const byStudent: Record<string, AttendanceSummary> = {};
+        const summary = records.reduce((result, record) => {
+          result.total++;
+          result[record.status]++;
+          const studentId = typeof record.studentId === 'string' ? record.studentId : record.studentId._id;
+          const studentSummary = byStudent[studentId] ?? { total: 0, present: 0, absent: 0, late: 0, excused: 0 };
+          studentSummary.total++;
+          studentSummary[record.status]++;
+          byStudent[studentId] = studentSummary;
+          return result;
+        }, { total: 0, present: 0, absent: 0, late: 0, excused: 0 });
+        setClassAttendance(summary);
+        setClassAttendanceByStudent(byStudent);
+      })
+      .catch((loadError) => { if (active) setError(loadError instanceof Error ? loadError.message : 'Unable to load class attendance'); })
+      .finally(() => { if (active) setClassAttendanceLoading(false); });
+    return () => { active = false; };
+  }, [classDialogOpen, currentClass, canSeeAttendance]);
+
+  useEffect(() => {
+    if (!classDialogOpen && !teacherDialogOpen) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        if (teacherDialogOpen) setTeacherDialogOpen(false);
+        else setClassDialogOpen(false);
+      } else if (event.key === 'Tab') {
+        const dialog = teacherDialogOpen ? teacherDialogRef.current : classDialogRef.current;
+        if (!dialog) return;
+        const focusable = [...dialog.querySelectorAll<HTMLElement>('a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])')];
+        if (!focusable.length) {
+          event.preventDefault();
+          dialog.focus();
+          return;
+        }
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (event.shiftKey && (document.activeElement === first || document.activeElement === dialog)) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && (document.activeElement === last || document.activeElement === dialog)) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+    };
+    document.addEventListener('keydown', closeOnEscape);
+    return () => document.removeEventListener('keydown', closeOnEscape);
+  }, [classDialogOpen, teacherDialogOpen]);
+
+  useEffect(() => {
+    if (!classDialogOpen && !teacherDialogOpen) return;
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const dialog = teacherDialogOpen ? teacherDialogRef.current : classDialogRef.current;
+    dialog?.focus();
+    return () => previousFocus?.focus();
+  }, [classDialogOpen, teacherDialogOpen]);
+
+  function openClassDialog() {
+    if (!currentClass) return;
+    setHoverStudentId(classStudents[0]?._id ?? '');
+    setClassDialogOpen(true);
+  }
 
   async function saveStudent(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -206,11 +326,11 @@ export function StudentDirectoryWorkspace({ user }: Props) {
     {(error || notice) && <p className={error ? 'student-directory-error' : 'student-directory-notice'} role={error ? 'alert' : 'status'}>{error || notice}</p>}
     <div className="student-directory-layout">
       <section className="student-directory-roster" aria-label="Class roster">
-        <label className="student-directory-class">Class profile<select value={selectedClassId} onChange={(event) => { setSelectedClassId(event.target.value); setSelectedStudentId(''); }}>
+        <label className="student-directory-class">Class profile<select value={selectedClassId} onChange={(event) => { setSelectedClassId(event.target.value); setSelectedStudentId(''); setClassDialogOpen(false); setTeacherDialogOpen(false); }}>
           <option value="">Select a class</option>{classes.map((schoolClass) => <option key={schoolClass._id} value={schoolClass._id}>{schoolClass.name} · {schoolClass.level}</option>)}
         </select></label>
         <label className="student-directory-search">Find a student<input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Name or admission number" /></label>
-        {currentClass && <div className="student-directory-roster-title"><strong>{currentClass.name}</strong><span>{visibleStudents.length} students</span></div>}
+        {currentClass && <div className="student-directory-roster-title"><button type="button" onClick={openClassDialog} aria-haspopup="dialog">{currentClass.name}</button><span>{classStudents.length} students</span></div>}
         <div className="student-directory-students">{visibleStudents.map((student) => <button type="button" className={selectedStudentId === student._id ? 'is-selected' : ''} key={student._id} onClick={() => { setSelectedStudentId(student._id); setError(''); setNotice(''); }}>
           <span className="student-directory-avatar" aria-hidden="true">{student.userId.firstName.slice(0, 1)}{student.userId.lastName.slice(0, 1)}</span>
           <span><strong>{fullName(student)}</strong><small>{student.admissionNumber}</small></span><span aria-hidden="true">›</span>
@@ -254,5 +374,55 @@ export function StudentDirectoryWorkspace({ user }: Props) {
         </section>
       </section>}
     </div>
+    {classDialogOpen && currentClass && <div className="class-profile-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setClassDialogOpen(false); }}>
+      <section ref={classDialogRef} className="class-profile-dialog" role="dialog" aria-modal="true" aria-labelledby="class-profile-title" tabIndex={-1}>
+        <header className="class-profile-header"><div><small>CLASS PROFILE</small><h2 id="class-profile-title">{currentClass.name}</h2><p>{currentClass.level}{selectedSchoolYear ? ` · ${selectedSchoolYear.name}` : ''}</p></div><button type="button" className="class-profile-close" onClick={() => setClassDialogOpen(false)} aria-label="Close class profile">×</button></header>
+        <div className="class-profile-stats">
+          <article><span>Students</span><strong>{classStudents.length}</strong><small>{classStudents.filter((student) => student.enrollmentStatus === 'active' || !student.enrollmentStatus).length} active</small></article>
+          {permissions.includes('records:manage') && <article><span>Latest class average</span><strong>{classAverage === null ? '—' : `${classAverage.toFixed(1)}%`}</strong><small>{latestClassReports.length} published student results</small></article>}
+          {canSeeFinance && <article><span>Outstanding fees</span><strong>{money(classFeesDue)}</strong><small>{classInvoices.filter((invoice) => invoice.balance > 0).length} invoices with a balance</small></article>}
+          {canSeeAttendance && <article><span>Today's attendance</span><strong>{classAttendanceLoading ? '…' : `${classAttendance.present}/${classAttendance.total}`}</strong><small>{classAttendanceLoading ? 'Loading attendance' : `${classAttendance.absent} absent · ${classAttendance.late} late · ${classAttendance.excused} excused`}</small></article>}
+        </div>
+        <section className="class-profile-teacher">
+          <div><small>CLASS TEACHER</small><strong>{classTeacherName}</strong>
+            <span>{classTeacher ? `${classTeacher.jobTitle}${classTeacher.department ? ` · ${classTeacher.department}` : ''}` : 'Teacher contact details may not be available in your access scope.'}</span>
+          </div>
+          {(classTeacher || classTeacherProfile) && <button type="button" onClick={() => setTeacherDialogOpen(true)} aria-haspopup="dialog">View teacher profile <span aria-hidden="true">→</span></button>}
+        </section>
+        <div className="class-profile-directory">
+          <section className="class-profile-roster" aria-label="Students in class">
+            <header><div><small>CLASS ROSTER</small><h3>Students</h3></div><span>{sortedClassStudents.length}</span></header>
+            {sortedClassStudents.length ? sortedClassStudents.map((student) => <button type="button" key={student._id} className={hoverStudent?._id === student._id ? 'is-previewed' : ''} onMouseEnter={() => setHoverStudentId(student._id)} onFocus={() => setHoverStudentId(student._id)} onClick={() => { setSelectedStudentId(student._id); setClassDialogOpen(false); setError(''); setNotice(''); }}>
+              <span className="student-directory-avatar" aria-hidden="true">{student.userId.firstName.slice(0, 1)}{student.userId.lastName.slice(0, 1)}</span><span><strong>{fullName(student)}</strong><small>{student.admissionNumber}</small></span><span aria-hidden="true">›</span>
+            </button>) : <p className="muted">No students are assigned to this class.</p>}
+          </section>
+          <aside className="class-profile-student-preview" aria-live="polite">
+            {hoverStudent ? <>
+              <small>STUDENT PREVIEW</small><h3>{fullName(hoverStudent)}</h3><p>{hoverStudent.admissionNumber} · {hoverStudent.enrollmentStatus ?? 'active'}</p>
+              <dl><div><dt>Latest published result</dt><dd>{hoverStudentReports[0] ? `${hoverStudentReports[0].average.toFixed(1)}% · ${hoverStudentReports[0].term}` : permissions.includes('records:manage') ? 'No published result' : 'Not available'}</dd></div>
+                {canSeeAttendance && <div><dt>Today's attendance</dt><dd>{classAttendanceLoading ? 'Loading…' : hoverStudentAttendance ? `${hoverStudentAttendance.present} present · ${hoverStudentAttendance.absent} absent · ${hoverStudentAttendance.late} late` : 'Not recorded'}</dd></div>}
+                {canSeeFinance && <div><dt>Outstanding fees</dt><dd>{money(hoverStudentFeesDue)} · {hoverStudentInvoices.length} invoice{hoverStudentInvoices.length === 1 ? '' : 's'}</dd></div>}
+                <div><dt>School email</dt><dd>{hoverStudent.userId.email ?? 'Not recorded'}</dd></div>
+              </dl>
+              <p className="class-profile-preview-hint">Select the student to open their full profile.</p>
+            </> : <p className="muted">Choose or focus a student to preview their profile.</p>}
+          </aside>
+        </div>
+      </section>
+    </div>}
+    {teacherDialogOpen && currentClass && (classTeacher || classTeacherProfile) && <div className="class-profile-backdrop class-teacher-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setTeacherDialogOpen(false); }}>
+      <section ref={teacherDialogRef} className="class-teacher-dialog" role="dialog" aria-modal="true" aria-labelledby="class-teacher-title" tabIndex={-1}>
+        <header className="class-profile-header"><div><small>TEACHER PROFILE</small><h2 id="class-teacher-title">{classTeacherName}</h2><p>{classTeacher?.jobTitle ?? 'Class teacher'}{classTeacher?.department ? ` · ${classTeacher.department}` : ''}</p></div><button type="button" className="class-profile-close" onClick={() => setTeacherDialogOpen(false)} aria-label="Close teacher profile">×</button></header>
+        <div className="class-teacher-details">
+          {classTeacher && <><div><small>Email</small><strong>{classTeacher.userId.email || 'Not recorded'}</strong></div><div><small>Phone</small><strong>{classTeacher.phoneNumber || 'Not recorded'}</strong></div><div><small>Department</small><strong>{classTeacher.department || 'Not recorded'}</strong></div><div><small>Employee number</small><strong>{classTeacher.employeeNumber || 'Not recorded'}</strong></div></>}
+          <div className="class-teacher-assignments"><small>Class assignments</small>{teacherClasses.length ? teacherClasses.map((schoolClass) => <span key={schoolClass._id}>{schoolClass.name} · {schoolClass.level}</span>) : <span>{currentClass.name} · {currentClass.level}</span>}</div>
+        </div>
+        {classTeacher && <nav className="class-teacher-contact" aria-label="Contact class teacher">
+          {teacherEmail && <a href={`${teacherEmail}?subject=${encodeURIComponent('Class follow-up')}`}>Email teacher</a>}
+          {teacherCall && <a href={teacherCall}>Call teacher</a>}
+          {teacherWhatsApp && <a href={teacherWhatsApp} target="_blank" rel="noreferrer">WhatsApp teacher</a>}
+        </nav>}
+      </section>
+    </div>}
   </section>;
 }

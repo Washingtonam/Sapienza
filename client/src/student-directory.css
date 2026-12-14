@@ -11,6 +11,8 @@
 .student-directory-class,.student-directory-search{display:grid;gap:7px;padding:14px 14px 0;color:#426057;font-size:12px}
 .student-directory-class select,.student-directory-search input,.student-profile-form input,.student-profile-form select{min-height:40px;width:100%;border:1px solid #c2cec4;border-radius:5px;background:#fff;color:#18322d;padding:8px;font:inherit}
 .student-directory-roster-title{display:flex;justify-content:space-between;align-items:center;margin-top:12px;padding:13px 14px;border-bottom:1px solid #d2dcd2;color:#18322d}
+.student-directory-roster-title button{padding:0;border:0;background:transparent;color:#18322d;font:inherit;font-weight:700;text-align:left;cursor:pointer}
+.student-directory-roster-title button:hover,.student-directory-roster-title button:focus-visible{color:#8f432f;text-decoration:underline;text-underline-offset:3px}
 .student-directory-roster-title span{color:#58716b;font-size:12px}
 .student-directory-students{max-height:calc(100vh - 360px);overflow:auto}
 .student-directory-students>button{display:grid;grid-template-columns:38px minmax(0,1fr) 12px;align-items:center;gap:10px;width:100%;padding:11px 14px;border:0;border-bottom:1px solid #e4e9e2;background:transparent;color:#18322d;text-align:left;cursor:pointer}
@@ -67,5 +69,53 @@
 .student-directory-contact nav a:hover,.student-directory-contact nav a:focus-visible{border-color:#8f432f;background:#eef3ed}
 .student-directory-team-list{margin-top:10px}
 .student-directory-team-list summary{color:#8f432f;font-size:12px;cursor:pointer}
+.class-profile-backdrop{position:fixed;inset:0;z-index:1100;display:grid;place-items:center;padding:24px;background:rgba(15,23,42,.48)}
+.class-profile-dialog,.class-teacher-dialog{width:min(920px,100%);max-height:min(90vh,900px);overflow:auto;border:1px solid #d7e0d9;border-radius:14px;background:#fff;box-shadow:0 24px 80px rgba(15,23,42,.24);color:#18322d}
+.class-profile-dialog:focus,.class-teacher-dialog:focus{outline:3px solid #8f432f;outline-offset:3px}
+.class-profile-header{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;padding:22px 24px;border-bottom:1px solid #e1e7df}
+.class-profile-header small,.class-profile-teacher small,.class-profile-roster header small,.class-profile-student-preview>small,.class-teacher-details small{color:#58716b;font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase}
+.class-profile-header h2{margin:5px 0;color:#18322d;font-size:24px}
+.class-profile-header p{margin:0;color:#58716b;font-size:13px}
+.class-profile-close{display:grid;place-items:center;width:36px;height:36px;flex:none;border:1px solid #d2dcd2;border-radius:8px;background:#fff;color:#33463e;font-size:24px;line-height:1;cursor:pointer}
+.class-profile-close:hover,.class-profile-close:focus-visible{background:#eef3ed;border-color:#8f432f}
+.class-profile-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;padding:16px 24px}
+.class-profile-stats article{display:grid;gap:5px;min-width:0;padding:13px;border:1px solid #e1e7df;border-radius:9px;background:#f8faf8}
+.class-profile-stats article>span,.class-profile-stats article>small{color:#58716b;font-size:11px}
+.class-profile-stats article>strong{color:#18322d;font-size:20px;font-variant-numeric:tabular-nums}
+.class-profile-teacher{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0 24px 16px;padding:14px;border:1px solid #d2dcd2;border-radius:9px;background:#fff}
+.class-profile-teacher>div{display:grid;gap:4px;min-width:0}
+.class-profile-teacher strong{color:#18322d;font-size:14px}
+.class-profile-teacher span{color:#58716b;font-size:12px}
+.class-profile-teacher>button,.class-teacher-contact a{flex:none;padding:8px 11px;border:1px solid #c7d2c8;border-radius:7px;background:#fff;color:#285d3b;font:inherit;font-size:12px;font-weight:600;text-decoration:none;cursor:pointer}
+.class-profile-teacher>button:hover,.class-profile-teacher>button:focus-visible,.class-teacher-contact a:hover,.class-teacher-contact a:focus-visible{border-color:#8f432f;background:#eef3ed}
+.class-profile-directory{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(250px,.9fr);gap:18px;padding:0 24px 24px}
+.class-profile-roster{min-width:0;border:1px solid #e1e7df;border-radius:9px;overflow:hidden}
+.class-profile-roster>header{display:flex;justify-content:space-between;align-items:center;padding:12px 14px;border-bottom:1px solid #e1e7df;background:#f8faf8}
+.class-profile-roster>header h3{margin:4px 0 0;color:#18322d;font-size:15px}
+.class-profile-roster>header>span{display:grid;place-items:center;min-width:27px;height:27px;padding:0 6px;border-radius:99px;background:#e8efe7;color:#285d3b;font-size:12px;font-weight:700}
+.class-profile-roster>button{display:grid;grid-template-columns:36px minmax(0,1fr) 12px;align-items:center;gap:10px;width:100%;padding:10px 12px;border:0;border-bottom:1px solid #eef0ec;background:#fff;color:#18322d;text-align:left;cursor:pointer}
+.class-profile-roster>button:last-of-type{border-bottom:0}
+.class-profile-roster>button:hover,.class-profile-roster>button:focus-visible,.class-profile-roster>button.is-previewed{background:#eef3ed;outline:0}
+.class-profile-roster>button.is-previewed{box-shadow:inset 3px 0 #8f432f}
+.class-profile-roster>button>span:nth-child(2){min-width:0}
+.class-profile-roster>button strong,.class-profile-roster>button small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.class-profile-roster>button strong{font-size:12px}
+.class-profile-roster>button small{margin-top:3px;color:#58716b;font-size:10px}
+.class-profile-student-preview{position:sticky;top:0;align-self:start;min-width:0;padding:17px;border:1px solid #d2dcd2;border-radius:9px;background:#f8faf8}
+.class-profile-student-preview h3{margin:6px 0 4px;color:#18322d;font-size:18px}
+.class-profile-student-preview>p{margin:0;color:#58716b;font-size:12px;overflow-wrap:anywhere}
+.class-profile-student-preview dl{display:grid;gap:0;margin:15px 0 0}
+.class-profile-student-preview dl>div{display:grid;gap:4px;padding:10px 0;border-top:1px solid #e1e7df}
+.class-profile-student-preview dt{color:#58716b;font-size:10px}
+.class-profile-student-preview dd{margin:0;color:#18322d;font-size:12px;font-weight:600;overflow-wrap:anywhere}
+.class-profile-student-preview .class-profile-preview-hint{margin-top:12px;padding-top:10px;border-top:1px solid #e1e7df;font-size:11px}
+.class-teacher-backdrop{z-index:1110}
+.class-teacher-dialog{width:min(560px,100%)}
+.class-teacher-details{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;padding:20px 24px}
+.class-teacher-details>div{display:grid;gap:5px;min-width:0}
+.class-teacher-details strong,.class-teacher-assignments span{color:#18322d;font-size:13px;overflow-wrap:anywhere}
+.class-teacher-assignments{grid-column:1/-1;padding-top:12px;border-top:1px solid #e1e7df}
+.class-teacher-assignments span{display:block;margin-top:7px}
+.class-teacher-contact{display:flex;flex-wrap:wrap;gap:8px;padding:0 24px 22px}
 @media(max-width:850px){.student-directory-layout{grid-template-columns:minmax(220px,280px) minmax(0,1fr)}.student-profile-form{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:650px){.student-directory-layout{grid-template-columns:1fr}.student-directory-roster{position:static}.student-directory-students{max-height:280px}.student-profile-form{grid-template-columns:1fr 1fr}.student-profile-invoices article{grid-template-columns:1fr auto}.student-profile-invoices article>span,.student-profile-invoices article>strong{justify-self:start}.student-directory-contact{align-items:flex-start;flex-direction:column}.student-directory-contact nav{justify-content:flex-start}.student-profile-heading h3{font-size:19px}}
+@media(max-width:650px){.student-directory-layout{grid-template-columns:1fr}.student-directory-roster{position:static}.student-directory-students{max-height:280px}.student-profile-form{grid-template-columns:1fr 1fr}.student-profile-invoices article{grid-template-columns:1fr auto}.student-profile-invoices article>span,.student-profile-invoices article>strong{justify-self:start}.student-directory-contact{align-items:flex-start;flex-direction:column}.student-directory-contact nav{justify-content:flex-start}.student-profile-heading h3{font-size:19px}.class-profile-backdrop{padding:10px}.class-profile-dialog{max-height:94vh}.class-profile-header{padding:17px}.class-profile-stats{padding:12px 17px}.class-profile-teacher{align-items:flex-start;flex-direction:column;margin:0 17px 14px}.class-profile-directory{grid-template-columns:1fr;padding:0 17px 17px}.class-profile-student-preview{position:static}.class-teacher-details{padding:17px}.class-teacher-contact{padding:0 17px 17px}}
