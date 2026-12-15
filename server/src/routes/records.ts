@@ -14,6 +14,7 @@ import { AbsenceNotificationPolicy } from '../models/AbsenceNotificationPolicy.j
 import { Staff } from '../models/Staff.js';
 import { Role } from '../models/Role.js';
 import { Student } from '../models/Student.js';
+import { StudentEnrollment } from '../models/StudentEnrollment.js';
 import { StudentGuardian } from '../models/StudentGuardian.js';
 import { User } from '../models/User.js';
 import { Term } from '../models/Term.js';
@@ -26,6 +27,7 @@ import { absenceNotificationDedupeKey, consecutiveRecordedAbsences, currentAbsen
 import { sendAbsenceWebhook } from '../services/absence-notifications.js';
 import { reportCardPositions } from '../services/report-card-ranking.js';
 import { intersectStudentIds } from '../services/student-directory.js';
+import { resolveReportCardClassIds } from '../services/student-progression.js';
 import type { AuthenticatedRequest } from '../types/auth.js';
 
 const router = Router();
@@ -521,12 +523,34 @@ router.get('/my-report-cards', async (request: AuthenticatedRequest, response, n
     if (request.query.schoolYearId) filter.schoolYearId = request.query.schoolYearId;
     if (request.query.term) filter.term = request.query.term;
     const reportCards = await ReportCard.find(filter)
-      .populate<{ studentId: { _id: Types.ObjectId; admissionNumber: string; userId: { firstName: string; lastName: string } }; schoolYearId: { _id: Types.ObjectId; name: string } }>('schoolYearId', 'name startsAt endsAt')
-      .populate({ path: 'studentId', select: 'admissionNumber userId classId', populate: { path: 'userId', select: 'firstName lastName' } })
+      .populate<{ studentId: { _id: Types.ObjectId; admissionNumber: string; photoUrl?: string; userId: { firstName: string; lastName: string } }; schoolYearId: { _id: Types.ObjectId; name: string } }>('schoolYearId', 'name startsAt endsAt')
+      .populate({ path: 'studentId', select: 'admissionNumber userId photoUrl classId', populate: { path: 'userId', select: 'firstName lastName' } })
+      .populate('classId', 'name level')
       .sort({ createdAt: -1 })
       .lean();
+    const cardsMissingClass = reportCards.filter((card) => !card.classId);
+    const enrollments = cardsMissingClass.length ? await StudentEnrollment.find({
+      $or: cardsMissingClass.map((card) => ({ studentId: card.studentId._id, schoolYearId: card.schoolYearId._id }))
+    }).select('studentId schoolYearId classId').lean() : [];
+    const resolvedClasses = resolveReportCardClassIds(
+      reportCards.map((card) => ({
+        id: String(card._id),
+        studentId: String(card.studentId._id),
+        schoolYearId: String(card.schoolYearId._id),
+        classId: card.classId ? String(card.classId._id) : undefined
+      })),
+      enrollments.map((enrollment) => ({ studentId: String(enrollment.studentId), schoolYearId: String(enrollment.schoolYearId), classId: String(enrollment.classId) }))
+    );
+    const classIds = [...new Set([...resolvedClasses.values()].filter((id): id is string => Boolean(id)))];
+    const classes = await SchoolClass.find({ _id: { $in: classIds } }).select('name level').lean();
+    const classesById = new Map(classes.map((schoolClass) => [String(schoolClass._id), schoolClass]));
+    const historicalCards = reportCards.map((card) => {
+      const historicalClassId = resolvedClasses.get(String(card._id));
+      return { ...card, classId: card.classId ?? (historicalClassId ? classesById.get(historicalClassId) ?? null : null) };
+    });
+    const historicalCardsById = new Map(historicalCards.map((card) => [String(card._id), card]));
     const gateResults = await Promise.all(reportCards.map(async (reportCard) => ({
-      reportCard,
+      reportCard: historicalCardsById.get(String(reportCard._id))!,
       gate: await resultGateStatus({ studentId: String(reportCard.studentId._id), schoolYearId: String(reportCard.schoolYearId._id), term: reportCard.term })
     })));
     response.json({
@@ -553,8 +577,11 @@ router.get('/report-cards', requirePermission('records:manage'), async (request:
     }
     const scopes: Array<string[] | undefined> = [];
     if (request.query.classId) {
-      const students = await Student.find({ classId: request.query.classId }).select('_id').lean();
-      scopes.push(students.map((student) => String(student._id)));
+      const [enrolledStudents, snapshotStudents] = await Promise.all([
+        StudentEnrollment.find({ classId: request.query.classId }).distinct('studentId'),
+        ReportCard.find({ classId: request.query.classId }).distinct('studentId')
+      ]);
+      scopes.push([...new Set([...enrolledStudents, ...snapshotStudents].map(String))]);
     }
     if (request.query.studentId) scopes.push([String(request.query.studentId)]);
     if (await Role.exists({ _id: { $in: request.user!.roleIds }, name: 'teacher' }) && !await hasSchoolwideRecordAccess(request.user!.roleIds)) {
@@ -564,8 +591,43 @@ router.get('/report-cards', requirePermission('records:manage'), async (request:
     }
     const allowedStudentIds = intersectStudentIds(scopes);
     const filter: Record<string, unknown> = allowedStudentIds ? { studentId: { $in: allowedStudentIds } } : {};
-    const reportCards = await ReportCard.find(filter).populate({ path: 'studentId', select: 'admissionNumber userId classId', populate: [{ path: 'userId', select: 'firstName lastName' }, { path: 'classId', select: 'name level' }] }).populate('classId', 'name level').populate('schoolYearId', 'name').sort({ createdAt: -1 }).lean();
-    response.json({ reportCards });
+    const reportCards = await ReportCard.find(filter).populate({ path: 'studentId', select: 'admissionNumber userId classId', populate: [{ path: 'userId', select: 'firstName lastName' }, { path: 'classId', select: 'name level' }] }).populate('classId', 'name level').populate<{ schoolYearId: { _id: Types.ObjectId; name: string } }>('schoolYearId', 'name').sort({ createdAt: -1 }).lean();
+    const cardsMissingClass = reportCards.filter((card) => !card.classId);
+    const historicalEnrollments = cardsMissingClass.length ? await StudentEnrollment.find({
+      $or: cardsMissingClass.map((card) => ({ studentId: card.studentId, schoolYearId: card.schoolYearId }))
+    }).select('studentId schoolYearId classId').lean() : [];
+    const resolvedClasses = resolveReportCardClassIds(
+      reportCards.map((card) => ({
+        id: String(card._id),
+        studentId: String(card.studentId._id),
+        schoolYearId: String(card.schoolYearId._id),
+        classId: card.classId ? String(card.classId._id) : undefined
+      })),
+      historicalEnrollments.map((enrollment) => ({
+        studentId: String(enrollment.studentId),
+        schoolYearId: String(enrollment.schoolYearId),
+        classId: String(enrollment.classId)
+      }))
+    );
+    const missingHistoricalClassIds = [...new Set([...resolvedClasses.values()].filter((classId): classId is string => Boolean(classId)))];
+    const classRecords = await SchoolClass.find({ _id: { $in: missingHistoricalClassIds } }).select('name level').lean();
+    const classesById = new Map(classRecords.map((schoolClass) => [String(schoolClass._id), schoolClass]));
+    const resolvedReportCards = reportCards.map((card) => {
+      const resolvedClassId = resolvedClasses.get(String(card._id));
+      const schoolClass = resolvedClassId ? classesById.get(resolvedClassId) : undefined;
+      return {
+        ...card,
+        classId: card.classId ?? schoolClass ?? null,
+        classResolution: card.classId ? 'snapshot' : schoolClass ? 'enrollment' : 'unresolved'
+      };
+    });
+    const matchingReportCards = typeof request.query.classId === 'string'
+      ? resolvedReportCards.filter((card) => card.classId && String(card.classId._id) === request.query.classId)
+      : resolvedReportCards;
+    const unresolvedHistoricalRecords = resolvedReportCards
+      .filter((card) => card.classResolution === 'unresolved')
+      .map((card) => ({ id: String(card._id), studentId: String(card.studentId._id), schoolYear: card.schoolYearId.name, term: card.term }));
+    response.json({ reportCards: matchingReportCards, unresolvedHistoricalRecords });
   } catch (error) { next(error); }
 });
 
@@ -576,8 +638,10 @@ router.post('/report-cards/:studentId/publish', requirePermission('records:publi
     if (!term) { response.status(400).json({ error: 'Select a configured term for this school year' }); return; }
     const student = await Student.findById(request.params.studentId).select('classId');
     if (!student) { response.status(404).json({ error: 'Student not found' }); return; }
-    if (!student.classId) { response.status(400).json({ error: 'Assign the student to a class before publishing a report card' }); return; }
-    const assessments = await Assessment.find({ classId: student.classId, schoolYearId: input.schoolYearId, term: input.term }).select('_id subjectId maxScore');
+    const enrollment = await StudentEnrollment.findOne({ studentId: student._id, schoolYearId: input.schoolYearId }).select('classId');
+    if (!enrollment) { response.status(400).json({ error: 'No class enrollment exists for this student in the selected school year. Review the historical record before publishing.' }); return; }
+    const reportClassId = enrollment.classId;
+    const assessments = await Assessment.find({ classId: reportClassId, schoolYearId: input.schoolYearId, term: input.term }).select('_id subjectId maxScore');
     const grades = await Grade.find({ assessmentId: { $in: assessments.map((assessment) => assessment._id) }, studentId: student._id }).lean();
     const subjects = await Subject.find({ _id: { $in: assessments.map((assessment) => assessment.subjectId) } }).select('name').lean();
     const subjectSnapshots = subjects.map((subject) => {
@@ -589,16 +653,21 @@ router.post('/report-cards/:studentId/publish', requirePermission('records:publi
       return { subjectId: subject._id, subjectName: subject.name, average, grade: average >= 70 ? 'A' : average >= 60 ? 'B' : average >= 50 ? 'C' : average >= 40 ? 'D' : 'F' };
     });
     const average = subjectSnapshots.length ? Math.round(subjectSnapshots.reduce((total, subject) => total + subject.average, 0) / subjectSnapshots.length * 100) / 100 : 0;
-    const reportCard = await ReportCard.findOneAndUpdate({ studentId: student._id, schoolYearId: input.schoolYearId, term: input.term }, { ...input, studentId: student._id, classId: student.classId, subjects: subjectSnapshots, average, publishedAt: new Date(), publishedBy: request.user!.id }, { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true });
+    const reportCard = await ReportCard.findOneAndUpdate({ studentId: student._id, schoolYearId: input.schoolYearId, term: input.term }, { ...input, studentId: student._id, classId: reportClassId, subjects: subjectSnapshots, average, publishedAt: new Date(), publishedBy: request.user!.id }, { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true });
     const classmates = await ReportCard.find({ schoolYearId: input.schoolYearId, term: input.term, publishedAt: { $exists: true, $ne: null } })
       .select('_id studentId classId average')
       .lean();
-    const studentClassIds = await Student.find({ _id: { $in: classmates.map((card) => card.studentId) } })
-      .select('_id classId')
-      .lean();
-    const currentClassByStudent = new Map(studentClassIds.map((record) => [String(record._id), record.classId ? String(record.classId) : '']));
+    const classmatesMissingClass = classmates.filter((card) => !card.classId);
+    const classmatesEnrollments = classmatesMissingClass.length ? await StudentEnrollment.find({
+      schoolYearId: input.schoolYearId,
+      studentId: { $in: classmatesMissingClass.map((card) => card.studentId) }
+    }).select('studentId schoolYearId classId').lean() : [];
+    const classByReportCard = resolveReportCardClassIds(
+      classmates.map((card) => ({ id: String(card._id), studentId: String(card.studentId), schoolYearId: input.schoolYearId, classId: card.classId ? String(card.classId) : undefined })),
+      classmatesEnrollments.map((record) => ({ studentId: String(record.studentId), schoolYearId: String(record.schoolYearId), classId: String(record.classId) }))
+    );
     const classCards = classmates
-      .filter((card) => String(card.classId ?? currentClassByStudent.get(String(card.studentId)) ?? '') === String(student.classId))
+      .filter((card) => classByReportCard.get(String(card._id)) === String(reportClassId))
       .map((card) => ({ id: String(card._id), average: card.average }));
     const positions = reportCardPositions(classCards);
     if (positions.size) {

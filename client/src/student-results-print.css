@@ -1,6 +1,7 @@
 .results-actions { display: flex; align-items: center; gap: .75rem; }
 .print-report-heading, .print-signatures { display: none; }
 .results-clearance-notice { padding: .8rem 1rem; border-left: 3px solid var(--color-accent); background: rgba(183, 122, 89, .1); }
+.results-student-photo { width: 64px; height: 64px; border-radius: 50%; object-fit: cover; }
 @media print {
   @page results { size: A4 portrait; margin: 16mm; }
   @page broadsheet { size: A3 landscape; margin: 8mm; }
@@ -26,6 +27,7 @@
   .print-report-heading p { margin: .25rem; }
   .results-summary { display: flex; justify-content: space-between; border: 1px solid #777; }
   .results-summary > div { flex: 1; padding: .6rem; border-right: 1px solid #bbb; }
+  .results-student-photo { align-self: center; margin: .5rem; }
   .results-table-wrap { overflow: visible; border: 1px solid #777; }
   .results-table { width: 100%; border-collapse: collapse; }
   .results-table th, .results-table td { border: 1px solid #999; padding: .55rem; }

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { classEnrollments, currentUser, enrollmentClasses, enrollStudent, reenrollStudent, schoolTerms, updateStudentByLoginCode, updateStudentPassword, type ClassEnrollment, type EnrollmentClass, type SchoolTerm } from './api';
+import { applyStudentProgression, classEnrollments, currentUser, enrollmentClasses, enrollStudent, reenrollStudent, schoolTerms, updateStudentByLoginCode, updateStudentPassword, type ClassEnrollment, type EnrollmentClass, type SchoolTerm } from './api';
 import { downloadCsv } from './csv-utils';
 import { generateTemporaryPassword } from './temporary-password';
 import { downloadRosterWorkbook, readRosterFile } from './roster-workbooks';
@@ -15,6 +15,9 @@ function localDateInput() {
 function temporaryPassword() {
   return generateTemporaryPassword();
 }
+
+type ProgressionDecision = '' | 'promoted' | 'retained' | 'withdrawn' | 'graduated';
+type ProgressionDraft = { decision: ProgressionDecision; nextClassId: string; alumniVisibility: 'members' | 'public' };
 
 export function StudentEnrollmentPage() {
   const [classes, setClasses] = useState<EnrollmentClass[]>([]);
@@ -45,6 +48,16 @@ export function StudentEnrollmentPage() {
   const [editingPasswordId, setEditingPasswordId] = useState('');
   const [newStudentPassword, setNewStudentPassword] = useState('');
   const [passwordMessage, setPasswordMessage] = useState('');
+  const [selectedProgressionIds, setSelectedProgressionIds] = useState<string[]>([]);
+  const [progressionDrafts, setProgressionDrafts] = useState<Record<string, ProgressionDraft>>({});
+  const [nextSchoolYearId, setNextSchoolYearId] = useState('');
+  const [nextYearTerms, setNextYearTerms] = useState<SchoolTerm[]>([]);
+  const [nextTermId, setNextTermId] = useState('');
+  const [bulkDecision, setBulkDecision] = useState<ProgressionDecision>('');
+  const [bulkClassId, setBulkClassId] = useState('');
+  const [bulkVisibility, setBulkVisibility] = useState<'members' | 'public'>('members');
+  const [progressionSaving, setProgressionSaving] = useState(false);
+  const [progressionMessage, setProgressionMessage] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -60,6 +73,11 @@ export function StudentEnrollmentPage() {
   }, []);
 
   const selectedClass = classes.find((schoolClass) => schoolClass._id === selectedClassId);
+  const nextSchoolYears = [...new Map(classes
+    .filter((schoolClass) => schoolClass.schoolYearId._id !== selectedClass?.schoolYearId._id
+      && new Date(schoolClass.schoolYearId.startsAt).getTime() > new Date(selectedClass?.schoolYearId.endsAt ?? 0).getTime())
+    .map((schoolClass) => [schoolClass.schoolYearId._id, schoolClass.schoolYearId] as const)).values()];
+  const nextYearClasses = classes.filter((schoolClass) => schoolClass.schoolYearId._id === nextSchoolYearId);
 
   useEffect(() => {
     if (!selectedClass) {
@@ -80,6 +98,21 @@ export function StudentEnrollmentPage() {
       .catch((loadError) => { if (active) setError(loadError instanceof Error ? loadError.message : 'Unable to load this class register'); });
     return () => { active = false; };
   }, [selectedClass]);
+
+  useEffect(() => {
+    if (!nextSchoolYearId) {
+      setNextYearTerms([]);
+      setNextTermId('');
+      return;
+    }
+    let active = true;
+    schoolTerms(nextSchoolYearId).then(({ terms: availableTerms }) => {
+      if (!active) return;
+      setNextYearTerms(availableTerms);
+      setNextTermId((current) => availableTerms.some((term) => term._id === current) ? current : availableTerms[0]?._id ?? '');
+    }).catch((loadError) => { if (active) setError(loadError instanceof Error ? loadError.message : 'Unable to load next-year terms'); });
+    return () => { active = false; };
+  }, [nextSchoolYearId]);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -264,6 +297,92 @@ export function StudentEnrollmentPage() {
     }
   }
 
+  function updateProgressionDraft(studentId: string, patch: Partial<ProgressionDraft>) {
+    setProgressionDrafts((current) => ({
+      ...current,
+      [studentId]: { ...(current[studentId] ?? { decision: '', nextClassId: '', alumniVisibility: 'members' }), ...patch }
+    }));
+  }
+
+  function applyBulkDecision() {
+    if (!selectedProgressionIds.length || !bulkDecision) return;
+    if ((bulkDecision === 'promoted' || bulkDecision === 'retained') && !bulkClassId) {
+      setError('Choose a next-year class before applying promotion or retention.');
+      return;
+    }
+    setError('');
+    setProgressionMessage('');
+    setProgressionDrafts((current) => {
+      const next = { ...current };
+      for (const studentId of selectedProgressionIds) {
+        next[studentId] = {
+          decision: bulkDecision,
+          nextClassId: bulkDecision === 'promoted' || bulkDecision === 'retained' ? bulkClassId : '',
+          alumniVisibility: bulkVisibility
+        };
+      }
+      return next;
+    });
+  }
+
+  async function submitProgressionDecisions() {
+    if (!selectedClass || !selectedProgressionIds.length) return;
+    for (const studentId of selectedProgressionIds) {
+      const draft = progressionDrafts[studentId];
+      if (!draft?.decision) {
+        setError('Choose a decision for every selected student. Use the row controls for individual exceptions.');
+        return;
+      }
+      if ((draft.decision === 'promoted' || draft.decision === 'retained') && !draft.nextClassId) {
+        setError('Choose a next-year class for every promoted or retained student.');
+        return;
+      }
+    }
+    const decisions = selectedProgressionIds.map((studentId) => {
+      const draft = progressionDrafts[studentId];
+      return {
+        studentId,
+        decision: progressionDrafts[studentId].decision as Exclude<ProgressionDecision, ''>,
+        ...(progressionDrafts[studentId].decision === 'promoted' || progressionDrafts[studentId].decision === 'retained' ? { nextClassId: progressionDrafts[studentId].nextClassId } : {}),
+        ...(progressionDrafts[studentId].decision === 'graduated' ? { alumniVisibility: progressionDrafts[studentId].alumniVisibility } : {})
+      };
+    });
+    const continuingStudents = decisions.filter((decision) => decision.decision === 'promoted' || decision.decision === 'retained');
+    if (continuingStudents.length && (!nextSchoolYearId || !nextTermId)) {
+      setError('Choose a next school year and term for promoted and retained students.');
+      return;
+    }
+    const summary = decisions.reduce<Record<string, number>>((counts, decision) => {
+      counts[decision.decision] = (counts[decision.decision] ?? 0) + 1;
+      return counts;
+    }, {});
+    const summaryText = Object.entries(summary).map(([decision, count]) => `${count} ${decision}`).join(', ');
+    if (!window.confirm(`Confirm individual year-end decisions for ${selectedProgressionIds.length} students in ${selectedClass.name}: ${summaryText}. Existing records will be preserved. Continue?`)) return;
+    setProgressionSaving(true);
+    setError('');
+    setProgressionMessage('');
+    try {
+      const result = await applyStudentProgression({
+        sourceClassId: selectedClass._id,
+        sourceSchoolYearId: selectedClass.schoolYearId._id,
+        ...(nextSchoolYearId ? { nextSchoolYearId } : {}),
+        ...(continuingStudents.length ? { termId: nextTermId } : {}),
+        decisions
+      });
+      const updated = result.results.filter((item) => item.outcome === 'created').length;
+      const unchanged = result.results.length - updated;
+      setProgressionMessage(`${updated} student decision${updated === 1 ? '' : 's'} applied; ${unchanged} already matched and were safely left unchanged.`);
+      setSelectedProgressionIds([]);
+      setProgressionDrafts({});
+      const refreshed = await classEnrollments(selectedClass._id, selectedClass.schoolYearId._id);
+      setEnrollments(refreshed.enrollments);
+    } catch (progressionError) {
+      setError(progressionError instanceof Error ? progressionError.message : 'Unable to apply student progression decisions');
+    } finally {
+      setProgressionSaving(false);
+    }
+  }
+
   return <section className="student-register">
     <div className="student-register-heading"><div><small>STUDENT ENROLMENT</small><h2>Class register</h2></div><label>Class and session<select value={selectedClassId} onChange={(event) => { setSelectedClassId(event.target.value); setEnrollmentMessage(''); }} disabled={loading || classes.length === 0}><option value="">Select a class</option>{classes.map((schoolClass) => <option key={schoolClass._id} value={schoolClass._id}>{schoolClass.name} · {schoolClass.schoolYearId.name}</option>)}</select></label></div>
     {selectedClass && <label className="student-register-term">Term<select value={selectedTermId} onChange={(event) => setSelectedTermId(event.target.value)} required disabled={!terms.length}><option value="">Select a term</option>{terms.map((term) => <option key={term._id} value={term._id}>{term.name}</option>)}</select></label>}
@@ -314,6 +433,34 @@ export function StudentEnrollmentPage() {
         {enrollments.length ? <div className="results-table-wrap"><table className="results-table"><thead><tr><th>Student</th><th>Student login code</th>{canManageStudents && <th>Account</th>}</tr></thead><tbody>{enrollments.map((enrollment) => <tr key={enrollment._id}><td>{[enrollment.studentId.userId.firstName, enrollment.studentId.userId.middleName, enrollment.studentId.userId.lastName].filter(Boolean).join(' ')}</td><td><strong>{enrollment.studentId.userId.loginCode || enrollment.studentId.admissionNumber}</strong></td>{canManageStudents && <td>{editingPasswordId === enrollment.studentId._id ? <form className="student-password-reset" onSubmit={(event) => void submitStudentPassword(event, enrollment.studentId._id)}><input aria-label="New student password" type="password" minLength={8} autoComplete="new-password" value={newStudentPassword} onChange={(event) => setNewStudentPassword(event.target.value)} required /><button type="submit" disabled={saving}>Save</button><button type="button" onClick={() => { setEditingPasswordId(''); setNewStudentPassword(''); }}>Cancel</button></form> : <button type="button" className="student-password-reset-button" onClick={() => { setEditingPasswordId(enrollment.studentId._id); setNewStudentPassword(''); }}>Reset password</button>}</td>}</tr>)}</tbody></table></div> : <p className="muted">No students are registered in this class yet.</p>}
         {passwordMessage && <p className="student-login-code" role="status">{passwordMessage}</p>}
       </section>
+      {canManageStudents && selectedClass && <section className="student-progression">
+        <header><div><small>END-OF-YEAR REVIEW</small><h3>Individual student decisions</h3></div><p>Choose each student's outcome. Historical enrollments stay unchanged.</p></header>
+        <div className="student-progression-controls">
+          <label>Next school year<select value={nextSchoolYearId} onChange={(event) => { setNextSchoolYearId(event.target.value); setSelectedProgressionIds([]); setProgressionDrafts({}); }}><option value="">Select next year</option>{nextSchoolYears.map((year) => <option key={year._id} value={year._id}>{year.name}</option>)}</select></label>
+          {nextYearTerms.length > 0 && <label>Next-year term<select value={nextTermId} onChange={(event) => setNextTermId(event.target.value)}><option value="">Select term</option>{nextYearTerms.map((term) => <option key={term._id} value={term._id}>{term.name}</option>)}</select></label>}
+          <label>Apply to selected students<select value={bulkDecision} onChange={(event) => setBulkDecision(event.target.value as ProgressionDecision)}><option value="">Choose bulk decision</option><option value="promoted">Promoted</option><option value="retained">Retained</option><option value="withdrawn">Withdrawn</option><option value="graduated">Graduated</option></select></label>
+          {(bulkDecision === 'promoted' || bulkDecision === 'retained') && <label>Bulk next-year class<select value={bulkClassId} onChange={(event) => setBulkClassId(event.target.value)}><option value="">Select class</option>{nextYearClasses.map((schoolClass) => <option key={schoolClass._id} value={schoolClass._id}>{schoolClass.name} · {schoolClass.level}</option>)}</select></label>}
+          {bulkDecision === 'graduated' && <label>Alumni visibility<select value={bulkVisibility} onChange={(event) => setBulkVisibility(event.target.value as 'members' | 'public')}><option value="members">Members only (recommended)</option><option value="public">Public alumni listing</option></select></label>}
+          <button type="button" onClick={applyBulkDecision} disabled={!selectedProgressionIds.length || !bulkDecision}>Apply to selected</button>
+        </div>
+        {nextSchoolYears.length === 0 && <p className="muted">No later school year is configured. You can record withdrawal or graduation now; create a later year and classes to promote or retain students.</p>}
+        {enrollments.length === 0 ? <p className="muted">There are no enrolled students to review in this class.</p> : <div className="student-progression-table-wrap"><table className="student-progression-table"><thead><tr>
+          <th><input type="checkbox" aria-label="Select all students" checked={enrollments.length > 0 && selectedProgressionIds.length === enrollments.length} onChange={(event) => setSelectedProgressionIds(event.target.checked ? enrollments.map((entry) => entry.studentId._id) : [])} /></th><th>Student</th><th>Decision</th><th>Next class</th><th>Alumni visibility</th>
+        </tr></thead><tbody>{enrollments.map((enrollment) => {
+          const studentId = enrollment.studentId._id;
+          const draft = progressionDrafts[studentId] ?? { decision: '', nextClassId: '', alumniVisibility: 'members' as const };
+          const selected = selectedProgressionIds.includes(studentId);
+          return <tr key={enrollment._id}>
+            <td><input type="checkbox" aria-label={`Select ${enrollment.studentId.userId.firstName} ${enrollment.studentId.userId.lastName}`} checked={selected} onChange={(event) => setSelectedProgressionIds((current) => event.target.checked ? [...current, studentId] : current.filter((id) => id !== studentId))} /></td>
+            <td>{[enrollment.studentId.userId.firstName, enrollment.studentId.userId.middleName, enrollment.studentId.userId.lastName].filter(Boolean).join(' ')}</td>
+            <td><select value={draft.decision} onChange={(event) => updateProgressionDraft(studentId, { decision: event.target.value as ProgressionDecision })}><option value="">Choose decision</option><option value="promoted">Promote</option><option value="retained">Retain</option><option value="withdrawn">Withdraw</option><option value="graduated">Graduate</option></select></td>
+            <td>{draft.decision === 'promoted' || draft.decision === 'retained' ? <select value={draft.nextClassId} onChange={(event) => updateProgressionDraft(studentId, { nextClassId: event.target.value })}><option value="">Select next class</option>{nextYearClasses.map((schoolClass) => <option key={schoolClass._id} value={schoolClass._id}>{schoolClass.name} · {schoolClass.level}</option>)}</select> : '—'}</td>
+            <td>{draft.decision === 'graduated' ? <select value={draft.alumniVisibility} onChange={(event) => updateProgressionDraft(studentId, { alumniVisibility: event.target.value as 'members' | 'public' })}><option value="members">Members only</option><option value="public">Public listing</option></select> : '—'}</td>
+          </tr>;
+        })}</tbody></table></div>}
+        {progressionMessage && <p className="student-login-code" role="status">{progressionMessage}</p>}
+        <button type="button" className="student-progression-submit" onClick={() => void submitProgressionDecisions()} disabled={!selectedProgressionIds.length || progressionSaving}>{progressionSaving ? 'Applying decisions…' : `Confirm decisions for ${selectedProgressionIds.length} selected`}</button>
+      </section>}
     </>}
   </section>;
 }

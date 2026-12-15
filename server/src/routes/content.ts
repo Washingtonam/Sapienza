@@ -10,7 +10,9 @@ import { MediaAsset } from '../models/MediaAsset.js';
 import { buildPublicNoticeQuery, Notice } from '../models/Notice.js';
 import { defaultSchoolSettings, resolveSchoolSettings, SchoolSettings, themePresets } from '../models/SchoolSettings.js';
 import { Role } from '../models/Role.js';
+import { Student } from '../models/Student.js';
 import { writeAuditLog } from '../services/audit.js';
+import { hasVerifiedAlumniProfile, isPublicAlumniProfile } from '../services/alumni-access.js';
 import type { AuthenticatedRequest } from '../types/auth.js';
 
 const router = Router();
@@ -30,7 +32,7 @@ const settingsInput = z.object({
     muted: z.string().regex(/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/).optional()
   }).partial().optional()
 });
-const profileInput = z.object({ graduationYear: z.number().int().min(1900).max(2200), formerClass: z.string().optional(), currentOccupation: z.string().optional(), location: z.string().optional(), biography: z.string().optional(), visibility: z.enum(['public', 'members']).optional() });
+const profileInput = z.object({ currentOccupation: z.string().trim().max(120).optional(), location: z.string().trim().max(120).optional(), biography: z.string().trim().max(2000).optional() }).strict();
 const postInput = z.object({ title: z.string().min(1), body: z.string().min(1), status: z.enum(['draft', 'published']).default('draft') });
 
 router.get('/notices', async (request, response, next) => {
@@ -129,8 +131,29 @@ router.get('/alumni/posts', async (_request, response, next) => {
   try { response.json({ posts: await AlumniPost.find({ status: 'published' }).populate('authorId', 'firstName lastName').sort({ publishedAt: -1 }).lean() }); } catch (error) { next(error); }
 });
 
-router.get('/alumni/profiles', async (_request, response, next) => {
-  try { response.json({ profiles: await AlumniProfile.find({ visibility: 'public' }).populate('userId', 'firstName lastName').sort({ graduationYear: -1 }).lean() }); } catch (error) { next(error); }
+router.get('/alumni/profiles', async (request, response, next) => {
+  try {
+    const graduationYear = request.query.graduationYear;
+    if (graduationYear !== undefined && (typeof graduationYear !== 'string' || !/^\d{4}$/.test(graduationYear))) {
+      response.status(400).json({ error: 'Invalid graduation year' });
+      return;
+    }
+    const graduatedStudents = await Student.find({ enrollmentStatus: 'graduated' }).select('userId graduationYear').lean();
+    const filter: Record<string, unknown> = { visibility: 'public' };
+    if (graduationYear) filter.graduationYear = Number(graduationYear);
+    const candidates = await AlumniProfile.find(filter).select('userId graduationYear visibility').lean();
+    const studentsByUserId = new Map(graduatedStudents.map((student) => [String(student.userId), student]));
+    const eligibleProfileIds = candidates.filter((profile) => isPublicAlumniProfile(
+      studentsByUserId.get(String(profile.userId)),
+      profile
+    )).map((profile) => profile._id);
+    const profiles = await AlumniProfile.find({ _id: { $in: eligibleProfileIds } })
+      .select('userId graduationYear formerClass currentOccupation location biography visibility')
+      .populate('userId', 'firstName lastName')
+      .sort({ graduationYear: -1, formerClass: 1 })
+      .lean();
+    response.json({ profiles });
+  } catch (error) { next(error); }
 });
 
 router.post('/notices', authenticate, requirePermission('content:manage'), async (request: AuthenticatedRequest, response, next) => {
@@ -179,14 +202,28 @@ router.post('/media/:key/rollback/:version', authenticate, requirePermission('me
 
 router.use(authenticate);
 router.get('/alumni/me', async (request: AuthenticatedRequest, response, next) => {
-  try { response.json({ profile: await AlumniProfile.findOne({ userId: request.user!.id }).lean() }); } catch (error) { next(error); }
+  try {
+    const [student, profile] = await Promise.all([
+      Student.findOne({ userId: request.user!.id }).select('enrollmentStatus graduationYear').lean(),
+      AlumniProfile.findOne({ userId: request.user!.id }).lean()
+    ]);
+    if (!hasVerifiedAlumniProfile(student, profile)) { response.status(403).json({ error: 'An administrator must verify graduation before an alumni profile is available' }); return; }
+    response.json({ profile });
+  } catch (error) { next(error); }
 });
 
 router.put('/alumni/me', async (request: AuthenticatedRequest, response, next) => {
   try {
     const input = profileInput.parse(request.body);
-    const profile = await AlumniProfile.findOneAndUpdate({ userId: request.user!.id }, { ...input, userId: request.user!.id }, { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true });
-    await writeAuditLog({ request, actorId: request.user!.id, action: 'alumni.profile_updated', entityType: 'AlumniProfile', entityId: profile!.id, after: profile!.toObject() });
+    const [student, currentProfile] = await Promise.all([
+      Student.findOne({ userId: request.user!.id }).select('enrollmentStatus graduationYear').lean(),
+      AlumniProfile.findOne({ userId: request.user!.id }).lean()
+    ]);
+    if (!hasVerifiedAlumniProfile(student, currentProfile)) { response.status(403).json({ error: 'An administrator must verify graduation and create the alumni profile before it can be edited' }); return; }
+    const before = currentProfile!;
+    const profile = await AlumniProfile.findByIdAndUpdate(before._id, { $set: input }, { new: true, runValidators: true });
+    if (!profile) { response.status(404).json({ error: 'Alumni profile not found' }); return; }
+    await writeAuditLog({ request, actorId: request.user!.id, action: 'alumni.profile_updated', entityType: 'AlumniProfile', entityId: profile.id, before, after: profile.toObject() });
     response.json({ profile });
   } catch (error) { next(error); }
 });

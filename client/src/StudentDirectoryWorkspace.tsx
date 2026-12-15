@@ -13,6 +13,7 @@ import {
   studentDirectory,
   staffContactDirectory,
   updateStudentByLoginCode,
+  uploadStudentPhoto,
   reviewFinanceInvoice,
   reviewOfflinePayment,
   type FinanceInvoice,
@@ -51,6 +52,12 @@ function fullName(student: StudentDirectoryRecord) {
   return [student.userId.firstName, student.userId.middleName, student.userId.lastName].filter(Boolean).join(' ');
 }
 
+function StudentAvatar({ student }: { student: StudentDirectoryRecord }) {
+  return student.photoUrl
+    ? <img className="student-directory-avatar student-directory-avatar-photo" src={student.photoUrl} alt="" />
+    : <span className="student-directory-avatar" aria-hidden="true">{student.userId.firstName.slice(0, 1)}{student.userId.lastName.slice(0, 1)}</span>;
+}
+
 function dateLabel(value?: string) {
   return value ? new Date(value).toLocaleDateString() : 'Not recorded';
 }
@@ -86,6 +93,7 @@ export function StudentDirectoryWorkspace({ user }: Props) {
   const permissions = user.roles?.flatMap((role) => role.permissions) ?? [];
   const studentFinancePermissions = getStudentFinancePermissions(permissions, user.roles?.map((role) => role.name) ?? [], Boolean(user.officeMode));
   const canEdit = !user.officeMode && permissions.includes('academics:enroll');
+  const canManageStudentRecord = !user.officeMode && permissions.includes('academics:manage');
   const canSeeAttendance = permissions.includes('records:read');
   const canSeeFinance = permissions.includes('finance:read') || permissions.includes('finance:manage');
   const canManageRecords = permissions.includes('records:manage');
@@ -132,6 +140,7 @@ export function StudentDirectoryWorkspace({ user }: Props) {
   const [staffRoles, setStaffRoles] = useState<Record<string, string[]>>({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [photoSaving, setPhotoSaving] = useState(false);
   const [paymentInvoice, setPaymentInvoice] = useState<FinanceInvoice | null>(null);
   const [paymentAmount, setPaymentAmount] = useState('');
   const [paymentProvider, setPaymentProvider] = useState<'cash' | 'bank_transfer' | 'other'>('cash');
@@ -578,6 +587,27 @@ export function StudentDirectoryWorkspace({ user }: Props) {
     }
   }
 
+  async function uploadSelectedStudentPhoto(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file || !selectedStudent) return;
+    setPhotoSaving(true);
+    setError('');
+    setNotice('');
+    try {
+      const { student: updated } = await uploadStudentPhoto(selectedStudent._id, file);
+      const updatedStudent = { ...selectedStudent, photoUrl: updated.photoUrl };
+      setSelectedStudentRecord(updatedStudent);
+      setStudents((current) => current.map((student) => student._id === updatedStudent._id ? updatedStudent : student));
+      setClassRoster((current) => current.map((student) => student._id === updatedStudent._id ? updatedStudent : student));
+      setNotice('Student photo updated.');
+    } catch (uploadError) {
+      setError(uploadError instanceof Error ? uploadError.message : 'Unable to upload student photo');
+    } finally {
+      setPhotoSaving(false);
+    }
+  }
+
   async function submitProfilePayment(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!paymentInvoice) return;
@@ -666,7 +696,7 @@ export function StudentDirectoryWorkspace({ user }: Props) {
         {rosterError && <p className="student-directory-error" role="alert">{rosterError}</p>}
         {rosterLoading && <p className="student-directory-hint" role="status">Loading roster…</p>}
         <div className="student-directory-students">{visibleStudents.map((student) => <button type="button" className={selectedStudentId === student._id ? 'is-selected' : ''} key={student._id} onClick={() => { setSelectedStudentRecord(student); updateProfileStudent(student._id); setError(''); setNotice(''); }}>
-          <span className="student-directory-avatar" aria-hidden="true">{student.userId.firstName.slice(0, 1)}{student.userId.lastName.slice(0, 1)}</span>
+          <StudentAvatar student={student} />
           <span><strong>{fullName(student)}</strong><small>{student.admissionNumber}</small></span><span aria-hidden="true">›</span>
         </button>)}</div>
         {currentClass && !visibleStudents.length && <p className="muted">No students match this class and search.</p>}
@@ -674,8 +704,9 @@ export function StudentDirectoryWorkspace({ user }: Props) {
         {rosterPagination.pages > 1 && <nav className="student-directory-pagination" aria-label="Student roster pages"><button type="button" onClick={() => setRosterPage((page) => Math.max(1, page - 1))} disabled={rosterLoading || rosterPage <= 1}>Previous</button><span>Page {rosterPage} of {rosterPagination.pages}</span><button type="button" onClick={() => setRosterPage((page) => Math.min(rosterPagination.pages, page + 1))} disabled={rosterLoading || rosterPage >= rosterPagination.pages}>Next</button></nav>}
       </section>
       {!selectedStudent ? <section className="student-directory-empty"><span aria-hidden="true">◉</span><h3>Choose a student</h3><p>Select a name in the class roster to see their profile and school information.</p></section> : <section className="student-profile">
-        <header className="student-profile-heading"><div><small>{selectedStudent.admissionNumber} · {selectedStudent.classId?.name ?? 'No assigned class'}</small><h3>{fullName(selectedStudent)}</h3><p>{selectedStudent.userId.email ?? 'Student account email unavailable'}{selectedStudent.userId.loginCode ? ` · Login ${selectedStudent.userId.loginCode}` : ''}</p></div><span className={`student-profile-status status-${selectedStudent.enrollmentStatus ?? 'active'}`}>{selectedStudent.enrollmentStatus ?? 'active'}</span></header>
+        <header className="student-profile-heading">{selectedStudent.photoUrl ? <img className="student-profile-photo" src={selectedStudent.photoUrl} alt={`${fullName(selectedStudent)} photo`} /> : <span className="student-profile-photo student-profile-photo-fallback" aria-hidden="true">{selectedStudent.userId.firstName.slice(0, 1)}{selectedStudent.userId.lastName.slice(0, 1)}</span>}<div><small>{selectedStudent.admissionNumber} · {selectedStudent.classId?.name ?? 'No assigned class'}</small><h3>{fullName(selectedStudent)}</h3><p>{selectedStudent.userId.email ?? 'Student account email unavailable'}{selectedStudent.userId.loginCode ? ` · Login ${selectedStudent.userId.loginCode}` : ''}</p></div><span className={`student-profile-status status-${selectedStudent.enrollmentStatus ?? 'active'}`}>{selectedStudent.enrollmentStatus ?? 'active'}</span></header>
         <section className="student-profile-section"><header><div><small>STUDENT RECORD</small><h4>Personal details</h4></div></header>
+          {canManageStudentRecord && <label className="student-photo-upload">Student photo<input type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => void uploadSelectedStudentPhoto(event)} disabled={photoSaving} /><small>{photoSaving ? 'Uploading photo…' : 'JPEG, PNG, or WebP · maximum 5 MB. This photo is for authorized school records, not the public alumni directory.'}</small></label>}
           {draft && <form className="student-profile-form" onSubmit={(event) => void saveStudent(event)}>
             <label>First name<input value={draft.firstName} onChange={(event) => setDraft({ ...draft, firstName: event.target.value })} disabled={!canEdit} required /></label>
             <label>Middle name<input value={draft.middleName} onChange={(event) => setDraft({ ...draft, middleName: event.target.value })} disabled={!canEdit} /></label>
@@ -791,7 +822,7 @@ export function StudentDirectoryWorkspace({ user }: Props) {
             <header><div><small>CLASS ROSTER</small><h3>Students</h3></div><span>{sortedClassStudents.length}</span></header>
             {classProfileError && <p className="student-directory-error" role="alert">{classProfileError}</p>}
             {classProfileLoading ? <p className="muted" role="status">Loading this class profile…</p> : sortedClassStudents.length ? sortedClassStudents.map((student) => <button type="button" key={student._id} className={hoverStudent?._id === student._id ? 'is-previewed' : ''} onMouseEnter={() => setHoverStudentId(student._id)} onFocus={() => setHoverStudentId(student._id)} onClick={() => { setSelectedStudentRecord(student); updateProfileStudent(student._id); setClassDialogOpen(false); setError(''); setNotice(''); }}>
-              <span className="student-directory-avatar" aria-hidden="true">{student.userId.firstName.slice(0, 1)}{student.userId.lastName.slice(0, 1)}</span><span><strong>{fullName(student)}</strong><small>{student.admissionNumber}</small></span><span aria-hidden="true">›</span>
+              <StudentAvatar student={student} /><span><strong>{fullName(student)}</strong><small>{student.admissionNumber}</small></span><span aria-hidden="true">›</span>
             </button>) : <p className="muted">No students are assigned to this class.</p>}
           </section>
           <aside className="class-profile-student-preview" aria-live="polite">

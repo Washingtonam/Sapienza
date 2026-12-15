@@ -1,3 +1,5 @@
+import { studentPhotoValidationMessage } from './student-photo';
+
 const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:4000/api';
 
 export type SessionUser = {
@@ -144,6 +146,7 @@ export type SchoolStudent = {
   admissionNumber: string;
   userId: { firstName: string; lastName: string; email?: string };
   classId?: { _id: string; name: string; level: string };
+  photoUrl?: string;
 };
 export type StudentDirectoryRecord = SchoolStudent & {
   admissionDate?: string;
@@ -173,7 +176,7 @@ export type GuardianOptionStudent = {
   classId?: { name: string; level: string };
 };
 export type GuardianOptionUser = { _id: string; firstName: string; lastName: string; email: string };
-export type ManagedReportCard = { _id: string; studentId: SchoolStudent; classId?: string | { _id: string; name: string; level: string }; schoolYearId: { _id: string; name: string }; term: string; subjects: Array<{ subjectName: string; average: number; grade: string }>; average: number; position?: number; teacherComment?: string; principalComment?: string; publishedAt?: string };
+export type ManagedReportCard = { _id: string; studentId: SchoolStudent; classId?: string | { _id: string; name: string; level: string } | null; classResolution?: 'snapshot' | 'enrollment' | 'unresolved'; schoolYearId: { _id: string; name: string }; term: string; subjects: Array<{ subjectName: string; average: number; grade: string }>; average: number; position?: number; teacherComment?: string; principalComment?: string; publishedAt?: string };
 export type ResultGateRule =
   | { scope: 'global'; minimumPaidPercent: number }
   | { scope: 'class'; classId: string; minimumPaidPercent: number }
@@ -295,7 +298,7 @@ export type MyWelfareRecords = {
   healthRecords: Array<Pick<StudentHealthRecord, '_id' | 'studentId' | 'visitedAt' | 'visitReason' | 'medication' | 'allergyNote' | 'guardianSummary'>>;
   conductRecords: Array<Pick<StudentConductRecord, '_id' | 'studentId' | 'recordType' | 'category' | 'occurredAt' | 'guardianSummary'>>;
 };
-export type EnrollmentClass = { _id: string; name: string; level: string; schoolYearId: { _id: string; name: string; status: SchoolYear['status'] } };
+export type EnrollmentClass = { _id: string; name: string; level: string; schoolYearId: { _id: string; name: string; startsAt: string; endsAt: string; status: SchoolYear['status'] } };
 export type ClassEnrollment = { _id: string; studentId: { _id: string; admissionNumber: string; userId: { firstName: string; middleName?: string; lastName: string; loginCode: string } }; termId: string };
 export type FinanceClass = { _id: string; name: string; level: string; schoolYearId: { _id: string; name: string; status: SchoolYear['status'] } };
 export type FinanceStudent = { _id: string; admissionNumber: string; userId: { firstName: string; lastName: string }; classId?: { _id: string; name: string; level: string } };
@@ -306,7 +309,8 @@ export type PaymentTransaction = { _id: string; studentId: FinanceStudent | null
 export type InvoiceOptionEnrollment = { _id: string; studentId: { _id: string; admissionNumber: string; userId: { firstName: string; lastName: string } }; classId: { _id: string; name: string; level: string }; schoolYearId: { _id: string; name: string; status: SchoolYear['status'] }; termId: { _id: string; name: string; order: number } };
 export type StudentReportCard = {
   _id: string;
-  studentId: { _id: string; userId?: { firstName: string; lastName: string }; admissionNumber?: string };
+  studentId: { _id: string; userId?: { firstName: string; lastName: string }; admissionNumber?: string; photoUrl?: string };
+  classId?: { _id: string; name: string; level: string } | null;
   schoolYearId: { _id: string; name: string };
   term: string;
   subjects: Array<{ subjectName: string; average: number; grade: string }>;
@@ -586,6 +590,20 @@ export function enrollmentClasses() {
 export function classEnrollments(classId: string, schoolYearId: string) {
   const query = new URLSearchParams({ classId, schoolYearId });
   return request<{ enrollments: ClassEnrollment[] }>(`/academics/enrollments?${query}`);
+}
+
+export function applyStudentProgression(input: {
+  sourceClassId: string;
+  sourceSchoolYearId: string;
+  nextSchoolYearId?: string;
+  termId?: string;
+  decisions: Array<{ studentId: string; decision: 'promoted' | 'retained' | 'withdrawn' | 'graduated'; nextClassId?: string; alumniVisibility?: 'members' | 'public' }>;
+}) {
+  return request<{ results: Array<{ studentId: string; decision: 'promoted' | 'retained' | 'withdrawn' | 'graduated'; outcome: 'created' | 'unchanged' }> }>('/academics/students/progression', { method: 'POST', body: JSON.stringify(input) });
+}
+
+export function updateStudentPhoto(studentId: string, input: { url: string; publicId: string }) {
+  return request<{ student: { _id: string; photoUrl: string } }>(`/academics/students/${encodeURIComponent(studentId)}/photo`, { method: 'PATCH', body: JSON.stringify(input) });
 }
 
 export function enrollStudent(input: { firstName: string; middleName?: string; lastName: string; password: string; admissionDate: string; schoolYearId: string; termId: string; classId: string; dateOfBirth?: string; gender?: 'female' | 'male' | 'other' | 'undisclosed'; address?: string; guardian?: { firstName?: string; lastName?: string; email: string; phoneNumber?: string; relationship: string } }) {
@@ -962,7 +980,7 @@ export function schoolReportCards(filters: { studentId?: string; classId?: strin
   if (filters.studentId) query.set('studentId', filters.studentId);
   if (filters.classId) query.set('classId', filters.classId);
   const suffix = query.toString() ? `?${query.toString()}` : '';
-  return request<{ reportCards: ManagedReportCard[] }>(`/records/report-cards${suffix}`);
+  return request<{ reportCards: ManagedReportCard[]; unresolvedHistoricalRecords: Array<{ id: string; studentId: string; schoolYear: string; term: string }> }>(`/records/report-cards${suffix}`);
 }
 
 export function publishReportCard(studentId: string, input: { schoolYearId: string; term: string; teacherComment?: string; principalComment?: string }) {
@@ -1014,6 +1032,21 @@ export function myReportCards(filters: { schoolYearId?: string; term?: string; s
   return request<{ reportCards: StudentReportCard[]; blockedReportCards: BlockedReportCard[] }>(`/records/my-report-cards${query ? `?${query}` : ''}`);
 }
 
+export type AlumniProfileRecord = {
+  _id: string;
+  userId: { firstName: string; lastName: string };
+  graduationYear: number;
+  formerClass?: string;
+  currentOccupation?: string;
+  location?: string;
+  biography?: string;
+};
+
+export function publicAlumniProfiles(graduationYear?: number) {
+  const query = graduationYear ? `?graduationYear=${encodeURIComponent(String(graduationYear))}` : '';
+  return request<{ profiles: AlumniProfileRecord[] }>(`/content/alumni/profiles${query}`);
+}
+
 export function publicContent() {
   return Promise.all([
     request<{ notices: Array<{ title: string; body: string; category: string }> }>('/content/notices'),
@@ -1060,6 +1093,27 @@ export async function uploadImageToCloudinary(file: File) {
   const result = await response.json().catch(() => ({})) as { secure_url?: string; public_id?: string; error?: { message?: string } };
   if (!response.ok || !result.secure_url || !result.public_id) throw new Error(result.error?.message ?? 'Image upload failed');
   return { url: result.secure_url, publicId: result.public_id };
+}
+
+export async function uploadStudentPhoto(studentId: string, file: File) {
+  const validationMessage = studentPhotoValidationMessage(file.type, file.size);
+  if (validationMessage) throw new Error(validationMessage);
+  const signature = await request<{ cloudName: string; apiKey: string; timestamp: number; folder: string; publicId: string; signature: string }>(`/academics/students/${encodeURIComponent(studentId)}/photo-upload-signature`, {
+    method: 'POST',
+    body: JSON.stringify({})
+  });
+  const form = new FormData();
+  form.append('file', file);
+  form.append('api_key', signature.apiKey);
+  form.append('timestamp', String(signature.timestamp));
+  form.append('folder', signature.folder);
+  form.append('public_id', signature.publicId);
+  form.append('signature', signature.signature);
+  form.append('allowed_formats', 'jpg,png,webp');
+  const response = await fetch(`https://api.cloudinary.com/v1_1/${encodeURIComponent(signature.cloudName)}/image/upload`, { method: 'POST', body: form });
+  const result = await response.json().catch(() => ({})) as { secure_url?: string; public_id?: string; error?: { message?: string } };
+  if (!response.ok || !result.secure_url || !result.public_id) throw new Error(result.error?.message ?? 'Student photo upload failed');
+  return updateStudentPhoto(studentId, { url: result.secure_url, publicId: result.public_id });
 }
 
 export function managedPages() {

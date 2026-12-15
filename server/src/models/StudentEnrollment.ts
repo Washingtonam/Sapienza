@@ -5,6 +5,7 @@ const studentEnrollmentSchema = new Schema({
   schoolYearId: { type: Schema.Types.ObjectId, ref: 'SchoolYear', required: true },
   termId: { type: Schema.Types.ObjectId, ref: 'Term', required: true },
   classId: { type: Schema.Types.ObjectId, ref: 'Class', required: true },
+  progressionDecision: { type: String, enum: ['promoted', 'retained'] },
   enrolledAt: { type: Date, required: true, default: Date.now },
   registeredBy: { type: Schema.Types.ObjectId, ref: 'User', required: true }
 }, { timestamps: true });

@@ -1,5 +1,6 @@
 import { Router } from 'express';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
+import { Types } from 'mongoose';
 import { z } from 'zod';
 import { authenticate, requirePermission } from '../middleware/auth.js';
 import { SchoolYear } from '../models/SchoolYear.js';
@@ -8,6 +9,7 @@ import { Subject } from '../models/Subject.js';
 import { SchoolClass } from '../models/Class.js';
 import { Student } from '../models/Student.js';
 import { StudentEnrollment } from '../models/StudentEnrollment.js';
+import { AlumniProfile } from '../models/AlumniProfile.js';
 import { Staff } from '../models/Staff.js';
 import { StudentGuardian } from '../models/StudentGuardian.js';
 import { User } from '../models/User.js';
@@ -27,6 +29,9 @@ import type { AuthenticatedRequest } from '../types/auth.js';
 import bcrypt from 'bcryptjs';
 import { createSchoolCodePrefix, createSchoolLoginCode } from '../services/login-codes.js';
 import { encryptStaffNin, isStaffNinEncryptionConfigured } from '../services/staff-national-id.js';
+import { env } from '../config/env.js';
+import { isSameYearEnrollment, progressionStatus, type StudentProgressionDecision } from '../services/student-progression.js';
+import { isValidStudentPhotoResource, type CloudinaryStudentPhoto } from '../services/student-photo.js';
 
 const router = Router();
 router.use(authenticate);
@@ -42,6 +47,22 @@ const classUpdateInput = z.object({ name: z.string().trim().min(1).optional(), l
 const classTeacherInput = z.object({ classTeacherId: z.string().nullable() });
 const studentInput = z.object({ userId: z.string(), admissionNumber: z.string().min(1), dateOfBirth: z.coerce.date().optional(), gender: z.enum(['female', 'male', 'other', 'undisclosed']).optional(), address: z.string().optional(), classId: z.string().optional(), admissionDate: z.coerce.date() });
 const studentPasswordInput = z.object({ password: z.string().min(8) });
+const studentPhotoInput = z.object({
+  url: z.string().url(),
+  publicId: z.string().regex(/^sapienza-school\/student-photos\/[A-Za-z0-9_/-]+$/)
+}).strict();
+const progressionInput = z.object({
+  sourceClassId: objectIdInput,
+  sourceSchoolYearId: objectIdInput,
+  nextSchoolYearId: objectIdInput.optional(),
+  termId: objectIdInput.optional(),
+  decisions: z.array(z.object({
+    studentId: objectIdInput,
+    decision: z.enum(['promoted', 'retained', 'withdrawn', 'graduated']),
+    nextClassId: objectIdInput.optional(),
+    alumniVisibility: z.enum(['members', 'public']).optional()
+  }).strict()).min(1).max(250)
+}).strict();
 const enrollmentInput = z.object({
   firstName: z.string().trim().min(1),
   middleName: z.string().trim().optional(),
@@ -444,7 +465,7 @@ router.get('/students', requirePermission('academics:read'), async (request: Aut
         ? request.query.classId
         : { $in: request.query.classId ? [] : classIds };
     }
-    response.json({ students: await Student.find(filter).populate('userId', 'firstName lastName email').populate('classId', 'name level').sort({ admissionNumber: 1 }).lean() });
+    response.json({ students: await Student.find(filter).select('-photoUrl -photoPublicId').populate('userId', 'firstName lastName email').populate('classId', 'name level').sort({ admissionNumber: 1 }).lean() });
   } catch (error) { next(error); }
 });
 
@@ -472,7 +493,7 @@ router.get('/student-directory', requirePermission('academics:read'), async (req
     }
     const [students, total] = await Promise.all([
       Student.find(filter)
-      .select('admissionNumber admissionDate dateOfBirth gender address enrollmentStatus userId classId')
+      .select('admissionNumber admissionDate dateOfBirth gender address enrollmentStatus userId classId photoUrl')
       .populate('userId', 'firstName middleName lastName email loginCode')
       .populate('classId', 'name level')
       .sort({ admissionNumber: 1 })
@@ -591,11 +612,11 @@ router.get('/enrollment-classes', requirePermission('academics:enroll'), async (
   try {
     const canManageAll = await canManageAllEnrollments(request.user!.roleIds);
     if (canManageAll) {
-      response.json({ classes: await SchoolClass.find().populate('schoolYearId', 'name status').sort({ schoolYearId: -1, level: 1, name: 1 }).lean() });
+      response.json({ classes: await SchoolClass.find().populate('schoolYearId', 'name status startsAt endsAt').sort({ schoolYearId: -1, level: 1, name: 1 }).lean() });
       return;
     }
     const staff = await Staff.findOne({ userId: request.user!.id, employmentStatus: 'active' }).select('_id');
-    const classes = staff ? await SchoolClass.find({ classTeacherId: staff._id }).populate('schoolYearId', 'name status').sort({ schoolYearId: -1, level: 1, name: 1 }).lean() : [];
+    const classes = staff ? await SchoolClass.find({ classTeacherId: staff._id }).populate('schoolYearId', 'name status startsAt endsAt').sort({ schoolYearId: -1, level: 1, name: 1 }).lean() : [];
     response.json({ classes });
   } catch (error) { next(error); }
 });
@@ -768,6 +789,267 @@ router.post('/enrollments/returning', requirePermission('academics:enroll'), asy
     if (enrollmentId) await StudentEnrollment.findByIdAndDelete(enrollmentId);
     next(error);
   }
+});
+
+router.post('/students/progression', requirePermission('academics:manage'), async (request: AuthenticatedRequest, response, next) => {
+  try {
+    const input = progressionInput.parse(request.body);
+    const studentIds = input.decisions.map((decision) => decision.studentId);
+    if (new Set(studentIds).size !== studentIds.length) { response.status(400).json({ error: 'Each student can appear only once in a progression batch' }); return; }
+    if (input.decisions.some((decision) => (decision.decision === 'promoted' || decision.decision === 'retained') && !decision.nextClassId)) {
+      response.status(400).json({ error: 'Choose a next-year class for every promoted or retained student' });
+      return;
+    }
+
+    const continuingDecisions = input.decisions.filter((decision) => decision.decision === 'promoted' || decision.decision === 'retained');
+    if (continuingDecisions.length && !input.nextSchoolYearId) {
+      response.status(400).json({ error: 'Choose a next school year for promoted and retained students' });
+      return;
+    }
+    const [sourceClass, sourceYear] = await Promise.all([
+      SchoolClass.findOne({ _id: input.sourceClassId, schoolYearId: input.sourceSchoolYearId }).select('_id name schoolYearId'),
+      SchoolYear.findById(input.sourceSchoolYearId).select('_id name startsAt endsAt')
+    ]);
+    const nextYear = input.nextSchoolYearId
+      ? await SchoolYear.findById(input.nextSchoolYearId).select('_id name startsAt endsAt')
+      : null;
+    if (!sourceClass || !sourceYear) { response.status(400).json({ error: 'The source class does not belong to the selected school year' }); return; }
+    if (input.nextSchoolYearId && (!nextYear || String(input.nextSchoolYearId) === String(sourceYear._id) || nextYear.startsAt <= sourceYear.endsAt)) {
+      response.status(400).json({ error: 'Choose a later school year that starts after the source year ends' });
+      return;
+    }
+
+    let term: Awaited<ReturnType<typeof Term.findById>> = null;
+    if (continuingDecisions.length) {
+      if (!input.termId) { response.status(400).json({ error: 'Choose a term in the next school year for promoted and retained students' }); return; }
+      term = await Term.findOne({ _id: input.termId, schoolYearId: input.nextSchoolYearId! });
+      if (!term) { response.status(400).json({ error: 'The selected term does not belong to the next school year' }); return; }
+    }
+    const nextClassIds = [...new Set(continuingDecisions.map((decision) => decision.nextClassId!))];
+    const nextClasses = nextClassIds.length
+      ? await SchoolClass.find({ _id: { $in: nextClassIds }, schoolYearId: input.nextSchoolYearId! }).select('_id name')
+      : [];
+    if (nextClasses.length !== nextClassIds.length) { response.status(400).json({ error: 'Every selected next-year class must belong to the next school year' }); return; }
+
+    const [sourceEnrollments, students] = await Promise.all([
+      StudentEnrollment.find({ studentId: { $in: studentIds }, schoolYearId: sourceYear._id, classId: sourceClass._id }).select('studentId classId termId'),
+      Student.find({ _id: { $in: studentIds } }).populate('userId', 'firstName lastName').select('userId enrollmentStatus classId graduationDate graduationYear formerClass')
+    ]);
+    const nextEnrollments = nextYear
+      ? await StudentEnrollment.find({ studentId: { $in: studentIds }, schoolYearId: input.nextSchoolYearId! }).select('studentId classId termId progressionDecision')
+      : [];
+    if (sourceEnrollments.length !== studentIds.length || students.length !== studentIds.length) {
+      response.status(400).json({ error: 'Every selected student must have an enrollment in the selected source class and year' });
+      return;
+    }
+    const studentsById = new Map(students.map((student) => [String(student._id), student]));
+    const sourceByStudent = new Map(sourceEnrollments.map((enrollment) => [String(enrollment.studentId), enrollment]));
+    const nextByStudent = new Map(nextEnrollments.map((enrollment) => [String(enrollment.studentId), enrollment]));
+    for (const decision of input.decisions) {
+      const student = studentsById.get(decision.studentId)!;
+      if (student.enrollmentStatus === 'graduated' && decision.decision !== 'graduated') {
+        response.status(409).json({ error: `Student ${decision.studentId} is already graduated and cannot be re-enrolled through year-end progression` });
+        return;
+      }
+      if (student.enrollmentStatus === 'graduated' && (
+        student.graduationYear !== sourceYear.endsAt.getFullYear()
+        || student.formerClass !== sourceClass.name
+        || student.graduationDate?.getTime() !== sourceYear.endsAt.getTime()
+      )) {
+        response.status(409).json({ error: `Student ${decision.studentId} already has different graduation details; review the existing record before changing it` });
+        return;
+      }
+    }
+    for (const decision of continuingDecisions) {
+      const existing = nextByStudent.get(decision.studentId);
+      if (existing && !isSameYearEnrollment(
+        { classId: String(existing.classId), termId: String(existing.termId), progressionDecision: existing.progressionDecision },
+        { classId: decision.nextClassId!, termId: input.termId!, progressionDecision: decision.decision }
+      )) {
+        response.status(409).json({ error: 'A selected student already has a different enrollment in the next school year; review that record before continuing' });
+        return;
+      }
+    }
+
+    const results: Array<{ studentId: string; decision: StudentProgressionDecision; outcome: 'created' | 'unchanged' }> = [];
+    for (const decision of input.decisions) {
+      const student = studentsById.get(decision.studentId)!;
+      const sourceEnrollment = sourceByStudent.get(decision.studentId)!;
+      const existingNextEnrollment = nextByStudent.get(decision.studentId);
+      if (decision.decision === 'promoted' || decision.decision === 'retained') {
+        const requestedClassId = decision.nextClassId!;
+        let nextEnrollment = existingNextEnrollment;
+        const beforeStudent = { enrollmentStatus: student.enrollmentStatus, classId: student.classId };
+        if (!nextEnrollment) {
+          nextEnrollment = await StudentEnrollment.create({
+            studentId: student._id,
+            schoolYearId: input.nextSchoolYearId!,
+            termId: input.termId!,
+            classId: requestedClassId,
+            progressionDecision: decision.decision,
+            registeredBy: request.user!.id
+          });
+          await writeAuditLog({
+            request,
+            actorId: request.user!.id,
+            action: 'student.enrollment_changed',
+            entityType: 'StudentEnrollment',
+            entityId: nextEnrollment.id,
+            before: { schoolYearId: sourceYear.id, classId: sourceEnrollment.classId },
+            after: { studentId: student.id, decision: decision.decision, schoolYearId: nextYear!.id, classId: requestedClassId, termId: input.termId! }
+          });
+        } else if (!nextEnrollment.progressionDecision) {
+          nextEnrollment.progressionDecision = decision.decision;
+          await nextEnrollment.save();
+          await writeAuditLog({
+            request,
+            actorId: request.user!.id,
+            action: 'student.progression_decided',
+            entityType: 'StudentEnrollment',
+            entityId: nextEnrollment.id,
+            before: { schoolYearId: nextYear!.id, classId: requestedClassId, progressionDecision: undefined },
+            after: { studentId: student.id, decision: decision.decision, schoolYearId: nextYear!.id, classId: requestedClassId, termId: input.termId! }
+          });
+        }
+        const status = progressionStatus(decision.decision);
+        const studentChanged = student.enrollmentStatus !== status || String(student.classId ?? '') !== requestedClassId;
+        if (studentChanged) {
+          student.enrollmentStatus = status;
+          student.classId = new Types.ObjectId(requestedClassId);
+          await student.save();
+        }
+        if (studentChanged) {
+          await writeAuditLog({
+            request,
+            actorId: request.user!.id,
+            action: 'student.progression_decided',
+            entityType: 'Student',
+            entityId: student.id,
+            before: beforeStudent,
+            after: { decision: decision.decision, fromSchoolYearId: sourceYear.id, toSchoolYearId: nextYear!.id, classId: requestedClassId }
+          });
+        }
+        results.push({ studentId: decision.studentId, decision: decision.decision, outcome: existingNextEnrollment && !studentChanged ? 'unchanged' : 'created' });
+        continue;
+      }
+
+      if (decision.decision === 'withdrawn') {
+        const changed = student.enrollmentStatus !== 'withdrawn' || Boolean(student.classId);
+        if (changed) {
+          const before = { enrollmentStatus: student.enrollmentStatus, classId: student.classId };
+          student.enrollmentStatus = 'withdrawn';
+          student.classId = undefined;
+          await student.save();
+          await writeAuditLog({ request, actorId: request.user!.id, action: 'student.progression_decided', entityType: 'Student', entityId: student.id, before, after: { decision: 'withdrawn', fromSchoolYearId: sourceYear.id } });
+        }
+        results.push({ studentId: decision.studentId, decision: decision.decision, outcome: changed ? 'created' : 'unchanged' });
+        continue;
+      }
+
+      const graduationDate = sourceYear.endsAt;
+      const graduationYear = graduationDate.getFullYear();
+      const alumniVisibility = decision.alumniVisibility ?? 'members';
+      const wasAlreadyGraduated = student.enrollmentStatus === 'graduated'
+        && student.graduationYear === graduationYear
+        && student.formerClass === sourceClass.name
+        && student.graduationDate?.getTime() === graduationDate.getTime();
+      if (!wasAlreadyGraduated) {
+        const before = { enrollmentStatus: student.enrollmentStatus, graduationDate: student.graduationDate, graduationYear: student.graduationYear, formerClass: student.formerClass };
+        student.enrollmentStatus = 'graduated';
+        student.graduationDate = graduationDate;
+        student.graduationYear = graduationYear;
+        student.formerClass = sourceClass.name;
+        student.classId = undefined;
+        await student.save();
+        await writeAuditLog({
+          request,
+          actorId: request.user!.id,
+          action: 'student.graduated',
+          entityType: 'Student',
+          entityId: student.id,
+          before,
+          after: { graduationDate, graduationYear, formerClass: sourceClass.name, sourceSchoolYearId: sourceYear.id }
+        });
+      }
+      const existingProfile = await AlumniProfile.findOne({ userId: student.userId }).lean();
+      const profile = await AlumniProfile.findOneAndUpdate(
+        { userId: student.userId },
+        { $set: { graduationYear, formerClass: sourceClass.name, visibility: alumniVisibility }, $setOnInsert: { userId: student.userId } },
+        { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true }
+      );
+      if (!existingProfile || existingProfile.graduationYear !== graduationYear || existingProfile.formerClass !== sourceClass.name || existingProfile.visibility !== alumniVisibility) {
+        await writeAuditLog({
+          request,
+          actorId: request.user!.id,
+          action: existingProfile ? 'alumni.profile_verified' : 'alumni.profile_created',
+          entityType: 'AlumniProfile',
+          entityId: profile!.id,
+          before: existingProfile ? { graduationYear: existingProfile.graduationYear, formerClass: existingProfile.formerClass, visibility: existingProfile.visibility } : undefined,
+          after: { graduationYear, formerClass: sourceClass.name, visibility: alumniVisibility, verifiedBy: request.user!.id }
+        });
+      }
+      results.push({ studentId: decision.studentId, decision: decision.decision, outcome: wasAlreadyGraduated && existingProfile ? 'unchanged' : 'created' });
+    }
+    response.json({ results });
+  } catch (error) { next(error); }
+});
+
+router.post('/students/:id/photo-upload-signature', requirePermission('academics:manage'), async (request, response, next) => {
+  try {
+    const student = await Student.findById(request.params.id).select('_id');
+    if (!student) { response.status(404).json({ error: 'Student not found' }); return; }
+    const { CLOUDINARY_CLOUD_NAME: cloudName, CLOUDINARY_API_KEY: apiKey, CLOUDINARY_API_SECRET: apiSecret } = env;
+    if (!cloudName || !apiKey || !apiSecret) {
+      response.status(503).json({ error: 'Student photo uploads are not configured. Add the Cloudinary credentials to the server environment.' });
+      return;
+    }
+    const timestamp = Math.floor(Date.now() / 1000);
+    const folder = 'sapienza-school/student-photos';
+    const publicId = `${student.id}-${randomBytes(16).toString('hex')}`;
+    const signature = createHash('sha1').update(`allowed_formats=jpg,png,webp&folder=${folder}&public_id=${publicId}&timestamp=${timestamp}${apiSecret}`).digest('hex');
+    response.json({ cloudName, apiKey, timestamp, folder, publicId, signature });
+  } catch (error) { next(error); }
+});
+
+router.patch('/students/:id/photo', requirePermission('academics:manage'), async (request: AuthenticatedRequest, response, next) => {
+  try {
+    const input = studentPhotoInput.parse(request.body);
+    const { CLOUDINARY_CLOUD_NAME: cloudName, CLOUDINARY_API_KEY: apiKey, CLOUDINARY_API_SECRET: apiSecret } = env;
+    if (!cloudName || !apiKey || !apiSecret) { response.status(503).json({ error: 'Student photo uploads are not configured' }); return; }
+    const student = await Student.findById(request.params.id).select('photoUrl photoPublicId');
+    if (!student) { response.status(404).json({ error: 'Student not found' }); return; }
+    if (!input.publicId.startsWith(`sapienza-school/student-photos/${student.id}-`)) {
+      response.status(400).json({ error: 'This photo upload was not signed for the selected student' });
+      return;
+    }
+    const publicIdPath = input.publicId.split('/').map(encodeURIComponent).join('/');
+    const cloudinaryResponse = await fetch(`https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudName)}/resources/image/upload/${publicIdPath}`, {
+      headers: { Authorization: `Basic ${Buffer.from(`${apiKey}:${apiSecret}`).toString('base64')}` }
+    });
+    if (!cloudinaryResponse.ok) {
+      response.status(cloudinaryResponse.status >= 500 ? 502 : 400).json({ error: 'The uploaded student photo could not be verified with Cloudinary' });
+      return;
+    }
+    const asset = await cloudinaryResponse.json() as CloudinaryStudentPhoto;
+    if (!isValidStudentPhotoResource(input, asset, cloudName)) {
+      response.status(400).json({ error: 'Student photo must be JPEG, PNG, or WebP and no larger than 5 MB in the authorized Cloudinary folder' });
+      return;
+    }
+    const before = { photoUrl: student.photoUrl, photoPublicId: student.photoPublicId };
+    student.photoUrl = input.url;
+    student.photoPublicId = input.publicId;
+    await student.save();
+    await writeAuditLog({
+      request,
+      actorId: request.user!.id,
+      action: 'student.photo_updated',
+      entityType: 'Student',
+      entityId: student.id,
+      before: { hasPhoto: Boolean(before.photoUrl), publicId: before.photoPublicId },
+      after: { hasPhoto: true, publicId: student.photoPublicId }
+    });
+    response.json({ student: { _id: student.id, photoUrl: student.photoUrl } });
+  } catch (error) { next(error); }
 });
 
 router.post('/students', requirePermission('academics:manage'), async (request: AuthenticatedRequest, response, next) => {

@@ -8,6 +8,11 @@ const studentSchema = new Schema({
   address: String,
   classId: { type: Schema.Types.ObjectId, ref: 'Class' },
   enrollmentStatus: { type: String, enum: ['active', 'withdrawn', 'graduated'], default: 'active' },
+  graduationDate: Date,
+  graduationYear: Number,
+  formerClass: String,
+  photoUrl: String,
+  photoPublicId: String,
   admissionDate: { type: Date, required: true }
 }, { timestamps: true });
 

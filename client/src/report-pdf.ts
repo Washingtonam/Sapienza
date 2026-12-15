@@ -1,6 +1,7 @@
 import type { ManagedReportCard, StudentReportCard } from './api';
 
 type PdfPage = { width: number; height: number; content: string[] };
+type PdfImage = { hex: string; width: number; height: number };
 
 function pdfString(value: unknown) {
   return String(value ?? '')
@@ -19,9 +20,10 @@ function line(page: PdfPage, x1: number, y1: number, x2: number, y2: number) {
   page.content.push(`${x1.toFixed(2)} ${y1.toFixed(2)} m ${x2.toFixed(2)} ${y2.toFixed(2)} l S`);
 }
 
-function pdfBlob(pages: PdfPage[]) {
+function pdfBlob(pages: PdfPage[], image?: PdfImage) {
   const objects: string[] = [];
   const pageObjectIds = pages.map((_, index) => 5 + index * 2);
+  const imageObjectId = 5 + pages.length * 2;
   objects[1] = '<< /Type /Catalog /Pages 2 0 R >>';
   objects[2] = `<< /Type /Pages /Kids [${pageObjectIds.map((id) => `${id} 0 R`).join(' ')}] /Count ${pages.length} >>`;
   objects[3] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>';
@@ -30,9 +32,13 @@ function pdfBlob(pages: PdfPage[]) {
     const pageId = pageObjectIds[index];
     const contentId = pageId + 1;
     const stream = page.content.join('\n');
-    objects[pageId] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${page.width} ${page.height}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${contentId} 0 R >>`;
+    const imageResource = image ? ` /XObject << /Im1 ${imageObjectId} 0 R >>` : '';
+    objects[pageId] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${page.width} ${page.height}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >>${imageResource} >> /Contents ${contentId} 0 R >>`;
     objects[contentId] = `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`;
   });
+  if (image) {
+    objects[imageObjectId] = `<< /Type /XObject /Subtype /Image /Width ${image.width} /Height ${image.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter [/ASCIIHexDecode /DCTDecode] /Length ${image.hex.length} >>\nstream\n${image.hex}>\nendstream`;
+  }
   let document = '%PDF-1.4\n';
   const offsets = [0];
   for (let id = 1; id < objects.length; id++) {
@@ -59,16 +65,47 @@ function safeFilename(value: string) {
   return value.trim().replace(/[^a-z0-9-]+/gi, '-').replace(/^-|-$/g, '').toLowerCase() || 'school-report';
 }
 
-export function downloadReportCardPdf(card: StudentReportCard, schoolName: string) {
-  download(createReportCardPdf(card, schoolName), `${safeFilename(card.schoolYearId.name)}-${safeFilename(card.term)}-report-card.pdf`);
+export async function downloadReportCardPdf(card: StudentReportCard, schoolName: string) {
+  let photo: PdfImage | undefined;
+  if (card.studentId.photoUrl) {
+    try {
+      photo = await loadPdfImage(card.studentId.photoUrl);
+    } catch (error) {
+      console.warn('Student photo could not be embedded in the report PDF; continuing without it.', error);
+    }
+  }
+  download(createReportCardPdf(card, schoolName, photo), `${safeFilename(card.schoolYearId.name)}-${safeFilename(card.term)}-report-card.pdf`);
 }
 
-export function createReportCardPdf(card: StudentReportCard, schoolName: string) {
+async function loadPdfImage(url: string): Promise<PdfImage> {
+  const image = new Image();
+  image.crossOrigin = 'anonymous';
+  image.src = url;
+  await image.decode();
+  const canvas = document.createElement('canvas');
+  canvas.width = image.naturalWidth;
+  canvas.height = image.naturalHeight;
+  const context = canvas.getContext('2d');
+  if (!context) throw new Error('Unable to prepare the student photo for PDF output');
+  context.fillStyle = '#ffffff';
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.drawImage(image, 0, 0);
+  const base64 = canvas.toDataURL('image/jpeg', 0.88).split(',')[1];
+  if (!base64) throw new Error('Unable to encode the student photo for PDF output');
+  const bytes = atob(base64);
+  let hex = '';
+  for (let index = 0; index < bytes.length; index++) hex += bytes.charCodeAt(index).toString(16).padStart(2, '0');
+  return { hex, width: canvas.width, height: canvas.height };
+}
+
+export function createReportCardPdf(card: StudentReportCard, schoolName: string, image?: PdfImage) {
   const page: PdfPage = { width: 595, height: 842, content: [] };
+  if (image) page.content.push(`q 56 0 0 56 50 682 cm /Im1 Do Q`);
   text(page, schoolName, 50, 790, 18, true);
   text(page, 'STUDENT REPORT CARD', 50, 762, 13, true);
   text(page, `${card.schoolYearId.name} - ${card.term}`, 50, 742, 10);
-  text(page, `Student: ${card.studentId.userId ? `${card.studentId.userId.firstName} ${card.studentId.userId.lastName}` : card.studentId.admissionNumber ?? 'Student'}`, 50, 710, 11, true);
+  text(page, `Student: ${card.studentId.userId ? `${card.studentId.userId.firstName} ${card.studentId.userId.lastName}` : card.studentId.admissionNumber ?? 'Student'}`, image ? 120 : 50, 710, 11, true);
+  text(page, `Class: ${card.classId?.name ?? '—'}`, image ? 120 : 50, 692, 9);
   text(page, `Class position: ${card.position ?? '-'}`, 50, 690);
   text(page, `Term average: ${card.average.toFixed(2)}%`, 350, 690);
   line(page, 50, 674, 545, 674);

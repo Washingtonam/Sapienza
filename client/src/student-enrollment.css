@@ -2,3 +2,20 @@
 @media(max-width:900px){.student-register-fields{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:620px){.student-register-heading{align-items:stretch;flex-direction:column}.student-register-heading label,.student-register-term{width:100%;max-width:none}.student-returning-form{grid-template-columns:1fr}.student-returning-form button{justify-self:start}.student-register-fields{grid-template-columns:1fr}.student-register-roster>header{align-items:flex-start;flex-direction:column}}
 .student-bulk-import{display:grid;gap:10px;padding:18px 0;border-bottom:1px solid #aab8ad}.student-bulk-import h3{margin:5px 0 0}.student-bulk-import>div:first-child small{color:#98704c;font-size:10px;letter-spacing:.08em}.student-bulk-import p{margin:0;color:#667c70;font-size:13px;line-height:1.5}.student-bulk-actions{display:flex;align-items:end;gap:12px;flex-wrap:wrap}.student-bulk-actions button,.student-bulk-actions label{min-height:40px;padding:9px 13px;border:1px solid #9aab9d;border-radius:2px;background:#fffdf8;color:#18322d;font:inherit;font-size:13px;cursor:pointer}.student-bulk-actions label{display:grid;gap:8px;min-width:min(100%,280px);height:auto}.student-bulk-actions input[type=file]{max-width:100%;font:inherit;font-size:12px}.student-bulk-actions button:disabled,.student-bulk-actions input:disabled{opacity:.55;cursor:wait}.student-password-field>div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px}.student-password-field button,.student-password-reset button,.student-password-reset-button{min-height:36px;padding:7px 10px;border:1px solid #9aab9d;border-radius:2px;background:#fffdf8;color:#18322d;font:inherit;font-size:12px;cursor:pointer}.student-password-reset{display:grid;grid-template-columns:minmax(100px,1fr) auto auto;align-items:center;gap:5px;min-width:240px}.student-password-reset input{min-width:0;min-height:36px;padding:6px 8px;border:1px solid #aab8ad;border-radius:2px;font:inherit}.student-password-reset button:disabled{opacity:.55;cursor:wait}
+.student-progression{display:grid;gap:14px;padding:18px;border:1px solid #c5d1c7;background:#fffdf8}
+.student-progression>header{display:flex;justify-content:space-between;align-items:start;gap:18px}
+.student-progression>header small{color:#98704c;font-size:10px;letter-spacing:.08em}
+.student-progression>header h3{margin:5px 0}
+.student-progression>header p{margin:0;color:#667c70;font-size:12px}
+.student-progression-controls{display:flex;align-items:end;gap:10px;flex-wrap:wrap}
+.student-progression-controls label{display:grid;gap:5px;min-width:170px;color:#426057;font-size:12px}
+.student-progression-controls button,.student-progression-submit{min-height:40px;padding:8px 12px;border:1px solid #9aab9d;border-radius:2px;background:#18322d;color:#fffdf8;font:inherit;font-size:12px;cursor:pointer}
+.student-progression-controls button:disabled,.student-progression-submit:disabled{opacity:.55;cursor:wait}
+.student-progression-table-wrap{overflow:auto}
+.student-progression-table{width:100%;border-collapse:collapse}
+.student-progression-table th,.student-progression-table td{padding:9px;border-bottom:1px solid #d2dcd2;text-align:left;font-size:12px}
+.student-progression-table th:first-child,.student-progression-table td:first-child{width:36px}
+.student-progression-table input[type=checkbox]{width:17px;min-height:17px}
+.student-progression-table select{min-width:150px;min-height:36px;padding:6px;border:1px solid #aab8ad;background:#fff;color:#18322d;font:inherit}
+.student-progression-submit{justify-self:start}
+@media(max-width:620px){.student-progression{padding:12px}.student-progression>header{flex-direction:column}.student-progression-table{min-width:700px}}

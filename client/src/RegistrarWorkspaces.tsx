@@ -32,6 +32,7 @@ export function RegistrarRecordsPage() {
   const [years, setYears] = useState<SchoolYear[]>([]);
   const [terms, setTerms] = useState<SchoolTerm[]>([]);
   const [reportCards, setReportCards] = useState<ManagedReportCard[]>([]);
+  const [unresolvedHistoricalRecords, setUnresolvedHistoricalRecords] = useState<Array<{ id: string; studentId: string; schoolYear: string; term: string }>>([]);
   const [schoolName, setSchoolName] = useState('School branding unavailable');
   const [studentId, setStudentId] = useState('');
   const [schoolYearId, setSchoolYearId] = useState('');
@@ -45,8 +46,7 @@ export function RegistrarRecordsPage() {
   const [notice, setNotice] = useState('');
 
   function reportClass(card: ManagedReportCard) {
-    const classValue = card.classId ?? card.studentId.classId;
-    return classValue && typeof classValue !== 'string' ? classValue : undefined;
+    return card.classId && typeof card.classId !== 'string' ? card.classId : undefined;
   }
 
   useEffect(() => {
@@ -60,6 +60,7 @@ export function RegistrarRecordsPage() {
       setYears(yearData.schoolYears);
       setTerms(termData.terms);
       setReportCards(cardData.reportCards);
+      setUnresolvedHistoricalRecords(cardData.unresolvedHistoricalRecords);
       setStudentId(studentData.students[0]?._id ?? '');
       const preferredYear = yearData.schoolYears.find((year) => year.status === 'active') ?? yearData.schoolYears[0];
       setSchoolYearId(preferredYear?._id ?? '');
@@ -97,8 +98,9 @@ export function RegistrarRecordsPage() {
     setNotice('');
     try {
       await publishReportCard(studentId, { schoolYearId, term: termName, ...(teacherComment.trim() ? { teacherComment: teacherComment.trim() } : {}), ...(principalComment.trim() ? { principalComment: principalComment.trim() } : {}) });
-      const { reportCards: refreshed } = await schoolReportCards();
-      setReportCards(refreshed);
+      const refreshedData = await schoolReportCards();
+      setReportCards(refreshedData.reportCards);
+      setUnresolvedHistoricalRecords(refreshedData.unresolvedHistoricalRecords);
       setNotice('Report card published.');
       setTeacherComment('');
       setPrincipalComment('');
@@ -113,6 +115,7 @@ export function RegistrarRecordsPage() {
     <div className="registrar-heading"><div><small>ACADEMIC RECORDS</small><h2>Report cards</h2></div></div>
     {error && <p className="form-error" role="alert">{error}</p>}
     {notice && <p className="registrar-notice" role="status">{notice}</p>}
+    {unresolvedHistoricalRecords.length > 0 && <p className="form-error" role="status">{unresolvedHistoricalRecords.length} historical report card(s) have no saved class and no exact-year enrollment. They are excluded from class rankings; review and resolve them before backfilling. No current-class guess was applied.</p>}
     {loading ? <p className="muted" aria-live="polite">Loading academic records...</p> : <>
       <form className="registrar-publish-form" onSubmit={submit}>
         <header><small>PUBLICATION</small><h3>Calculate and publish a result</h3></header>
@@ -145,7 +148,7 @@ export function RegistrarRecordsPage() {
         {!rankedBroadsheetCards.length && <p>No published report cards for this class and term.</p>}
         <footer className="broadsheet-signatures"><span>Class Teacher: __________________________</span><span>Administrator: __________________________</span></footer>
       </section>}
-      <div className="registrar-table-wrap"><table className="registrar-table"><thead><tr><th>Student</th><th>Class</th><th>School year</th><th>Term</th><th>Average</th><th>Published</th></tr></thead><tbody>{reportCards.filter((card) => card.publishedAt).map((card) => <tr key={card._id}><td><strong>{card.studentId.userId.firstName} {card.studentId.userId.lastName}</strong><small>{card.studentId.admissionNumber}</small></td><td>{card.studentId.classId?.name ?? '—'}</td><td>{card.schoolYearId.name}</td><td>{card.term}</td><td>{card.average.toFixed(2)}%</td><td>{new Date(card.publishedAt!).toLocaleDateString()}</td></tr>)}</tbody></table>{reportCards.filter((card) => card.publishedAt).length === 0 && <p className="muted">No report cards have been published.</p>}</div>
+      <div className="registrar-table-wrap"><table className="registrar-table"><thead><tr><th>Student</th><th>Class</th><th>School year</th><th>Term</th><th>Average</th><th>Published</th></tr></thead><tbody>{reportCards.filter((card) => card.publishedAt).map((card) => <tr key={card._id}><td><strong>{card.studentId.userId.firstName} {card.studentId.userId.lastName}</strong><small>{card.studentId.admissionNumber}</small></td><td>{reportClass(card)?.name ?? (card.classResolution === 'unresolved' ? 'Needs review' : '—')}</td><td>{card.schoolYearId.name}</td><td>{card.term}</td><td>{card.average.toFixed(2)}%</td><td>{new Date(card.publishedAt!).toLocaleDateString()}</td></tr>)}</tbody></table>{reportCards.filter((card) => card.publishedAt).length === 0 && <p className="muted">No report cards have been published.</p>}</div>
     </>}
   </section>;
 }
