@@ -9,6 +9,7 @@ import { UserRoleManagement } from './UserRoleManagement';
 import { UserAccountDetails } from './UserAccountDetails';
 import { ResultGatingSettings } from './ResultGatingSettings';
 import { StudentEnrollmentPage } from './StudentEnrollmentPage';
+import { SpreadsheetCenter } from './SpreadsheetCenter';
 import { StudentDirectoryWorkspace } from './StudentDirectoryWorkspace';
 import { BursarFinancePage } from './BursarFinancePage';
 import { TeacherInvoiceWorkspace } from './TeacherInvoiceWorkspace';
@@ -134,7 +135,7 @@ function AuthenticatedLayout({ user, schoolLogo }: { user: SessionUser; schoolLo
   const canReadAcademics = permissions.includes('academics:read');
   const canEnrollStudents = permissions.includes('academics:enroll');
   const links = admin
-    ? [['Dashboard', '/admin'], ...(canReadAcademics ? [['Student profiles', '/admin/student-profiles']] : []), ...(canEnrollStudents ? [['Student enrollment', '/admin/students']] : []), ...(permissions.includes('users:read') ? [['Registers', '/admin/registers'], ['Staff contacts', '/admin/staff-contacts'], ['Users & roles', '/admin/users']] : []), ...(permissions.includes('audit:read') ? [['Audit trail', '/admin/audit-logs']] : []), ...(permissions.includes('records:publish') ? [['Report cards', '/admin/report-cards']] : []), ...(permissions.includes('records:read') ? [['Attendance pulse', '/admin/attendance']] : []), ...(permissions.includes('attendance:notifications:manage') ? [['Absence notifications', '/admin/attendance-notifications']] : []), ...(permissions.includes('welfare:health:read') || permissions.includes('welfare:health:manage') ? [['Health & sickbay', '/admin/welfare/health']] : []), ...(permissions.includes('welfare:conduct:read') || permissions.includes('welfare:conduct:manage') ? [['Conduct & commendations', '/admin/welfare/conduct']] : []), ...(permissions.includes('staff:clock:manage') ? [['Staff clock settings', '/admin/staff-clock-settings']] : []), ...(canManageAcademics ? [['Academics', '/admin/academics']] : []), ...(permissions.includes('finance:read') || permissions.includes('finance:manage') ? [['Finance', '/admin/finance']] : []), ...(roles.includes('super_admin') ? [['School bank details', '/admin/finance/bank-account']] : []), ...(permissions.includes('finance:gating:manage') ? [['Result clearance', '/admin/finance/gating']] : []), ...(permissions.includes('reports:read') ? [['Reports', '/admin/reports']] : [])]
+    ? [['Dashboard', '/admin'], ...(canReadAcademics ? [['Student profiles', '/admin/student-profiles']] : []), ...(canEnrollStudents ? [['Student enrollment', '/admin/students']] : []), ...(canUseSpreadsheetCenter(permissions) ? [['Spreadsheet Center', '/admin/imports']] : []), ...(permissions.includes('users:read') ? [['Registers', '/admin/registers'], ['Staff contacts', '/admin/staff-contacts'], ['Users & roles', '/admin/users']] : []), ...(permissions.includes('audit:read') ? [['Audit trail', '/admin/audit-logs']] : []), ...(permissions.includes('records:publish') ? [['Report cards', '/admin/report-cards']] : []), ...(permissions.includes('records:read') ? [['Attendance pulse', '/admin/attendance']] : []), ...(permissions.includes('attendance:notifications:manage') ? [['Absence notifications', '/admin/attendance-notifications']] : []), ...(permissions.includes('welfare:health:read') || permissions.includes('welfare:health:manage') ? [['Health & sickbay', '/admin/welfare/health']] : []), ...(permissions.includes('welfare:conduct:read') || permissions.includes('welfare:conduct:manage') ? [['Conduct & commendations', '/admin/welfare/conduct']] : []), ...(permissions.includes('staff:clock:manage') ? [['Staff clock settings', '/admin/staff-clock-settings']] : []), ...(canManageAcademics ? [['Academics', '/admin/academics']] : []), ...(permissions.includes('finance:read') || permissions.includes('finance:manage') ? [['Finance', '/admin/finance']] : []), ...(roles.includes('super_admin') ? [['School bank details', '/admin/finance/bank-account']] : []), ...(permissions.includes('finance:gating:manage') ? [['Result clearance', '/admin/finance/gating']] : []), ...(permissions.includes('reports:read') ? [['Reports', '/admin/reports']] : [])]
     : bursar ? [['Dashboard', '/bursar'], ...(permissions.includes('finance:read') || permissions.includes('finance:manage') ? [['Fee structures', '/bursar/fees'], ['Invoices', '/bursar/invoices'], ['Payments', '/bursar/payments']] : [])]
       : registrar ? [['Dashboard', '/registrar'], ['Students', '/registrar/students'], ['Staff', '/registrar/staff'], ['Classes', '/registrar/classes'], ['Academic records', '/registrar/records']]
         : staff ? [['Dashboard', '/staff'], ...(permissions.includes('records:read') ? [['Attendance', '/staff/attendance'], ['Attendance pulse', '/staff/attendance-command'], ['Assignments', '/staff/assignments'], ['Grades', '/staff/grades']] : []), ...(permissions.includes('finance:invoice:submit') ? [['Student invoices', '/staff/finance/invoices']] : []), ...(permissions.includes('attendance:notifications:manage') ? [['Absence notifications', '/staff/attendance-notifications']] : []), ...(permissions.includes('records:publish') ? [['Report cards', '/staff/report-cards']] : []), ...(permissions.includes('cbt:read') ? [['CBT', '/staff/cbt']] : [])]
@@ -220,7 +221,7 @@ function AuthenticatedLayout({ user, schoolLogo }: { user: SessionUser; schoolLo
   const officeLabel = (name: string) => officeLabels[name] ?? name.replace(/_/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
   const navGroups: Array<[string, string[]]> = [
     ['OVERVIEW', ['/admin']],
-    ['PEOPLE & ACCESS', ['/admin/student-profiles', '/admin/students', '/admin/registers', '/admin/staff-contacts', '/admin/users', '/admin/audit-logs', '/admin/guardians', '/admin/admissions']],
+    ['PEOPLE & ACCESS', ['/admin/student-profiles', '/admin/students', '/admin/imports', '/admin/registers', '/admin/staff-contacts', '/admin/users', '/admin/audit-logs', '/admin/guardians', '/admin/admissions']],
     ['ACADEMICS & ATTENDANCE', ['/admin/academics', '/admin/report-cards', '/admin/attendance', '/admin/attendance-notifications']],
     ['FINANCE & FEES', ['/admin/finance', '/admin/finance/bank-account', '/admin/finance/gating']],
     ['STUDENT WELFARE', ['/admin/welfare/health', '/admin/welfare/conduct']],
@@ -234,6 +235,7 @@ function AuthenticatedLayout({ user, schoolLogo }: { user: SessionUser; schoolLo
     if (path === '/operations/staff-attendance') return permissions.includes('staff:attendance:read');
     if (path === '/admin/admissions') return permissions.includes('admissions:manage');
     if (path === '/admin/guardians') return permissions.includes('guardians:manage');
+    if (path === '/admin/imports') return canUseSpreadsheetCenter(permissions);
     if (path === '/content-management') return canManageSchoolContent;
     return true;
   };
@@ -308,6 +310,7 @@ type DashboardModule = [string, string, string, string];
 
 function adminModuleAvailable(path: string, permissions: string[]) {
   const has = (permission: string) => permissions.includes(permission);
+  if (path === '/admin/imports') return canUseSpreadsheetCenter(permissions);
   if (path === '/admin/student-profiles') return has('academics:read');
   if (path === '/admin/students') return has('academics:enroll');
   if (path === '/admin/academics') return has('academics:manage');
@@ -332,6 +335,19 @@ function adminModuleAvailable(path: string, permissions: string[]) {
   return false;
 }
 
+function canUseSpreadsheetCenter(permissions: string[]) {
+  return permissions.includes('academics:enroll')
+    || permissions.includes('guardians:manage')
+    || (permissions.includes('users:manage') && permissions.includes('users:read'));
+}
+
+function SpreadsheetCenterRoute({ user }: { user: SessionUser | null }) {
+  if (!user) return <Navigate to="/login" replace />;
+  const permissions = permissionNames(user);
+  if (!canUseSpreadsheetCenter(permissions)) return <Navigate to={homeFor(user)} replace />;
+  return <SpreadsheetCenter permissions={permissions} />;
+}
+
 function DashboardPage({ kind, permissions = [] }: { kind: 'student' | 'staff' | 'admin' | 'bursar' | 'registrar'; permissions?: string[] }) {
   const copy = {
     student: ['Your school day, in one place.', 'Review your records, assignments, tests, and fees.'],
@@ -345,7 +361,7 @@ function DashboardPage({ kind, permissions = [] }: { kind: 'student' | 'staff' |
     staff: [['Attendance', '/staff/attendance', 'CLASSROOM', 'Open class registers and attendance.'], ['Assignments', '/staff/assignments', 'LEARNING', 'Manage learning tasks and submissions.'], ['Grades', '/staff/grades', 'RECORDS', 'Enter and review student grades.'], ['CBT', '/staff/cbt', 'ASSESSMENTS', 'Manage computer-based tests.']],
     bursar: [['Fee structures', '/bursar/fees', 'FINANCE', 'Configure approved school fees.'], ['Invoices', '/bursar/invoices', 'ACCOUNTS', 'Create and review student invoices.'], ['Payments', '/bursar/payments', 'RECONCILIATION', 'Review receipts and payment status.'], ['Inventory', '/operations/inventory', 'ASSETS', 'Track school assets and supplies.'], ['Maintenance', '/operations/maintenance', 'FACILITIES', 'Submit and follow repair requests.']],
     registrar: [['Students', '/registrar/students', 'ENROLMENT', 'Maintain student records.'], ['Staff', '/registrar/staff', 'PEOPLE', 'Maintain staff profiles.'], ['Classes', '/registrar/classes', 'ACADEMICS', 'Review classes and assignments.'], ['Academic records', '/registrar/records', 'RECORDS', 'Manage school academic records.'], ['Maintenance', '/operations/maintenance', 'FACILITIES', 'Submit and follow repair requests.']],
-    admin: [['Student profiles', '/admin/student-profiles', 'PEOPLE', 'Browse classes, student progress, fees, and school contacts.'], ['Student enrollment', '/admin/students', 'PEOPLE', 'Enroll students into the school roster.'], ['Users & roles', '/admin/users', 'PEOPLE', 'Manage accounts and access.'], ['Admissions inquiries', '/admin/admissions', 'PEOPLE', 'Review prospective families and follow-up.'], ['Guardian contacts', '/admin/guardians', 'PEOPLE', 'Review and update student guardian contacts.'], ['Attendance pulse', '/admin/attendance', 'OPERATIONS', 'Review daily class attendance and absence alerts.'], ['Absence notifications', '/admin/attendance-notifications', 'ATTENDANCE FOLLOW-UP', 'Configure notification channels and review delivery outcomes.'], ['Staff clock-in log', '/operations/staff-attendance', 'STAFF OPERATIONS', 'Monitor active shifts and recent arrivals.'], ['Staff clock settings', '/admin/staff-clock-settings', 'STAFF OPERATIONS', 'Enable staff clock-in and configure automatic clock-out.'], ['Health log', '/admin/welfare/health', 'STUDENT WELFARE', 'Review protected clinic records.'], ['Conduct & commendations', '/admin/welfare/conduct', 'STUDENT WELFARE', 'Review behavior and recognition records.'], ['Support desk', '/support', 'OPERATIONS', 'Review, assign, and resolve community submissions.'], ['Inventory', '/operations/inventory', 'ASSETS', 'Track school property, stock, and usage.'], ['Maintenance', '/operations/maintenance', 'FACILITIES', 'Approve repairs and record costs.'], ['Academics', '/admin/academics', 'LEARNING', 'Open classes, subjects, and school years.'], ['Finance', '/admin/finance', 'OPERATIONS', 'Review fees and payment records.'], ['Reports', '/admin/reports', 'INSIGHTS', 'Open school reporting tools.']]
+    admin: [['Spreadsheet Center', '/admin/imports', 'PEOPLE', 'Download templates and open student, staff, parent, and guardian import workflows.'], ['Student profiles', '/admin/student-profiles', 'PEOPLE', 'Browse classes, student progress, fees, and school contacts.'], ['Student enrollment', '/admin/students', 'PEOPLE', 'Enroll students into the school roster.'], ['Users & roles', '/admin/users', 'PEOPLE', 'Manage accounts and access.'], ['Admissions inquiries', '/admin/admissions', 'PEOPLE', 'Review prospective families and follow-up.'], ['Guardian contacts', '/admin/guardians', 'PEOPLE', 'Review and update student guardian contacts.'], ['Attendance pulse', '/admin/attendance', 'OPERATIONS', 'Review daily class attendance and absence alerts.'], ['Absence notifications', '/admin/attendance-notifications', 'ATTENDANCE FOLLOW-UP', 'Configure notification channels and review delivery outcomes.'], ['Staff clock-in log', '/operations/staff-attendance', 'STAFF OPERATIONS', 'Monitor active shifts and recent arrivals.'], ['Staff clock settings', '/admin/staff-clock-settings', 'STAFF OPERATIONS', 'Enable staff clock-in and configure automatic clock-out.'], ['Health log', '/admin/welfare/health', 'STUDENT WELFARE', 'Review protected clinic records.'], ['Conduct & commendations', '/admin/welfare/conduct', 'STUDENT WELFARE', 'Review behavior and recognition records.'], ['Support desk', '/support', 'OPERATIONS', 'Review, assign, and resolve community submissions.'], ['Inventory', '/operations/inventory', 'ASSETS', 'Track school property, stock, and usage.'], ['Maintenance', '/operations/maintenance', 'FACILITIES', 'Approve repairs and record costs.'], ['Academics', '/admin/academics', 'LEARNING', 'Open classes, subjects, and school years.'], ['Finance', '/admin/finance', 'OPERATIONS', 'Review fees and payment records.'], ['Reports', '/admin/reports', 'INSIGHTS', 'Open school reporting tools.']]
   };
   const modules = kind === 'admin'
     ? moduleSets.admin.filter(([, path]) => adminModuleAvailable(path, permissions))
@@ -606,6 +622,7 @@ export function App() {
       <Route element={<PermissionGate user={user} permission="academics:enroll" />}>
         <Route path="/admin/students" element={<StudentEnrollmentPage />} />
       </Route>
+      <Route path="/admin/imports" element={<SpreadsheetCenterRoute user={user} />} />
       <Route element={<PermissionGate user={user} permission="academics:manage" />}>
         <Route path="/admin/academics" element={<AcademicSetupPage />} />
       </Route>

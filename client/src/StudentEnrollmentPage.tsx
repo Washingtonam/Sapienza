@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { applyStudentProgression, classEnrollments, currentUser, enrollmentClasses, enrollStudent, reenrollStudent, schoolTerms, updateStudentByLoginCode, updateStudentPassword, type ClassEnrollment, type EnrollmentClass, type SchoolTerm } from './api';
 import { downloadCsv } from './csv-utils';
 import { generateTemporaryPassword } from './temporary-password';
@@ -18,8 +19,12 @@ function temporaryPassword() {
 
 type ProgressionDecision = '' | 'promoted' | 'retained' | 'withdrawn' | 'graduated';
 type ProgressionDraft = { decision: ProgressionDecision; nextClassId: string; alumniVisibility: 'members' | 'public' };
+type EnrollmentAction = 'new' | 'returning' | 'spreadsheet';
+type StudentImportPreviewRow = { rowNumber: number; student: Record<string, string>; issues: string[] };
 
 export function StudentEnrollmentPage() {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
   const [classes, setClasses] = useState<EnrollmentClass[]>([]);
   const [selectedClassId, setSelectedClassId] = useState('');
   const [terms, setTerms] = useState<SchoolTerm[]>([]);
@@ -42,7 +47,11 @@ export function StudentEnrollmentPage() {
   const [enrollmentMessage, setEnrollmentMessage] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
+  const [termsLoading, setTermsLoading] = useState(false);
+  const [loadedRegisterClassId, setLoadedRegisterClassId] = useState('');
   const [saving, setSaving] = useState(false);
+  const [activeAction, setActiveAction] = useState<EnrollmentAction | null>(null);
+  const [studentImportPreview, setStudentImportPreview] = useState<StudentImportPreviewRow[] | null>(null);
   const [bulkMessage, setBulkMessage] = useState('');
   const [canManageStudents, setCanManageStudents] = useState(false);
   const [editingPasswordId, setEditingPasswordId] = useState('');
@@ -84,9 +93,12 @@ export function StudentEnrollmentPage() {
       setTerms([]);
       setEnrollments([]);
       setSelectedTermId('');
+      setTermsLoading(false);
+      setLoadedRegisterClassId('');
       return;
     }
     let active = true;
+    setTermsLoading(true);
     setError('');
     Promise.all([schoolTerms(selectedClass.schoolYearId._id), classEnrollments(selectedClass._id, selectedClass.schoolYearId._id)])
       .then(([termData, enrollmentData]) => {
@@ -95,9 +107,31 @@ export function StudentEnrollmentPage() {
         setSelectedTermId((current) => termData.terms.some((term) => term._id === current) ? current : termData.terms[0]?._id ?? '');
         setEnrollments(enrollmentData.enrollments);
       })
-      .catch((loadError) => { if (active) setError(loadError instanceof Error ? loadError.message : 'Unable to load this class register'); });
+      .catch((loadError) => { if (active) setError(loadError instanceof Error ? loadError.message : 'Unable to load this class register'); })
+      .finally(() => {
+        if (!active) return;
+        setTermsLoading(false);
+        setLoadedRegisterClassId(selectedClass._id);
+      });
     return () => { active = false; };
   }, [selectedClass]);
+
+  useEffect(() => {
+    if (searchParams.get('action') !== 'spreadsheet' || loading || termsLoading || !selectedClass || loadedRegisterClassId !== selectedClass._id) return;
+    setActiveAction('spreadsheet');
+    const nextSearchParams = new URLSearchParams(searchParams);
+    nextSearchParams.delete('action');
+    setSearchParams(nextSearchParams, { replace: true });
+  }, [loadedRegisterClassId, loading, searchParams, selectedClass, setSearchParams, termsLoading]);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!activeAction || !dialog) return;
+    if (!dialog.open) dialog.showModal();
+    return () => {
+      if (dialog.open) dialog.close();
+    };
+  }, [activeAction]);
 
   useEffect(() => {
     if (!nextSchoolYearId) {
@@ -163,6 +197,7 @@ export function StudentEnrollmentPage() {
       setGuardianRelationship('');
       const refreshed = await classEnrollments(selectedClass._id, selectedClass.schoolYearId._id);
       setEnrollments(refreshed.enrollments);
+      setActiveAction(null);
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : 'Unable to register student');
     } finally {
@@ -177,31 +212,51 @@ export function StudentEnrollmentPage() {
     setSaving(true);
     setError('');
     setBulkMessage('');
+    setStudentImportPreview(null);
     try {
       const { headers, rows, rowNumbers } = await readRosterFile(file);
       const requiredHeaders = ['firstname', 'lastname'];
       const missingHeaders = requiredHeaders.filter((header) => !headers.includes(header));
-      if (missingHeaders.length) throw new Error(`Missing required CSV columns: ${missingHeaders.join(', ')}`);
-      if (!rows.length) throw new Error('The CSV has no student rows');
+      if (missingHeaders.length) throw new Error(`Missing required roster columns: ${missingHeaders.join(', ')}`);
+      if (!rows.length) throw new Error('The roster workbook has no student rows');
       if (rows.length > 250) throw new Error('Import up to 250 students at a time');
-      if (!window.confirm(`Import up to ${rows.length} rows into ${selectedClass.name} for ${selectedTermId ? terms.find((term) => term._id === selectedTermId)?.name : 'the selected term'}? Rows with a loginCode update existing students; blank loginCode values create new students.`)) return;
-
-      const studentCredentials: string[][] = [['firstName', 'middleName', 'lastName', 'loginCode', 'temporaryPassword']];
-      const guardianCredentials: string[][] = [['firstName', 'lastName', 'email', 'temporaryPassword']];
-      const failures: string[] = [];
-      const missingGuardianRows: number[] = [];
-      let createdCount = 0;
-      let updatedCount = 0;
-      for (const [index, values] of rows.entries()) {
+      setStudentImportPreview(rows.map((values, index) => {
         const student = Object.fromEntries(headers.map((header, column) => [header, values[column] ?? '']));
-        const rowNumber = rowNumbers[index] ?? index + 2;
-        if (!student.firstname || !student.lastname) { failures.push(`Row ${rowNumber}: firstName and lastName are required`); continue; }
+        const issues: string[] = [];
+        if (!student.firstname?.trim() || !student.lastname?.trim()) issues.push('First name and surname are required.');
         const guardianFields = ['guardianfirstname', 'guardianlastname', 'guardianemail', 'guardianphone', 'guardianrelationship'];
         const hasGuardianDetails = guardianFields.some((field) => student[field]?.trim());
         if (hasGuardianDetails && (!student.guardianemail?.trim() || !student.guardianrelationship?.trim())) {
-          failures.push(`Row ${rowNumber}: guardian email and relationship are required when guardian details are entered`);
-          continue;
+          issues.push('Guardian email and relationship are required when guardian details are entered.');
         }
+        return { rowNumber: rowNumbers[index] ?? index + 2, student, issues };
+      }));
+    } catch (importError) {
+      setError(importError instanceof Error ? importError.message : 'Unable to prepare student import');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function commitStudentImport() {
+    if (!selectedClass || !selectedTermId || !studentImportPreview) return;
+    const validRows = studentImportPreview.filter((row) => row.issues.length === 0);
+    if (!validRows.length) return;
+    setSaving(true);
+    setError('');
+    setBulkMessage('');
+    try {
+      const studentCredentials: string[][] = [['firstName', 'middleName', 'lastName', 'loginCode', 'temporaryPassword']];
+      const guardianCredentials: string[][] = [['firstName', 'lastName', 'email', 'temporaryPassword']];
+      const failures = studentImportPreview.flatMap((row) => row.issues.map((issue) => `Row ${row.rowNumber}: ${issue}`));
+      const missingGuardianRows: number[] = [];
+      let createdCount = 0;
+      let updatedCount = 0;
+      for (const previewRow of validRows) {
+        const student = previewRow.student;
+        const rowNumber = previewRow.rowNumber;
+        const guardianFields = ['guardianfirstname', 'guardianlastname', 'guardianemail', 'guardianphone', 'guardianrelationship'];
+        const hasGuardianDetails = guardianFields.some((field) => student[field]?.trim());
         if (!student.logincode && !hasGuardianDetails) missingGuardianRows.push(rowNumber);
         const guardian = student.guardianemail && student.guardianrelationship ? {
           ...(student.guardianfirstname ? { firstName: student.guardianfirstname } : {}),
@@ -246,14 +301,25 @@ export function StudentEnrollmentPage() {
         }
       }
 
-      if (studentCredentials.length > 1) downloadCsv('student-login-credentials.csv', studentCredentials);
-      if (guardianCredentials.length > 1) downloadCsv('parent-temporary-credentials.csv', guardianCredentials);
+      const credentialErrors: string[] = [];
+      let studentCredentialsDownloaded = false;
+      let guardianCredentialsDownloaded = false;
+      if (studentCredentials.length > 1) {
+        try { downloadCsv('student-login-credentials.csv', studentCredentials); studentCredentialsDownloaded = true; }
+        catch (downloadError) { credentialErrors.push(downloadError instanceof Error ? downloadError.message : 'Unable to download student credentials'); }
+      }
+      if (guardianCredentials.length > 1) {
+        try { downloadCsv('parent-temporary-credentials.csv', guardianCredentials); guardianCredentialsDownloaded = true; }
+        catch (downloadError) { credentialErrors.push(downloadError instanceof Error ? downloadError.message : 'Unable to download guardian credentials'); }
+      }
       const failureSummary = failures.slice(0, 8).join('; ');
       const remainingFailures = failures.length > 8 ? `; and ${failures.length - 8} more` : '';
       const missingGuardianSummary = missingGuardianRows.length ? ` ${missingGuardianRows.length} student row${missingGuardianRows.length === 1 ? ' has' : 's have'} no guardian details (rows ${missingGuardianRows.join(', ')}); add guardians later from Guardian contacts.` : '';
-      setBulkMessage(`${createdCount} student${createdCount === 1 ? '' : 's'} created and ${updatedCount} updated.${studentCredentials.length > 1 ? ' New student credentials downloaded separately.' : ''}${guardianCredentials.length > 1 ? ' New guardian credentials downloaded separately.' : ''}${missingGuardianSummary}${failures.length ? ` ${failures.length} row${failures.length === 1 ? '' : 's'} need attention: ${failureSummary}${remainingFailures}` : ''}`);
+      setBulkMessage(`${createdCount} student${createdCount === 1 ? '' : 's'} created and ${updatedCount} updated.${studentCredentialsDownloaded ? ' New student credentials downloaded separately.' : ''}${guardianCredentialsDownloaded ? ' New guardian credentials downloaded separately.' : ''}${credentialErrors.length ? ` Credential download failed: ${credentialErrors.join('; ')}.` : ''}${missingGuardianSummary}${failures.length ? ` ${failures.length} row${failures.length === 1 ? '' : 's'} need attention: ${failureSummary}${remainingFailures}` : ''}`);
       const refreshed = await classEnrollments(selectedClass._id, selectedClass.schoolYearId._id);
       setEnrollments(refreshed.enrollments);
+      setStudentImportPreview(null);
+      setActiveAction(null);
     } catch (importError) {
       setError(importError instanceof Error ? importError.message : 'Unable to import students');
     } finally {
@@ -273,6 +339,7 @@ export function StudentEnrollmentPage() {
       setReturningLoginCode('');
       const refreshed = await classEnrollments(selectedClass._id, selectedClass.schoolYearId._id);
       setEnrollments(refreshed.enrollments);
+      setActiveAction(null);
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : 'Unable to enroll returning student');
     } finally {
@@ -383,57 +450,45 @@ export function StudentEnrollmentPage() {
     }
   }
 
+  const validStudentImportCount = studentImportPreview?.filter((row) => row.issues.length === 0).length ?? 0;
+  const actionTitles: Record<EnrollmentAction, string> = {
+    new: 'Register a new student',
+    returning: 'Enroll a returning student',
+    spreadsheet: 'Register students from a spreadsheet'
+  };
+
+  function closeEnrollmentDialog() {
+    if (saving) return;
+    if (dialogRef.current?.open) dialogRef.current.close();
+    setActiveAction(null);
+    setStudentImportPreview(null);
+  }
+
   return <section className="student-register">
-    <div className="student-register-heading"><div><small>STUDENT ENROLMENT</small><h2>Class register</h2></div><label>Class and session<select value={selectedClassId} onChange={(event) => { setSelectedClassId(event.target.value); setEnrollmentMessage(''); }} disabled={loading || classes.length === 0}><option value="">Select a class</option>{classes.map((schoolClass) => <option key={schoolClass._id} value={schoolClass._id}>{schoolClass.name} · {schoolClass.schoolYearId.name}</option>)}</select></label></div>
-    {selectedClass && <label className="student-register-term">Term<select value={selectedTermId} onChange={(event) => setSelectedTermId(event.target.value)} required disabled={!terms.length}><option value="">Select a term</option>{terms.map((term) => <option key={term._id} value={term._id}>{term.name}</option>)}</select></label>}
-    {error && <p className="form-error" role="alert">{error}</p>}
+    <header className="student-register-heading">
+      <div><small>STUDENT ENROLMENT</small><h2>Class register</h2></div>
+      <div className="student-register-context">
+        <label>Class and session<select value={selectedClassId} onChange={(event) => { setSelectedClassId(event.target.value); setEnrollmentMessage(''); }} disabled={loading || classes.length === 0}><option value="">Select a class</option>{classes.map((schoolClass) => <option key={schoolClass._id} value={schoolClass._id}>{schoolClass.name} · {schoolClass.schoolYearId.name}</option>)}</select></label>
+        {selectedClass && <label>Term<select value={selectedTermId} onChange={(event) => setSelectedTermId(event.target.value)} required disabled={!terms.length}><option value="">Select a term</option>{terms.map((term) => <option key={term._id} value={term._id}>{term.name}</option>)}</select></label>}
+      </div>
+    </header>
+    {error && !activeAction && <p className="form-error" role="alert">{error}</p>}
+    {enrollmentMessage && <p className="student-login-code" role="status">{enrollmentMessage}</p>}
+    {bulkMessage && <p className="student-login-code" role="status">{bulkMessage}</p>}
     {loading ? <p className="muted" aria-live="polite">Loading your class registers...</p> : !classes.length ? <div className="student-register-empty"><h3>No class register is assigned</h3><p className="muted">Ask an administrator to assign you as the class teacher before enrolling students.</p></div> : <>
-      <form className="student-returning-form" onSubmit={submitReturningStudent}>
-        <div><small>RETURNING STUDENT</small><h3>Enroll an existing student</h3></div>
-        <label>Student login code<input value={returningLoginCode} onChange={(event) => setReturningLoginCode(event.target.value.toUpperCase())} placeholder="SchoolCode12345678" required /></label>
-        <button type="submit" disabled={saving || !selectedTermId}>{saving ? 'Saving...' : 'Enroll for this session'}</button>
-      </form>
-      <form className="student-register-form" onSubmit={submit}>
-        <header><small>NEW STUDENT</small><h3>Register a student</h3></header>
-        <div className="student-register-fields">
-          <label>First name<input value={firstName} onChange={(event) => setFirstName(event.target.value)} autoComplete="given-name" required /></label>
-          <label>Middle name<input value={middleName} onChange={(event) => setMiddleName(event.target.value)} autoComplete="additional-name" /></label>
-          <label>Surname<input value={lastName} onChange={(event) => setLastName(event.target.value)} autoComplete="family-name" required /></label>
-          <label className="student-password-field">Initial password<div><input type="password" minLength={8} autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} required /><button type="button" onClick={() => setPassword(temporaryPassword())}>Generate</button></div></label>
-          <label>Date of birth<input type="date" value={dateOfBirth} onChange={(event) => setDateOfBirth(event.target.value)} /></label>
-          <label>Registration date<input type="date" value={admissionDate} onChange={(event) => setAdmissionDate(event.target.value)} required /></label>
-          <label>Gender<select value={gender} onChange={(event) => setGender(event.target.value)}><option value="">Not specified</option><option value="female">Female</option><option value="male">Male</option><option value="other">Other</option><option value="undisclosed">Prefer not to say</option></select></label>
-          <label>Address<input value={address} onChange={(event) => setAddress(event.target.value)} autoComplete="street-address" /></label>
-        </div>
-        <fieldset className="student-guardian-fields">
-          <legend>Primary parent / guardian (optional)</legend>
-          <div className="student-register-fields">
-            <label>First name<input value={guardianFirstName} onChange={(event) => setGuardianFirstName(event.target.value)} /></label>
-            <label>Surname<input value={guardianLastName} onChange={(event) => setGuardianLastName(event.target.value)} /></label>
-            <label>Email<input type="email" value={guardianEmail} onChange={(event) => setGuardianEmail(event.target.value)} /></label>
-            <label>Phone<input type="tel" value={guardianPhone} onChange={(event) => setGuardianPhone(event.target.value)} /></label>
-            <label>Relationship<input value={guardianRelationship} onChange={(event) => setGuardianRelationship(event.target.value)} placeholder="Mother, father, guardian..." /></label>
-          </div>
-          <small>We’ll link an existing parent account by email or create one if it doesn’t exist. New account credentials are shown once.</small>
-        </fieldset>
-        <button className="primary" disabled={saving || !selectedTermId}>{saving ? 'Registering...' : 'Register student'}</button>
-      </form>
-      <section className="student-bulk-import">
-        <div><small>BULK REGISTRATION</small><h3>Register from a spreadsheet</h3></div>
-        <p>Download the formatted Excel workbook, or continue to upload CSV files. Add one optional primary guardian per student. Dates use YYYY-MM-DD. Student and newly created guardian credentials are downloaded separately.</p>
-        <div className="student-bulk-actions">
-          <button type="button" onClick={() => void downloadRosterWorkbook('students').catch((downloadError) => setError(downloadError instanceof Error ? downloadError.message : 'Unable to prepare the student workbook'))}>Download formatted Excel template</button>
-          <label>Choose completed CSV or Excel file<input type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={(event) => void importStudents(event)} disabled={saving || !selectedTermId} /></label>
-        </div>
-        {bulkMessage && <p className="student-login-code" role="status">{bulkMessage}</p>}
-      </section>
-      {enrollmentMessage && <p className="student-login-code" role="status">{enrollmentMessage}</p>}
+      <div className="student-register-actions" aria-label="Enrollment actions">
+        <button type="button" className="student-register-primary-action" onClick={() => { setError(''); setActiveAction('new'); }} disabled={!selectedTermId || saving}>Register new student</button>
+        <button type="button" onClick={() => { setError(''); setActiveAction('returning'); }} disabled={!selectedTermId || saving}>Enroll returning student</button>
+        <button type="button" onClick={() => { setError(''); setStudentImportPreview(null); setActiveAction('spreadsheet'); }} disabled={!selectedTermId || saving}>Register from spreadsheet</button>
+      </div>
       <section className="student-register-roster" aria-label="Enrolled students">
         <header><div><small>{selectedClass?.schoolYearId.name ?? 'SCHOOL YEAR'}</small><h3>{selectedClass?.name ?? 'Class roster'}</h3></div><span>{enrollments.length} {enrollments.length === 1 ? 'student' : 'students'}</span></header>
         {enrollments.length ? <div className="results-table-wrap"><table className="results-table"><thead><tr><th>Student</th><th>Student login code</th>{canManageStudents && <th>Account</th>}</tr></thead><tbody>{enrollments.map((enrollment) => <tr key={enrollment._id}><td>{[enrollment.studentId.userId.firstName, enrollment.studentId.userId.middleName, enrollment.studentId.userId.lastName].filter(Boolean).join(' ')}</td><td><strong>{enrollment.studentId.userId.loginCode || enrollment.studentId.admissionNumber}</strong></td>{canManageStudents && <td>{editingPasswordId === enrollment.studentId._id ? <form className="student-password-reset" onSubmit={(event) => void submitStudentPassword(event, enrollment.studentId._id)}><input aria-label="New student password" type="password" minLength={8} autoComplete="new-password" value={newStudentPassword} onChange={(event) => setNewStudentPassword(event.target.value)} required /><button type="submit" disabled={saving}>Save</button><button type="button" onClick={() => { setEditingPasswordId(''); setNewStudentPassword(''); }}>Cancel</button></form> : <button type="button" className="student-password-reset-button" onClick={() => { setEditingPasswordId(enrollment.studentId._id); setNewStudentPassword(''); }}>Reset password</button>}</td>}</tr>)}</tbody></table></div> : <p className="muted">No students are registered in this class yet.</p>}
         {passwordMessage && <p className="student-login-code" role="status">{passwordMessage}</p>}
       </section>
-      {canManageStudents && selectedClass && <section className="student-progression">
+      {canManageStudents && selectedClass && <details className="student-progression-disclosure">
+        <summary><span>Year-end progression</span><small>Review promotion, retention, withdrawal, and graduation decisions</small></summary>
+        <section className="student-progression">
         <header><div><small>END-OF-YEAR REVIEW</small><h3>Individual student decisions</h3></div><p>Choose each student's outcome. Historical enrollments stay unchanged.</p></header>
         <div className="student-progression-controls">
           <label>Next school year<select value={nextSchoolYearId} onChange={(event) => { setNextSchoolYearId(event.target.value); setSelectedProgressionIds([]); setProgressionDrafts({}); }}><option value="">Select next year</option>{nextSchoolYears.map((year) => <option key={year._id} value={year._id}>{year.name}</option>)}</select></label>
@@ -460,7 +515,64 @@ export function StudentEnrollmentPage() {
         })}</tbody></table></div>}
         {progressionMessage && <p className="student-login-code" role="status">{progressionMessage}</p>}
         <button type="button" className="student-progression-submit" onClick={() => void submitProgressionDecisions()} disabled={!selectedProgressionIds.length || progressionSaving}>{progressionSaving ? 'Applying decisions…' : `Confirm decisions for ${selectedProgressionIds.length} selected`}</button>
-      </section>}
+        </section>
+      </details>}
     </>}
+    {activeAction && <dialog
+      ref={dialogRef}
+      className="student-enrollment-dialog"
+      aria-modal="true"
+      aria-labelledby="student-enrollment-dialog-title"
+      onClose={() => setActiveAction(null)}
+      onCancel={(event) => { if (saving) event.preventDefault(); }}
+      onClick={(event) => { if (event.target === event.currentTarget) closeEnrollmentDialog(); }}
+    >
+      <header className="student-enrollment-dialog-heading">
+        <div><small>CLASS REGISTER</small><h2 id="student-enrollment-dialog-title">{actionTitles[activeAction]}</h2><p>{selectedClass?.name} · {terms.find((term) => term._id === selectedTermId)?.name}</p></div>
+        <button type="button" onClick={closeEnrollmentDialog} disabled={saving} aria-label="Close dialog">×</button>
+      </header>
+      <div className="student-enrollment-dialog-body">
+        {error && <p className="form-error" role="alert">{error}</p>}
+        {activeAction === 'new' && <form className="student-register-form" onSubmit={submit}>
+          <div className="student-register-fields">
+            <label>First name<input value={firstName} onChange={(event) => setFirstName(event.target.value)} autoComplete="given-name" required /></label>
+            <label>Middle name<input value={middleName} onChange={(event) => setMiddleName(event.target.value)} autoComplete="additional-name" /></label>
+            <label>Surname<input value={lastName} onChange={(event) => setLastName(event.target.value)} autoComplete="family-name" required /></label>
+            <label className="student-password-field">Initial password<div><input type="password" minLength={8} autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} required /><button type="button" onClick={() => setPassword(temporaryPassword())}>Generate</button></div></label>
+            <label>Date of birth<input type="date" value={dateOfBirth} onChange={(event) => setDateOfBirth(event.target.value)} /></label>
+            <label>Registration date<input type="date" value={admissionDate} onChange={(event) => setAdmissionDate(event.target.value)} required /></label>
+            <label>Gender<select value={gender} onChange={(event) => setGender(event.target.value)}><option value="">Not specified</option><option value="female">Female</option><option value="male">Male</option><option value="other">Other</option><option value="undisclosed">Prefer not to say</option></select></label>
+            <label>Address<input value={address} onChange={(event) => setAddress(event.target.value)} autoComplete="street-address" /></label>
+          </div>
+          <fieldset className="student-guardian-fields">
+            <legend>Primary parent / guardian (optional)</legend>
+            <div className="student-register-fields">
+              <label>First name<input value={guardianFirstName} onChange={(event) => setGuardianFirstName(event.target.value)} /></label>
+              <label>Surname<input value={guardianLastName} onChange={(event) => setGuardianLastName(event.target.value)} /></label>
+              <label>Email<input type="email" value={guardianEmail} onChange={(event) => setGuardianEmail(event.target.value)} /></label>
+              <label>Phone<input type="tel" value={guardianPhone} onChange={(event) => setGuardianPhone(event.target.value)} /></label>
+              <label>Relationship<input value={guardianRelationship} onChange={(event) => setGuardianRelationship(event.target.value)} placeholder="Mother, father, guardian..." /></label>
+            </div>
+            <small>We’ll link an existing parent account by email or create one if it doesn’t exist. New account credentials are shown once.</small>
+          </fieldset>
+          <button className="primary" disabled={saving || !selectedTermId}>{saving ? 'Registering...' : 'Register student'}</button>
+        </form>}
+        {activeAction === 'returning' && <form className="student-returning-form" onSubmit={submitReturningStudent}>
+          <p>Enter the student’s login code to add them to this class and term.</p>
+          <label>Student login code<input value={returningLoginCode} onChange={(event) => setReturningLoginCode(event.target.value.toUpperCase())} placeholder="SchoolCode12345678" required /></label>
+          <button type="submit" disabled={saving || !selectedTermId}>{saving ? 'Saving...' : 'Enroll for this session'}</button>
+        </form>}
+        {activeAction === 'spreadsheet' && <section className="student-bulk-import">
+          <p>Upload an Excel workbook or CSV. Rows with an existing login code update that student; blank login codes create new students. Review row checks before importing.</p>
+          <button type="button" className="student-template-button" onClick={() => void downloadRosterWorkbook('students').catch((downloadError) => setError(downloadError instanceof Error ? downloadError.message : 'Unable to prepare the student workbook'))}>Download formatted Excel template</button>
+          <label className="student-file-picker">Choose completed CSV or Excel file<input type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={(event) => void importStudents(event)} disabled={saving || !selectedTermId} /></label>
+          {studentImportPreview && <section className="student-import-preview" aria-label="Student import preview">
+            <header><div><small>IMPORT PREVIEW</small><h3>{validStudentImportCount} ready · {studentImportPreview.length - validStudentImportCount} need attention</h3></div><p>Rows with errors will be skipped. New account credentials will be downloaded separately.</p></header>
+            <div className="student-import-preview-table"><table><thead><tr><th>Row</th><th>Student</th><th>Login code</th><th>Validation</th></tr></thead><tbody>{studentImportPreview.map((row) => <tr key={row.rowNumber}><td>{row.rowNumber}</td><td>{[row.student.firstname, row.student.middlename, row.student.lastname].filter(Boolean).join(' ') || '—'}</td><td>{row.student.logincode || 'New student'}</td><td>{row.issues.length ? row.issues.join(' ') : 'Ready to import'}</td></tr>)}</tbody></table></div>
+            <footer><button type="button" onClick={() => setStudentImportPreview(null)} disabled={saving}>Choose another file</button><button type="button" onClick={() => void commitStudentImport()} disabled={saving || validStudentImportCount === 0}>{saving ? 'Importing...' : `Import ${validStudentImportCount} valid row${validStudentImportCount === 1 ? '' : 's'}`}</button></footer>
+          </section>}
+        </section>}
+      </div>
+    </dialog>}
   </section>;
 }

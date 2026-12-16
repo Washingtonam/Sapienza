@@ -1,0 +1,18 @@
+.spreadsheet-center{display:grid;gap:18px;color:var(--color-text,#18322d)}
+.spreadsheet-center-heading{padding-bottom:14px;border-bottom:1px solid var(--color-line,#aab8ad)}
+.spreadsheet-center-heading small,.spreadsheet-workflow-copy small{color:var(--color-accent,#98704c);font-size:10px;letter-spacing:.1em}
+.spreadsheet-center-heading h2{margin:5px 0;font-size:26px}
+.spreadsheet-center-heading p,.spreadsheet-workflow-copy p{margin:0;color:var(--color-muted,#426057);font-size:13px;line-height:1.5}
+.spreadsheet-workflow-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.spreadsheet-workflow{display:grid;align-content:space-between;gap:16px;min-width:0;padding:16px;border:1px solid var(--color-line,#d2dcd2);border-radius:8px;background:var(--color-surface,#fffdf8)}
+.spreadsheet-workflow-copy h3{margin:5px 0;font-size:17px}
+.spreadsheet-workflow-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.spreadsheet-workflow-actions button,.spreadsheet-workflow-actions a{display:inline-flex;align-items:center;justify-content:center;min-height:38px;padding:8px 11px;border:1px solid var(--color-line,#aab8ad);border-radius:6px;background:transparent;color:var(--color-primary,#18322d);font:inherit;font-size:12px;font-weight:650;text-decoration:none;cursor:pointer}
+.spreadsheet-workflow-actions button:hover:not(:disabled),.spreadsheet-workflow-actions button:focus-visible,.spreadsheet-workflow-actions a:hover,.spreadsheet-workflow-actions a:focus-visible{border-color:var(--color-accent,#b25b42);background:var(--color-hover-surface,#eef3ed)}
+.spreadsheet-workflow-actions button:disabled{opacity:.6;cursor:wait}
+.spreadsheet-workflow-actions a span{margin-left:7px;color:var(--color-accent,#b25b42)}
+.spreadsheet-workflow-actions :focus-visible{outline:2px solid var(--color-accent,#b25b42);outline-offset:2px}
+.spreadsheet-center-error,.spreadsheet-center-empty{margin:0;padding:11px 13px}
+.spreadsheet-center-error{border-left:3px solid #a33f35;background:#f7e9e5;color:#8e3128}
+.spreadsheet-center-empty{border-left:3px solid var(--color-line,#aab8ad);background:var(--color-surface,#fffdf8);color:var(--color-muted,#426057)}
+@media(max-width:700px){.spreadsheet-workflow-grid{grid-template-columns:1fr}}

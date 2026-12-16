@@ -19,3 +19,82 @@
 .student-progression-table select{min-width:150px;min-height:36px;padding:6px;border:1px solid #aab8ad;background:#fff;color:#18322d;font:inherit}
 .student-progression-submit{justify-self:start}
 @media(max-width:620px){.student-progression{padding:12px}.student-progression>header{flex-direction:column}.student-progression-table{min-width:700px}}
+
+.student-register{gap:16px}
+.student-register-heading{align-items:center;padding-bottom:12px}
+.student-register-context{display:flex;align-items:end;gap:10px;flex-wrap:wrap}
+.student-register-context label{display:grid;gap:5px;min-width:190px;color:#426057;font-size:12px;font-weight:600}
+.student-register-context select{box-sizing:border-box;min-height:38px;max-width:260px;padding:8px 10px;border:1px solid #aab8ad;border-radius:5px;background:#fffdf8;color:#18322d;font:inherit}
+.student-register-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.student-register-actions button,.student-template-button{min-height:38px;padding:8px 12px;border:1px solid #aab8ad;border-radius:6px;background:#fffdf8;color:#18322d;font:inherit;font-size:13px;font-weight:650;cursor:pointer}
+.student-register-actions .student-register-primary-action{border-color:#18322d;background:#18322d;color:#fffdf8}
+.student-register-actions button:hover:not(:disabled),.student-template-button:hover,.student-register-actions button:focus-visible,.student-template-button:focus-visible{border-color:#8f432f;background:#eef3ed;color:#18322d}
+.student-register-actions .student-register-primary-action:hover:not(:disabled),.student-register-actions .student-register-primary-action:focus-visible{background:#29463f;color:#fffdf8}
+.student-register-actions button:disabled{opacity:.55;cursor:not-allowed}
+.student-register-roster{gap:10px}
+.student-register-roster>header{padding-bottom:10px}
+.student-register-roster .results-table th,.student-register-roster .results-table td{padding:9px 10px}
+.student-progression-disclosure{border:1px solid #d2dcd2;border-radius:7px;background:#fffdf8}
+.student-progression-disclosure>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;color:#18322d;font-weight:650;cursor:pointer;list-style:none}
+.student-progression-disclosure>summary::-webkit-details-marker{display:none}
+.student-progression-disclosure>summary::after{content:"+";color:#8f432f;font-size:18px}
+.student-progression-disclosure[open]>summary::after{content:"−"}
+.student-progression-disclosure>summary small{color:#667c70;font-size:11px;letter-spacing:0;text-align:right;text-transform:none}
+.student-progression-disclosure .student-progression{margin:0 12px 12px;padding:14px;border-radius:6px}
+.student-enrollment-dialog{position:fixed;inset:50% auto auto 50%;transform:translate(-50%,-50%);width:min(780px,calc(100vw - 32px));max-width:none;max-height:min(90dvh,900px);margin:0;padding:0;overflow:hidden;border:1px solid #c5d1c7;border-radius:12px;background:#fffdf8;color:#18322d;box-shadow:0 24px 80px rgba(15,23,42,.24)}
+.student-enrollment-dialog::backdrop{background:rgba(15,35,30,.48)}
+.student-enrollment-dialog-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:18px 20px;border-bottom:1px solid #d2dcd2}
+.student-enrollment-dialog-heading small{color:#98704c;font-size:10px;letter-spacing:.1em}
+.student-enrollment-dialog-heading h2{margin:5px 0;font-size:21px}
+.student-enrollment-dialog-heading p{margin:0;color:#667c70;font-size:12px}
+.student-enrollment-dialog-heading>button{display:grid;place-items:center;flex:none;width:36px;height:36px;border:1px solid #c5d1c7;border-radius:7px;background:#fff;color:#18322d;font-size:23px;line-height:1;cursor:pointer}
+.student-enrollment-dialog-heading>button:hover,.student-enrollment-dialog-heading>button:focus-visible{border-color:#8f432f;background:#eef3ed}
+.student-enrollment-dialog-body{display:grid;gap:12px;max-height:calc(min(90dvh,900px) - 76px);overflow:auto;padding:16px 20px 20px}
+.student-enrollment-dialog-body .student-register-form{gap:14px;padding:0;border:0}
+.student-enrollment-dialog-body .student-register-fields{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.student-enrollment-dialog-body .student-register-form label{gap:5px;font-size:12px}
+.student-enrollment-dialog-body input,.student-enrollment-dialog-body select{min-height:38px;padding:7px 9px;border-radius:5px}
+.student-enrollment-dialog-body .student-guardian-fields{display:grid;gap:10px;margin:0;padding:12px;border:1px solid #d2dcd2;border-radius:6px}
+.student-enrollment-dialog-body .student-guardian-fields legend{padding:0 5px;color:#426057;font-size:12px;font-weight:650}
+.student-enrollment-dialog-body .student-guardian-fields>small{color:#667c70;font-size:11px;letter-spacing:0;line-height:1.45;text-transform:none}
+.student-enrollment-dialog-body .student-register-form>button.primary,.student-enrollment-dialog-body .student-returning-form>button{justify-self:start;min-height:38px;padding:8px 13px;border-radius:5px}
+.student-enrollment-dialog-body .student-returning-form{grid-template-columns:minmax(0,1fr) auto;gap:10px;padding:0;border:0}
+.student-enrollment-dialog-body .student-returning-form>p{grid-column:1/-1;margin:0;color:#667c70;font-size:13px}
+.student-enrollment-dialog-body .student-returning-form label{font-size:12px}
+.student-enrollment-dialog-body .student-returning-form label input{max-width:360px}
+.student-enrollment-dialog-body .student-bulk-import{gap:10px;padding:0;border:0}
+.student-enrollment-dialog-body .student-bulk-import>p{font-size:13px}
+.student-template-button{justify-self:start}
+.student-file-picker{display:grid;gap:6px;width:fit-content;max-width:100%;color:#426057;font-size:12px;font-weight:650}
+.student-file-picker input{max-width:100%;font-size:12px}
+.student-import-preview{display:grid;gap:10px;margin-top:3px;padding:12px;border:1px solid #d2dcd2;border-radius:7px;background:#fff}
+.student-import-preview>header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.student-import-preview>header small{color:#98704c;font-size:10px;letter-spacing:.08em}
+.student-import-preview>header h3{margin:4px 0;font-size:15px}
+.student-import-preview>header p{max-width:300px;margin:0;color:#667c70;font-size:11px;line-height:1.4}
+.student-import-preview-table{max-height:240px;overflow:auto}
+.student-import-preview-table table{width:100%;border-collapse:collapse;text-align:left}
+.student-import-preview-table th,.student-import-preview-table td{padding:7px 8px;border-bottom:1px solid #e1e7df;font-size:11px;vertical-align:top}
+.student-import-preview-table th{color:#667c70;font-size:10px;text-transform:uppercase}
+.student-import-preview-table td:last-child{min-width:190px}
+.student-import-preview>footer{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.student-import-preview>footer button{min-height:34px;padding:7px 10px;border:1px solid #aab8ad;border-radius:5px;background:#fffdf8;color:#18322d;font:inherit;font-size:12px;font-weight:650;cursor:pointer}
+.student-import-preview>footer button:last-child{border-color:#18322d;background:#18322d;color:#fffdf8}
+.student-import-preview>footer button:disabled{opacity:.55;cursor:not-allowed}
+.student-enrollment-dialog :focus-visible{outline:2px solid #8f432f;outline-offset:2px}
+@media(max-width:620px){
+  .student-register-heading{align-items:stretch}
+  .student-register-context{align-items:stretch;display:grid;grid-template-columns:1fr}
+  .student-register-context label{min-width:0}
+  .student-register-context select{max-width:none}
+  .student-progression-disclosure>summary{align-items:flex-start}
+  .student-progression-disclosure>summary small{max-width:55%}
+  .student-enrollment-dialog{inset:0;width:100%;height:100dvh;max-height:100dvh;transform:none;border:0;border-radius:0}
+  .student-enrollment-dialog-body{height:calc(100dvh - 74px);max-height:none;padding:14px}
+  .student-enrollment-dialog-heading{padding:14px}
+  .student-enrollment-dialog-body .student-register-fields{grid-template-columns:1fr}
+  .student-enrollment-dialog-body .student-returning-form{grid-template-columns:1fr}
+  .student-enrollment-dialog-body .student-returning-form>p{grid-column:auto}
+  .student-import-preview>header{flex-direction:column}
+  .student-import-preview-table table{min-width:560px}
+}

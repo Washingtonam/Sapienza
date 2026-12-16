@@ -1582,3 +1582,100 @@ body {
   width: 40px;
   height: 40px;
 }
+
+:root[data-school-theme] .portal-workspace-controls :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), select, textarea) {
+  min-height: 36px;
+  border-color: var(--color-line);
+  border-radius: 7px;
+  background: #FFFFFF;
+  color: var(--color-text);
+  font: inherit;
+}
+
+:root[data-school-theme] .portal-workspace-controls button {
+  border-radius: 7px;
+}
+
+:root[data-school-theme] .portal-workspace-controls table {
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+:root[data-school-theme] .portal-workspace-controls table th,
+:root[data-school-theme] .portal-workspace-controls table td {
+  padding: 9px 10px;
+}
+
+:root[data-school-theme] .portal-workspace-controls table th {
+  background: var(--color-header-surface);
+  color: var(--color-muted);
+}
+
+:root[data-school-theme] .portal-workspace-controls :is(.academic-panel, .bursar-form, .registrar-publish-form, .broadsheet-controls, .welfare-form, .facilities-form, .guardian-contact-create) {
+  border: 1px solid var(--color-line);
+  border-radius: 9px;
+  background: var(--color-surface);
+  padding: 16px;
+}
+
+:root[data-school-theme] .academic-setup-grid {
+  gap: 18px;
+}
+
+:root[data-school-theme] .academic-panel header {
+  margin-bottom: 12px;
+}
+
+:root[data-school-theme] .academic-panel form {
+  gap: 10px;
+}
+
+:root[data-school-theme] .bursar-form,
+:root[data-school-theme] .registrar-publish-form {
+  margin-bottom: 14px;
+}
+
+:root[data-school-theme] .registers-card-grid {
+  gap: 10px;
+}
+
+:root[data-school-theme] .register-card {
+  min-height: 110px;
+  padding: 14px;
+  border-color: var(--color-line);
+  border-radius: 9px;
+  background: var(--color-surface);
+}
+
+:root[data-school-theme] .register-card-featured {
+  background: var(--color-header-surface);
+}
+
+:root[data-school-theme] .admissions-workspace {
+  max-width: 1100px;
+}
+
+:root[data-school-theme] .admissions-inquiry-list {
+  gap: 10px;
+}
+
+:root[data-school-theme] .portal-workspace-controls :is(.admissions-inquiry-card, .welfare-record-card, .guardian-contact-card, .facilities-request-card) {
+  border: 1px solid var(--color-line);
+  border-radius: 9px;
+  background: var(--color-surface);
+  padding: 14px;
+}
+
+:root[data-school-theme] .facilities-forms {
+  gap: 14px;
+}
+
+:root[data-school-theme] .welfare-record-columns {
+  gap: 16px;
+}
+
+@media (max-width: 700px) {
+  :root[data-school-theme] .portal-workspace-controls :is(.academic-panel, .bursar-form, .registrar-publish-form, .broadsheet-controls, .welfare-form, .facilities-form, .guardian-contact-create) {
+    padding: 13px;
+  }
+}

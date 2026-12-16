@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import {
   createGuardianRelationship,
   guardianOptions,
@@ -15,12 +15,24 @@ import { buildWhatsAppUrl, emailUrl, phoneCallUrl } from './contact-links';
 import './guardian-contacts.css';
 
 type ContactDraft = { relationship: string; phoneNumber: string; isPrimaryContact: boolean };
+type GuardianImportRow = {
+  rowNumber: number;
+  studentAdmissionNumber: string;
+  guardianEmail: string;
+  relationship: string;
+  phoneNumber: string;
+  isPrimaryContact: boolean;
+  studentId: string;
+  guardianId: string;
+  issues: string[];
+};
 
 function studentName(student: GuardianOptionStudent) {
   return `${student.userId.firstName} ${student.userId.lastName}`;
 }
 
 export function GuardianContactsWorkspace({ user }: { user: SessionUser }) {
+  const location = useLocation();
   const [relationships, setRelationships] = useState<GuardianRelationshipRecord[]>([]);
   const [students, setStudents] = useState<GuardianOptionStudent[]>([]);
   const [guardians, setGuardians] = useState<GuardianOptionUser[]>([]);
@@ -34,6 +46,8 @@ export function GuardianContactsWorkspace({ user }: { user: SessionUser }) {
   const [saving, setSaving] = useState(false);
   const [savingId, setSavingId] = useState('');
   const [bulkImporting, setBulkImporting] = useState(false);
+  const [guardianImportPreview, setGuardianImportPreview] = useState<GuardianImportRow[] | null>(null);
+  const [guardianImportReport, setGuardianImportReport] = useState<string[]>([]);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
@@ -64,6 +78,12 @@ export function GuardianContactsWorkspace({ user }: { user: SessionUser }) {
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [refreshKey]);
+
+  useEffect(() => {
+    if (location.hash !== '#guardian-import') return;
+    const timer = window.setTimeout(() => document.getElementById('guardian-import')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0);
+    return () => window.clearTimeout(timer);
+  }, [location.hash]);
 
   async function addRelationship(event: React.FormEvent) {
     event.preventDefault();
@@ -118,6 +138,8 @@ export function GuardianContactsWorkspace({ user }: { user: SessionUser }) {
     setBulkImporting(true);
     setError('');
     setNotice('');
+    setGuardianImportPreview(null);
+    setGuardianImportReport([]);
     try {
       const rows = parseCsv(await file.text());
       const headers = rows.shift()?.map((header) => header.trim().toLowerCase().replace(/[\s_-]/g, '')) ?? [];
@@ -126,43 +148,73 @@ export function GuardianContactsWorkspace({ user }: { user: SessionUser }) {
       if (missingHeaders.length) throw new Error(`Missing required CSV columns: ${missingHeaders.join(', ')}`);
       if (!rows.length) throw new Error('The CSV has no guardian contact rows');
       if (rows.length > 250) throw new Error('Import up to 250 guardian links at a time');
-      if (!window.confirm(`Import up to ${rows.length} student-family links? Existing links will be skipped and reported.`)) return;
-
-      const failures: string[] = [];
       const linkedPairs = new Set(relationships.map((record) => `${record.studentId._id}:${record.guardianId._id}`));
-      let linkedCount = 0;
-      for (const [index, values] of rows.entries()) {
+      const preview = rows.map((values, index): GuardianImportRow => {
         const row = Object.fromEntries(headers.map((header, column) => [header, values[column] ?? '']));
-        const student = students.find((item) => item.admissionNumber.toLowerCase() === row.studentadmissionnumber.toLowerCase());
-        const guardian = guardians.find((item) => item.email.toLowerCase() === row.guardianemail.toLowerCase());
-        if (!student || !guardian || !row.relationship) {
-          failures.push(`Row ${index + 2}: ${!student ? 'student admission number not found' : !guardian ? 'active parent account email not found' : 'relationship is required'}`);
-          continue;
+        const studentAdmissionNumber = (row.studentadmissionnumber ?? '').trim();
+        const guardianEmail = (row.guardianemail ?? '').trim();
+        const student = students.find((item) => item.admissionNumber.toLowerCase() === studentAdmissionNumber.toLowerCase());
+        const guardian = guardians.find((item) => item.email.toLowerCase() === guardianEmail.toLowerCase());
+        const issues: string[] = [];
+        if (!student) issues.push('Student admission number not found.');
+        if (!guardian) issues.push('Active parent account email not found.');
+        if (!row.relationship?.trim()) issues.push('Relationship is required.');
+        if (student && guardian) {
+          const pair = `${student._id}:${guardian._id}`;
+          if (linkedPairs.has(pair)) issues.push('This guardian is already linked to that student.');
+          else linkedPairs.add(pair);
         }
-        const pair = `${student._id}:${guardian._id}`;
-        if (linkedPairs.has(pair)) {
-          failures.push(`Row ${index + 2}: this guardian is already linked to that student`);
-          continue;
-        }
+        const primaryValue = (row.isprimarycontact ?? '').trim().toLowerCase();
+        return {
+          rowNumber: index + 2,
+          studentAdmissionNumber,
+          guardianEmail,
+          relationship: (row.relationship ?? '').trim(),
+          phoneNumber: row.phonenumber ?? '',
+          isPrimaryContact: ['true', 'yes', '1'].includes(primaryValue),
+          studentId: student?._id ?? '',
+          guardianId: guardian?._id ?? '',
+          issues
+        };
+      });
+      setGuardianImportPreview(preview);
+    } catch (importError) {
+      setError(importError instanceof Error ? importError.message : 'Unable to prepare guardian link import');
+    } finally {
+      setBulkImporting(false);
+    }
+  }
+
+  async function commitGuardianImport() {
+    if (!guardianImportPreview) return;
+    const validRows = guardianImportPreview.filter((row) => row.issues.length === 0);
+    if (!validRows.length) return;
+    setBulkImporting(true);
+    setError('');
+    setNotice('');
+    setGuardianImportReport([]);
+    const failures = guardianImportPreview.flatMap((row) => row.issues.map((issue) => `Row ${row.rowNumber}: ${issue}`));
+    let linkedCount = 0;
+    try {
+      for (const row of validRows) {
         try {
-          const primaryValue = (row.isprimarycontact ?? '').toLowerCase();
           await createGuardianRelationship({
-            studentId: student._id,
-            guardianId: guardian._id,
+            studentId: row.studentId,
+            guardianId: row.guardianId,
             relationship: row.relationship,
-            ...(row.phonenumber ? { phoneNumber: row.phonenumber } : {}),
-            isPrimaryContact: ['true', 'yes', '1'].includes(primaryValue)
+            ...(row.phoneNumber ? { phoneNumber: row.phoneNumber } : {}),
+            isPrimaryContact: row.isPrimaryContact
           });
-          linkedPairs.add(pair);
           linkedCount += 1;
         } catch (importError) {
-          failures.push(`Row ${index + 2}: ${importError instanceof Error ? importError.message : 'Unable to link guardian'}`);
+          failures.push(`Row ${row.rowNumber}: ${importError instanceof Error ? importError.message : 'Unable to link guardian'}`);
         }
       }
-
       const failureSummary = failures.slice(0, 6).join('; ');
       const remainingFailures = failures.length > 6 ? `; and ${failures.length - 6} more` : '';
+      setGuardianImportReport(failures);
       setNotice(`${linkedCount} guardian link${linkedCount === 1 ? '' : 's'} created.${failures.length ? ` ${failures.length} row${failures.length === 1 ? '' : 's'} need attention: ${failureSummary}${remainingFailures}` : ''}`);
+      setGuardianImportPreview(null);
       setRefreshKey((key) => key + 1);
     } catch (importError) {
       setError(importError instanceof Error ? importError.message : 'Unable to import guardian contacts');
@@ -182,6 +234,7 @@ export function GuardianContactsWorkspace({ user }: { user: SessionUser }) {
     </header>
     {error && <p className="guardian-contacts-error" role="alert">{error}</p>}
     {notice && <p className="guardian-contacts-notice" role="status">{notice}</p>}
+    {guardianImportReport.length > 0 && <section className="guardian-import-report" aria-label="Guardian import issues"><h4>Rows needing attention</h4><ul>{guardianImportReport.map((item) => <li key={item}>{item}</li>)}</ul></section>}
     <form className="guardian-contact-create" onSubmit={(event) => void addRelationship(event)}>
       <header><small>LINK A PARENT ACCOUNT</small><h3>Add guardian contact</h3></header>
       <label>Student<select value={studentId} onChange={(event) => setStudentId(event.target.value)} required disabled={!students.length}><option value="">Select student</option>{students.map((student) => <option key={student._id} value={student._id}>{studentName(student)} · {student.admissionNumber}{student.classId ? ` · ${student.classId.name}` : ''}</option>)}</select></label>
@@ -192,10 +245,15 @@ export function GuardianContactsWorkspace({ user }: { user: SessionUser }) {
       <button type="submit" disabled={saving || !studentId || !guardianId}>{saving ? 'Saving...' : 'Add guardian'}</button>
       {!guardians.length && <p className="guardian-contacts-hint">No active parent accounts are available. An administrator must provision a parent account before it can be linked.</p>}
     </form>
-    <section className="guardian-contact-list guardian-contact-import">
+    <section className="guardian-contact-list guardian-contact-import" id="guardian-import">
       <header><small>BULK ONBOARDING</small><h3>Import student-family links</h3></header>
       <p className="guardian-contacts-hint">Use the student's admission number and the email of an existing parent account. Download the parent-account roster from Users &amp; roles to create accounts first.</p>
       <div className="guardian-import-actions"><button type="button" onClick={() => downloadCsv('student-guardian-template.csv', [['studentAdmissionNumber', 'guardianEmail', 'relationship', 'phoneNumber', 'isPrimaryContact']])}>Download guardian-link template</button><label>Choose completed CSV<input type="file" accept=".csv,text/csv" onChange={(event) => void importRelationships(event)} disabled={bulkImporting || loading || !students.length || !guardians.length} /></label></div>
+      {guardianImportPreview && <section className="guardian-import-preview" aria-label="Guardian link import preview">
+        <header><div><small>IMPORT PREVIEW</small><h4>{guardianImportPreview.filter((row) => row.issues.length === 0).length} ready · {guardianImportPreview.filter((row) => row.issues.length > 0).length} need attention</h4></div><p>Existing links and invalid rows will be skipped. Review the rows before creating links.</p></header>
+        <div className="guardian-import-preview-table"><table><thead><tr><th>Row</th><th>Student admission number</th><th>Guardian email</th><th>Relationship</th><th>Validation</th></tr></thead><tbody>{guardianImportPreview.map((row) => <tr key={row.rowNumber}><td>{row.rowNumber}</td><td>{row.studentAdmissionNumber || '—'}</td><td>{row.guardianEmail || '—'}</td><td>{row.relationship || '—'}</td><td>{row.issues.length ? row.issues.join(' ') : 'Ready to link'}</td></tr>)}</tbody></table></div>
+        <footer><button type="button" onClick={() => setGuardianImportPreview(null)} disabled={bulkImporting}>Cancel</button><button type="button" onClick={() => void commitGuardianImport()} disabled={bulkImporting || guardianImportPreview.every((row) => row.issues.length > 0)}>{bulkImporting ? 'Creating links...' : `Create ${guardianImportPreview.filter((row) => row.issues.length === 0).length} valid link${guardianImportPreview.filter((row) => row.issues.length === 0).length === 1 ? '' : 's'}`}</button></footer>
+      </section>}
     </section>
     <section className="guardian-contact-list">
       <header><small>ACTIVE STUDENTS</small><h3>Linked contacts</h3></header>

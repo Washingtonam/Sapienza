@@ -64,6 +64,16 @@ Administrators with `audit:read` can review **Audit trail** from the admin navig
 
 Administrators can open **Registers** to browse accounts by role, or use **Users & roles** to filter/sort accounts by role and open a dedicated account page. The account page supports name/email edits, role assignment, password updates, suspension, and archival. An administrator-issued password is ready to use at sign-in and does not require another password change. Password updates revoke existing sessions, so users must sign in again with the new password. Only Super Admins can manage another Super Admin account. Archiving disables sign-in while preserving historical records; accounts are not hard-deleted from this workflow. Assigning the Teacher role requires an active staff profile because class-teacher assignment and academic access are linked to that profile.
 
+For local UI testing, the API provides a development-only command to create `demo-admin@sapienza.test` and `demo-superadmin@sapienza.test`. Configure `server/.env` for `NODE_ENV=development` and a named database on a local MongoDB instance, then run this from PowerShell in the `server` directory:
+
+```powershell
+$env:ALLOW_LOCAL_DEMO_ADMIN_SEED = 'true'
+npm run seed:demo-admins
+Remove-Item Env:\ALLOW_LOCAL_DEMO_ADMIN_SEED
+```
+
+The command refuses non-development environments, remote MongoDB hosts, missing confirmation, and existing demo accounts. It generates random passwords and prints them once; copy them securely. It does not update or delete existing accounts. Never point it at production.
+
 The **Users & roles** page provides formatted Excel staff and standalone parent-account rosters; existing CSV imports remain supported. Staff rows collect first/last name, work email, phone, role, job title, optional department and hire date, and optional NIN. Staff codes and employee numbers are generated from the school-name/tagline initials. Staff can sign in using email or that code and the strong password created for their account. Bulk staff onboarding downloads these credentials separately; store and share them securely.
 
 The class register provides a formatted Excel student roster and continues to accept CSV files. Student details and one optional primary guardian can be submitted together. A guardian email links an existing active parent account or creates a new parent account; a newly created guardian receives a separate temporary-credentials CSV. If guardian fields are blank on a new-student row, the student still imports and the results identify the row for later review. For roster updates, enter the student's existing login code: that row updates the profile instead of creating a duplicate. Supplying a new guardian promotes that link to primary and preserves the previous guardian link as non-primary; blank guardian fields leave existing links unchanged. Blank optional student fields are preserved on update.
