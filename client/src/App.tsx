@@ -219,6 +219,35 @@ function AuthenticatedLayout({ user, schoolLogo }: { user: SessionUser; schoolLo
     pta_executive: 'Parent Executive'
   };
   const officeLabel = (name: string) => officeLabels[name] ?? name.replace(/_/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
+  const adminNavIcons: Record<string, string> = {
+    '/admin': '▦',
+    '/admin/student-profiles': '♙',
+    '/admin/students': '＋',
+    '/admin/imports': '▤',
+    '/admin/registers': '☷',
+    '/admin/staff-contacts': '♧',
+    '/admin/users': '♙',
+    '/admin/audit-logs': '◷',
+    '/admin/report-cards': '▧',
+    '/admin/attendance': '◉',
+    '/admin/attendance-notifications': '!',
+    '/admin/welfare/health': '✚',
+    '/admin/welfare/conduct': '★',
+    '/admin/staff-clock-settings': '◷',
+    '/admin/academics': '▦',
+    '/admin/finance': '$',
+    '/admin/finance/bank-account': '⌂',
+    '/admin/finance/gating': '✓',
+    '/admin/reports': '▥',
+    '/admin/guardians': '♧',
+    '/admin/admissions': '✉',
+    '/operations/staff-attendance': '◷',
+    '/operations/inventory': '▦',
+    '/operations/maintenance': '⚒',
+    '/operations/time-clock': '◷',
+    '/support': '?',
+    '/content-management': '▣'
+  };
   const navGroups: Array<[string, string[]]> = [
     ['OVERVIEW', ['/admin']],
     ['PEOPLE & ACCESS', ['/admin/student-profiles', '/admin/students', '/admin/imports', '/admin/registers', '/admin/staff-contacts', '/admin/users', '/admin/audit-logs', '/admin/guardians', '/admin/admissions']],
@@ -267,9 +296,9 @@ function AuthenticatedLayout({ user, schoolLogo }: { user: SessionUser; schoolLo
         <button className="sidebar-toggle" type="button" aria-label={menuOpen ? 'Close sidebar' : 'Open sidebar'} aria-expanded={menuOpen} aria-controls="portal-navigation" title={menuOpen ? 'Close sidebar' : 'Open sidebar'} onClick={() => setMenuOpen((open) => !open)}><span aria-hidden="true">{menuOpen ? '×' : '☰'}</span></button>
       </div>
       <small className="portal-role">{admin ? 'ADMINISTRATION' : bursar ? 'FINANCE OFFICE' : registrar ? 'REGISTRAR OFFICE' : roles.includes('secretary') ? 'SECRETARY OFFICE' : roles.includes('head_teacher') ? 'HEAD TEACHER' : roles.includes('school_nurse') ? 'SCHOOL NURSE' : roles.includes('pta_executive') ? 'PTA EXECUTIVE' : staff ? 'TEACHER PORTAL' : 'STUDENT PORTAL'}</small>
-            {admin ? <nav className="side-links admin-nav-groups" aria-label="Portal navigation">{adminNavGroups.map(([title, items]) => items.length > 0 && <div className="side-nav-group" key={title}><small className="nav-group-title">{title}</small>{items.map(([label, path]) => <Link aria-label={label} aria-current={location.pathname === path ? 'page' : undefined} title={label} className={location.pathname === path ? 'active' : ''} key={path} to={path}><span className="nav-icon" aria-hidden="true">{label === 'Dashboard' ? '▦' : label === 'Live Alerts' ? '◷' : '○'}</span><span className="nav-label">{label}</span><span className="nav-short" aria-hidden="true">{label.split(/[\s&]+/).filter(Boolean).map((part) => part[0]).join('').toUpperCase()}</span></Link>)}</div>)}</nav>
+            {admin ? <nav className="side-links admin-nav-groups" aria-label="Portal navigation">{adminNavGroups.map(([title, items]) => items.length > 0 && <div className="side-nav-group" key={title}><small className="nav-group-title">{title}</small>{items.map(([label, path]) => <Link aria-label={label} aria-current={location.pathname === path ? 'page' : undefined} title={label} className={location.pathname === path ? 'active' : ''} key={path} to={path}><span className="nav-icon" aria-hidden="true">{adminNavIcons[path] ?? '•'}</span><span className="nav-label">{label}</span><span className="nav-short" aria-hidden="true">{label.split(/[\s&]+/).filter(Boolean).map((part) => part[0]).join('').toUpperCase()}</span></Link>)}</div>)}</nav>
         : <nav className="side-links" aria-label="Portal navigation">{navigationLinks.map(([label, path]) => <Link aria-label={label} aria-current={location.pathname === path ? 'page' : undefined} title={label} className={location.pathname === path ? 'active' : ''} key={path} to={path}><span className="nav-label">{label}</span><span className="nav-short" aria-hidden="true">{label.split(/[\s&]+/).filter(Boolean).map((part) => part[0]).join('').toUpperCase()}</span></Link>)}</nav>}
-      <button className="signout" onClick={() => { localStorage.removeItem('sapienza.token'); officeModeState.setMode(''); navigate('/'); }}>Sign out</button>
+      <button className="signout" aria-label="Sign out" title="Sign out" onClick={() => { localStorage.removeItem('sapienza.token'); officeModeState.setMode(''); navigate('/'); }}>Sign out</button>
     </aside>
     {menuOpen && window.matchMedia('(max-width: 700px)').matches && <button className="portal-nav-backdrop" type="button" aria-label="Close navigation" onClick={() => setMenuOpen(false)} />}
     <section className="portal-content">

@@ -61,6 +61,11 @@ function normalizedHeader(value: string) {
   return value.trim().toLowerCase().replace(/[^a-z\d]/g, '');
 }
 
+function displayHeader(key: string, required: boolean) {
+  const label = key.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/\b\w/g, (letter) => letter.toUpperCase());
+  return required ? `${label} *` : label;
+}
+
 function cellText(cell: ExcelJS.Cell) {
   const value = cell.value;
   if (value instanceof Date) return value.toISOString().slice(0, 10);
@@ -86,7 +91,11 @@ async function logoAsPng(url: string) {
     const context = canvas.getContext('2d');
     if (!context) throw new Error('Unable to prepare the school logo for the Excel template');
     context.drawImage(image, 0, 0, canvas.width, canvas.height);
-    return canvas.toDataURL('image/png').split(',')[1];
+    return {
+      base64: canvas.toDataURL('image/png').split(',')[1],
+      width: canvas.width,
+      height: canvas.height
+    };
   } finally {
     URL.revokeObjectURL(objectUrl);
   }
@@ -97,7 +106,12 @@ export async function downloadRosterWorkbook(kind: RosterTemplateKind) {
   const template = templates[kind];
   const [{ settings }, { media }] = await Promise.all([currentSchoolSettings(), publicMedia()]);
   const logoUrl = media.find((asset) => asset.key === 'school.logo')?.url;
-  const logoBase64 = logoUrl ? await logoAsPng(logoUrl) : undefined;
+  const logo = logoUrl
+    ? await logoAsPng(logoUrl).catch((error: unknown) => {
+      console.warn('School logo could not be added to the spreadsheet template; continuing without it.', error);
+      return undefined;
+    })
+    : undefined;
   const workbook = new ExcelJSModule.Workbook();
   workbook.creator = settings.schoolName;
   workbook.subject = template.title;
@@ -109,41 +123,55 @@ export async function downloadRosterWorkbook(kind: RosterTemplateKind) {
   const secondaryColor = settings.palette.secondary.replace('#', '').toUpperCase();
   const accentColor = settings.palette.accent.replace('#', '').toUpperCase();
   const finalColumn = template.columns.length;
-  const hasLogo = Boolean(logoBase64);
-  const titleStartColumn = hasLogo ? 3 : 1;
+  const hasLogo = Boolean(logo);
+  const titleStartColumn = hasLogo ? 4 : 1;
+  const titleEndColumn = Math.max(finalColumn, 8);
 
   for (const sheet of [instructions, roster]) {
     sheet.properties.defaultRowHeight = 22;
-    sheet.columns = Array.from({ length: Math.max(finalColumn, 6) }, (_, index) => ({
+    sheet.properties.tabColor = { argb: `FF${primaryColor}` };
+    sheet.columns = Array.from({ length: Math.max(finalColumn, 8) }, (_, index) => ({
       width: index < finalColumn ? Math.max(19, Math.min(32, template.columns[index]?.key.length + 8 || 22)) : 18
     }));
     for (const rowNumber of [1, 2, 3, 4]) {
-      sheet.mergeCells(rowNumber, titleStartColumn, rowNumber, Math.max(finalColumn, 6));
+      sheet.mergeCells(rowNumber, titleStartColumn, rowNumber, titleEndColumn);
     }
     sheet.getCell(1, titleStartColumn).value = settings.schoolName;
     sheet.getCell(1, titleStartColumn).font = { bold: true, size: 18, color: { argb: primaryColor } };
+    sheet.getCell(1, titleStartColumn).alignment = { vertical: 'middle' };
     sheet.getCell(2, titleStartColumn).value = settings.tagline;
     sheet.getCell(2, titleStartColumn).font = { italic: true, size: 11, color: { argb: accentColor } };
+    sheet.getCell(2, titleStartColumn).alignment = { vertical: 'middle' };
     sheet.getCell(3, titleStartColumn).value = template.title;
     sheet.getCell(3, titleStartColumn).font = { bold: true, size: 14, color: { argb: primaryColor } };
+    sheet.getCell(3, titleStartColumn).alignment = { vertical: 'middle' };
     sheet.getCell(4, titleStartColumn).value = 'Complete one record per row. Keep the roster column headers unchanged.';
     sheet.getCell(4, titleStartColumn).font = { size: 10, color: { argb: 'FF4B5563' } };
-    if (logoBase64) {
-      const imageId = workbook.addImage({ base64: logoBase64, extension: 'png' });
-      sheet.addImage(imageId, 'A1:C4');
+    sheet.getCell(4, titleStartColumn).alignment = { vertical: 'middle', wrapText: true };
+    sheet.getRow(1).height = 30;
+    sheet.getRow(2).height = 24;
+    sheet.getRow(3).height = 28;
+    sheet.getRow(4).height = 25;
+    if (logo) {
+      const imageId = workbook.addImage({ base64: logo.base64, extension: 'png' });
+      const scale = Math.min(132 / logo.width, 72 / logo.height);
+      sheet.addImage(imageId, {
+        tl: { col: 0.15, row: 0.3 },
+        ext: { width: Math.round(logo.width * scale), height: Math.round(logo.height * scale) }
+      });
     }
   }
 
   const rosterHeader = roster.getRow(6);
   template.columns.forEach((column, index) => {
     const cell = rosterHeader.getCell(index + 1);
-    cell.value = column.key;
+    cell.value = displayHeader(column.key, column.required);
     cell.font = { bold: true, color: { argb: 'FFFFFFFF' } };
     cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: `FF${primaryColor}` } };
-    cell.alignment = { vertical: 'middle', wrapText: true };
-    cell.note = `${column.description}. ${column.required ? 'Required.' : 'Optional.'}`;
+    cell.alignment = { vertical: 'middle', horizontal: 'left', wrapText: true };
+    cell.note = `Import field: ${column.key}. ${column.description}. ${column.required ? 'Required.' : 'Optional.'}`;
   });
-  rosterHeader.height = 32;
+  rosterHeader.height = 38;
   roster.views = [{ state: 'frozen', ySplit: 6 }];
   roster.autoFilter = { from: { row: 6, column: 1 }, to: { row: 6, column: finalColumn } };
   for (let rowNumber = 7; rowNumber <= 22; rowNumber += 1) {
