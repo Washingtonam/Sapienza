@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useLocation, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { createBulkFinanceInvoices, createFeeStructure, createFinanceInvoice, currentSchoolSettings, financeInvoiceOptions, financeInvoices, financePayments, recordOfflinePayment, reviewFinanceInvoice, reviewOfflinePayment, type FeeStructureRecord, type FinanceClass, type FinanceInvoice, type InvoiceOptionEnrollment, type PaymentTransaction, type SchoolSettings, type SchoolTerm } from './api';
 import { subscribeToFinanceDataChanges } from './finance-sync';
 import { InvoicePrintDocument, type InvoicePrintData } from './InvoicePrintDocument';
@@ -13,8 +13,10 @@ const money = (amount: number) => new Intl.NumberFormat(undefined, { maximumFrac
 
 export function BursarFinancePage({ view, canManageFinance, canCreateInvoices, canApproveInvoices, canApprovePayments }: { view: FinanceView } & FinancePermissions) {
   const location = useLocation();
+  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const studentFilterId = searchParams.get('studentId') ?? '';
+  const requestedInvoiceId = searchParams.get('invoiceId') ?? '';
   const [classes, setClasses] = useState<FinanceClass[]>([]);
   const [terms, setTerms] = useState<SchoolTerm[]>([]);
   const [invoiceEnrollments, setInvoiceEnrollments] = useState<InvoiceOptionEnrollment[]>([]);
@@ -104,6 +106,19 @@ export function BursarFinancePage({ view, canManageFinance, canCreateInvoices, c
       setStudentId(studentFilterId);
     }
   }, [studentFilterId, invoiceEnrollments]);
+  useEffect(() => {
+    if (!requestedInvoiceId || !hasLoaded) return;
+    const invoice = visibleInvoices.find((item) => item._id === requestedInvoiceId);
+    if (!invoice) {
+      setError('The selected invoice is not available in this finance view.');
+      return;
+    }
+    if ((invoice.approvalStatus ?? 'approved') !== 'approved' || invoice.balance <= 0) {
+      setError('Only approved invoices with an outstanding balance can receive a payment.');
+      return;
+    }
+    setOfflineInvoiceId(invoice._id);
+  }, [requestedInvoiceId, hasLoaded, invoices, studentFilterId]);
 
   async function submitFee(event: React.FormEvent) {
     event.preventDefault();
@@ -188,6 +203,10 @@ export function BursarFinancePage({ view, canManageFinance, canCreateInvoices, c
       await recordOfflinePayment({ invoiceId: offlineInvoiceId, amount: Number(offlineAmount), provider: offlineProvider });
       setNotice('Offline payment recorded and submitted for approval.');
       setOfflineAmount('');
+      setOfflineInvoiceId('');
+      const query = new URLSearchParams(location.search);
+      query.delete('invoiceId');
+      navigate({ pathname: location.pathname, search: query.toString() ? `?${query.toString()}` : '' }, { replace: true });
       await loadData();
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : 'Unable to record offline payment');
@@ -258,7 +277,11 @@ export function BursarFinancePage({ view, canManageFinance, canCreateInvoices, c
             <button type="submit" disabled={saving || !feeStructureId || !studentId}>{saving ? 'Submitting...' : 'Create one invoice'}</button>
           </div>
         </form>}
-        <InvoiceTable invoices={visibleInvoices} onReview={canApproveInvoices ? (invoiceId, status) => void reviewInvoice(invoiceId, status) : undefined} onPrint={(invoice) => setPrintInvoice({
+        <InvoiceTable invoices={visibleInvoices} showPayments onRecordPayment={canManageFinance ? (invoiceId) => {
+          const query = new URLSearchParams(location.search);
+          query.set('invoiceId', invoiceId);
+          navigate({ pathname: `${basePath}/payments`, search: `?${query.toString()}` });
+        } : undefined} onReview={canApproveInvoices ? (invoiceId, status) => void reviewInvoice(invoiceId, status) : undefined} onPrint={(invoice) => setPrintInvoice({
           invoiceNumber: invoice._id,
           studentName: `${invoice.studentId.userId.firstName} ${invoice.studentId.userId.lastName}`,
           admissionNumber: invoice.studentId.admissionNumber,
@@ -272,13 +295,15 @@ export function BursarFinancePage({ view, canManageFinance, canCreateInvoices, c
       </>}
       {view === 'payments' && <>
         <div className="bursar-summary"><div><small>CONFIRMED RECEIPTS</small><strong>{money(confirmedAmount)}</strong></div><div><small>OUTSTANDING</small><strong>{money(visibleInvoices.reduce((sum, invoice) => sum + invoice.balance, 0))}</strong></div><div><small>TRANSACTIONS</small><strong>{visiblePayments.length}</strong></div></div>
+        {!canManageFinance && <p className="bursar-context-note" role="status">Recording offline payments requires finance management access.</p>}
         {canManageFinance && <form className="bursar-form bursar-invoice-form" onSubmit={(event) => void submitOfflinePayment(event)}>
-          <header><small>OFFLINE RECEIPT</small><h3>Record a payment for approval</h3></header>
-          <label>Approved invoice<select value={offlineInvoiceId} onChange={(event) => setOfflineInvoiceId(event.target.value)} required><option value="">Select invoice</option>{invoices.filter((invoice) => (!invoice.approvalStatus || invoice.approvalStatus === 'approved') && invoice.balance > 0).map((invoice) => <option key={invoice._id} value={invoice._id}>{invoice.studentId.userId.firstName} {invoice.studentId.userId.lastName} · {invoice.feeStructureId.name} · balance {money(invoice.balance)}</option>)}</select></label>
+          <header><small>OFFLINE RECEIPT</small><h3>Record money received</h3><p>This records an offline payment. It does not edit the invoice amount. A payment approver must approve it before the invoice balance and payment status update.</p></header>
+          <label>Approved invoice<select value={offlineInvoiceId} onChange={(event) => setOfflineInvoiceId(event.target.value)} required><option value="">Select invoice</option>{visibleInvoices.filter((invoice) => (!invoice.approvalStatus || invoice.approvalStatus === 'approved') && invoice.balance > 0).map((invoice) => <option key={invoice._id} value={invoice._id}>{invoice.studentId.userId.firstName} {invoice.studentId.userId.lastName} · {invoice.feeStructureId.name} · balance {money(invoice.balance)}</option>)}</select></label>
           <label>Amount received<input type="number" min="0.01" step="0.01" value={offlineAmount} onChange={(event) => setOfflineAmount(event.target.value)} required /></label>
           <label>Method<select value={offlineProvider} onChange={(event) => setOfflineProvider(event.target.value as typeof offlineProvider)}><option value="cash">Cash</option><option value="bank_transfer">Bank transfer</option><option value="other">Other</option></select></label>
           <button className="primary" type="submit" disabled={saving || !offlineInvoiceId}>{saving ? 'Submitting...' : 'Submit payment for approval'}</button>
         </form>}
+        {!canApprovePayments && visiblePayments.some((payment) => payment.approvalStatus === 'pending') && <p className="bursar-context-note" role="status">There are offline payments awaiting review. Approving or rejecting them requires finance payment approval access.</p>}
         <PaymentTable payments={visiblePayments} onReview={canApprovePayments ? (paymentId, status) => void reviewPayment(paymentId, status) : undefined} />
       </>}
     </>}
@@ -290,6 +315,6 @@ function PaymentTable({ payments, onReview }: { payments: PaymentTransaction[]; 
   return <div className="bursar-table-wrap"><table className="bursar-table payment-table"><thead><tr><th>Transaction</th><th>Student</th><th>Fee / invoice</th><th>Provider</th><th>Amount</th><th>Recorded</th><th>Status</th>{onReview && <th>Review</th>}</tr></thead><tbody>{payments.map((payment) => <tr key={payment._id}><td><strong>{payment.transactionReference}</strong><small>{payment.paidAt ? `Confirmed ${new Date(payment.paidAt).toLocaleString()}` : `Created ${new Date(payment.createdAt).toLocaleString()}`}</small></td><td>{payment.studentId ? <><strong>{payment.studentId.userId.firstName} {payment.studentId.userId.lastName}</strong><small>{payment.studentId.admissionNumber}</small></> : 'Student record unavailable'}</td><td>{payment.invoiceId?.feeStructureId?.name ?? 'Invoice unavailable'}{payment.invoiceId && <small>{payment.invoiceId.status} · balance {money(payment.invoiceId.balance)}</small>}</td><td>{payment.provider}</td><td>{money(payment.amount)}</td><td>{new Date(payment.createdAt).toLocaleDateString()}</td><td><span className={`invoice-status status-${payment.status}`}>{payment.approvalStatus === 'pending' ? 'awaiting approval' : payment.status}</span></td>{onReview && <td>{payment.approvalStatus === 'pending' && <div className="invoice-actions"><button type="button" onClick={() => onReview(payment._id, 'approved')}>Approve</button><button type="button" onClick={() => onReview(payment._id, 'rejected')}>Reject</button></div>}</td>}</tr>)}</tbody></table>{payments.length === 0 && <p className="muted">No payment transactions have been recorded.</p>}</div>;
 }
 
-function InvoiceTable({ invoices, showPayments = false, onPrint, onReview }: { invoices: FinanceInvoice[]; showPayments?: boolean; onPrint?: (invoice: FinanceInvoice) => void; onReview?: (invoiceId: string, status: 'approved' | 'rejected') => void }) {
-  return <div className="bursar-table-wrap"><table className="bursar-table"><thead><tr><th>Student</th><th>Class</th><th>Fee structure</th><th>Submitted by</th><th>Due date</th><th>Amount</th>{showPayments && <><th>Paid</th><th>Balance</th></>}<th>Invoice approval</th><th>Payment status</th>{onPrint && <th>Invoice</th>}</tr></thead><tbody>{invoices.map((invoice) => <tr key={invoice._id}><td><strong>{invoice.studentId.userId.firstName} {invoice.studentId.userId.lastName}</strong><small>{invoice.studentId.admissionNumber}</small></td><td>{invoice.studentId.classId?.name ?? 'Unassigned'}</td><td>{invoice.feeStructureId.name}</td><td>{invoice.createdBy ? `${invoice.createdBy.firstName} ${invoice.createdBy.lastName}` : 'Not recorded'}</td><td>{new Date(invoice.dueDate).toLocaleDateString()}</td><td>{money(invoice.amount)}</td>{showPayments && <><td>{money(invoice.amountPaid)}</td><td>{money(invoice.balance)}</td></>}<td>{(invoice.approvalStatus ?? 'approved') === 'pending' && onReview ? <div className="invoice-actions"><button type="button" onClick={() => onReview(invoice._id, 'approved')}>Approve</button><button type="button" onClick={() => onReview(invoice._id, 'rejected')}>Reject</button></div> : <span className={`invoice-status status-${invoice.approvalStatus ?? 'approved'}`}>{invoice.approvalStatus ?? 'approved'}</span>}</td><td><span className={`invoice-status status-${invoice.status}`}>{invoice.status}</span></td>{onPrint && <td>{(invoice.approvalStatus ?? 'approved') === 'approved' && <button type="button" onClick={() => onPrint(invoice)}>Print / Save PDF</button>}</td>}</tr>)}</tbody></table>{invoices.length === 0 && <p className="muted">No invoices to show.</p>}</div>;
+function InvoiceTable({ invoices, showPayments = false, onPrint, onReview, onRecordPayment }: { invoices: FinanceInvoice[]; showPayments?: boolean; onPrint?: (invoice: FinanceInvoice) => void; onReview?: (invoiceId: string, status: 'approved' | 'rejected') => void; onRecordPayment?: (invoiceId: string) => void }) {
+  return <div className="bursar-table-wrap"><table className="bursar-table"><thead><tr><th>Student</th><th>Class</th><th>Fee structure</th><th>Submitted by</th><th>Due date</th><th>Amount</th>{showPayments && <><th>Paid</th><th>Balance</th></>}<th>Invoice approval</th><th>Payment status</th>{(onPrint || onRecordPayment) && <th>Actions</th>}</tr></thead><tbody>{invoices.map((invoice) => <tr key={invoice._id}><td><strong>{invoice.studentId.userId.firstName} {invoice.studentId.userId.lastName}</strong><small>{invoice.studentId.admissionNumber}</small></td><td>{invoice.studentId.classId?.name ?? 'Unassigned'}</td><td>{invoice.feeStructureId.name}</td><td>{invoice.createdBy ? `${invoice.createdBy.firstName} ${invoice.createdBy.lastName}` : 'Not recorded'}</td><td>{new Date(invoice.dueDate).toLocaleDateString()}</td><td>{money(invoice.amount)}</td>{showPayments && <><td>{money(invoice.amountPaid)}</td><td>{money(invoice.balance)}</td></>}<td>{(invoice.approvalStatus ?? 'approved') === 'pending' && onReview ? <div className="invoice-actions"><button type="button" onClick={() => onReview(invoice._id, 'approved')}>Approve</button><button type="button" onClick={() => onReview(invoice._id, 'rejected')}>Reject</button></div> : <span className={`invoice-status status-${invoice.approvalStatus ?? 'approved'}`}>{invoice.approvalStatus ?? 'approved'}</span>}</td><td><span className={`invoice-status status-${invoice.status}`}>{invoice.status}</span></td>{(onPrint || onRecordPayment) && <td><div className="invoice-actions">{onRecordPayment && (invoice.approvalStatus ?? 'approved') === 'approved' && invoice.balance > 0 && <button type="button" onClick={() => onRecordPayment(invoice._id)}>Record payment</button>}{onPrint && (invoice.approvalStatus ?? 'approved') === 'approved' && <button type="button" onClick={() => onPrint(invoice)}>Print / Save PDF</button>}</div></td>}</tr>)}</tbody></table>{invoices.length === 0 && <p className="muted">No invoices to show.</p>}</div>;
 }

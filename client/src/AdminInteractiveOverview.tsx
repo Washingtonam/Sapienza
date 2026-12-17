@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   assignedSupportTickets,
@@ -32,6 +32,7 @@ import {
   type SupportTicketRecord
 } from './api';
 import { subscribeToFinanceDataChanges } from './finance-sync';
+import { getAdminDashboardViewState } from './admin-dashboard-state';
 import './admin-interactive-dashboard.css';
 
 type PreviewKind = 'attendance' | 'support' | 'invoices' | 'payments' | 'health' | 'inventory' | 'maintenance' | 'staff';
@@ -100,6 +101,7 @@ export function AdminInteractiveOverview({ permissions }: { permissions: string[
   const [actionError, setActionError] = useState('');
   const [actionNote, setActionNote] = useState('');
   const [saving, setSaving] = useState(false);
+  const hasDashboardRef = useRef(false);
   const cardIds = useMemo(() => ['people', 'attendance', 'collected', 'outstanding', 'clearance', 'health', 'support', 'maintenance', 'inventory', 'staff', 'admissions'], []);
   const initialOrder = useMemo(() => readCardOrder(cardIds), [cardIds]);
   const [cardOrder, setCardOrder] = useState(initialOrder.order);
@@ -109,9 +111,13 @@ export function AdminInteractiveOverview({ permissions }: { permissions: string[
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
+    if (!hasDashboardRef.current) setLoading(true);
     setError('');
-    adminDashboard().then((result) => { if (active) setDashboard(result); })
+    adminDashboard().then((result) => {
+      if (!active) return;
+      hasDashboardRef.current = true;
+      setDashboard(result);
+    })
       .catch((loadError) => { if (active) setError(loadErrorMessage(loadError, 'Unable to load dashboard data')); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
@@ -359,9 +365,10 @@ export function AdminInteractiveOverview({ permissions }: { permissions: string[
     }
   }
 
-  if (loading) return <section className="admin-overview" aria-live="polite"><p className="muted">Loading school overview...</p></section>;
-  if (error && !dashboard) return <section className="admin-overview overview-error" role="alert"><p>{error}</p><button type="button" onClick={() => setRefreshKey((key) => key + 1)}>Try again</button></section>;
-  if (!dashboard) return null;
+  const dashboardViewState = getAdminDashboardViewState(Boolean(dashboard), loading, Boolean(error));
+  if (dashboardViewState === 'loading') return <section className="admin-overview" aria-live="polite"><p className="muted">Loading school overview...</p></section>;
+  if (dashboardViewState === 'error') return <section className="admin-overview overview-error" role="alert"><p>{error}</p><button type="button" onClick={() => setRefreshKey((key) => key + 1)}>Try again</button></section>;
+  if (dashboardViewState !== 'overview' || !dashboard) return null;
   const attendanceTotal = dashboard.attendance.reduce((total, item) => total + item.count, 0);
   const attendanceClasses = pulse?.classes.filter((item) => !enrolledClassesOnly || item.enrolled > 0) ?? [];
   const attendancePageSize = 8;

@@ -1,6 +1,6 @@
 import { Types } from 'mongoose';
 import request from 'supertest';
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../src/models/User.js', () => ({ User: { findById: vi.fn() } }));
 vi.mock('../src/models/Role.js', () => ({ Role: { find: vi.fn() } }));
@@ -41,8 +41,6 @@ function token() {
 
 describe('help chat route', () => {
   beforeAll(async () => {
-    process.env.HELP_CHAT_API_URL = 'http://localhost:11434/v1/chat/completions';
-    process.env.HELP_CHAT_MODEL = 'local-test-model';
     ({ app } = await import('../src/app.js'));
     ({ Role } = await import('../src/models/Role.js'));
     ({ User } = await import('../src/models/User.js'));
@@ -52,6 +50,10 @@ describe('help chat route', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.unstubAllGlobals();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it('requires an authenticated account', async () => {
@@ -76,34 +78,56 @@ describe('help chat route', () => {
     expect(response.status).toBe(400);
   });
 
-  it('uses server-loaded roles to keep attendance guidance out of a secretary account', async () => {
-    configureUser({ name: 'secretary', permissions: ['academics:enroll'] });
+  it('uses the authenticated teacher role and returns verified steps without a provider call', async () => {
+    configureUser({ name: 'teacher', permissions: ['records:read', 'records:manage'] });
+    const fetcher = vi.fn();
+    vi.stubGlobal('fetch', fetcher);
     const response = await request(app)
       .post('/api/help/chat')
       .set('Authorization', `Bearer ${token()}`)
       .send({ question: 'How do I take attendance?', currentPath: '/staff/attendance' });
 
     expect(response.status).toBe(200);
-    expect(response.body.answer).toContain('Support desk');
-    expect(response.body.sources).toEqual([]);
+    expect(response.body.answer).toContain('Choose your class and the date.');
+    expect(response.body.answer).toContain('Save class roll call');
+    expect(response.body.sources).toEqual([{
+      title: 'Taking attendance in the staff portal',
+      href: '/staff/attendance'
+    }]);
+    expect(fetcher).not.toHaveBeenCalled();
   });
 
-  it('returns a verified fallback for unsupported tasks without calling an AI service', async () => {
+  it('limits secretary answers and navigation to the secretary workflow', async () => {
     configureUser({ name: 'secretary', permissions: ['academics:enroll'] });
     const response = await request(app)
       .post('/api/help/chat')
       .set('Authorization', `Bearer ${token()}`)
-      .send({
-        question: 'How do I upload a transcript file?',
-        currentPath: '/staff/students'
-      });
+      .send({ question: 'How do I upload a student roster?', currentPath: '/admin/welfare/health' });
 
     expect(response.status).toBe(200);
-    expect(response.body.answer).toContain('Support desk');
-    expect(response.body.sources).toEqual([]);
+    expect(response.body.answer).toContain('Download the formatted Excel template');
+    expect(response.body.sources).toEqual([{
+      title: 'Importing a student roster',
+      href: '/staff/students?action=spreadsheet'
+    }]);
+    expect(response.body.sources[0].href).not.toContain('/admin/welfare/health');
   });
 
-  it('rejects invalid client page context', async () => {
+  it('returns a Support link for transcripts and other unmatched questions', async () => {
+    configureUser({ name: 'secretary', permissions: ['academics:enroll'] });
+    for (const question of ['How do I upload a transcript file?', 'How do I update a transcript?']) {
+      const response = await request(app)
+        .post('/api/help/chat')
+        .set('Authorization', `Bearer ${token()}`)
+        .send({ question, currentPath: '/staff/students' });
+
+      expect(response.status).toBe(200);
+      expect(response.body.answer).toContain('can’t verify');
+      expect(response.body.sources).toEqual([{ title: 'Support desk', href: '/support' }]);
+    }
+  });
+
+  it('rejects malformed or external current-page context', async () => {
     configureUser({ name: 'teacher', permissions: ['records:read', 'records:manage'] });
     const response = await request(app)
       .post('/api/help/chat')
@@ -112,26 +136,25 @@ describe('help chat route', () => {
     expect(response.status).toBe(400);
   });
 
-  it('returns a sourced answer from the self-hosted model without sending the question', async () => {
+  it('surfaces role-service failures instead of returning a fabricated answer', async () => {
     configureUser({ name: 'teacher', permissions: ['records:read', 'records:manage'] });
-    let modelRequest = '';
-    vi.stubGlobal('fetch', async (_input: RequestInfo | URL, init?: RequestInit) => {
-      modelRequest = String(init?.body);
-      return new Response(JSON.stringify({ choices: [{ message: { content: 'Choose a class, mark each status, and save the roll call.' } }] }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' }
-      });
-    });
+    vi.mocked(Role.find)
+      .mockImplementationOnce(() => ({
+        select: () => ({ lean: async () => [{ _id: roleId, name: 'teacher', permissions: ['records:read', 'records:manage'] }] })
+      } as never))
+      .mockImplementationOnce(() => ({
+        select: () => ({ lean: async () => { throw new Error('Role service unavailable'); } })
+      } as never));
+    const errorLog = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
     const response = await request(app)
       .post('/api/help/chat')
       .set('Authorization', `Bearer ${token()}`)
       .send({ question: 'How do I take attendance?', currentPath: '/staff/attendance' });
 
-    expect(response.status).toBe(200);
-    expect(response.body.answer).toContain('mark each status');
-    expect(response.body.sources).toEqual([{ title: 'Taking attendance in the staff portal', href: '/staff/attendance' }]);
-    expect(modelRequest).not.toContain('How do I take attendance?');
-    expect(modelRequest).toContain('verifiedHelpArticle');
+    expect(response.status).toBe(500);
+    expect(response.body).toEqual({ error: 'Internal server error' });
+    expect(response.body.answer).toBeUndefined();
+    errorLog.mockRestore();
   });
 });

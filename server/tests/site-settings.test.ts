@@ -21,10 +21,10 @@ describe('school settings defaults', () => {
     });
   });
 
-  it('replaces former product branding defaults without overriding configured identity', () => {
+  it('replaces the former product name but preserves explicitly configured taglines', () => {
     expect(resolveSchoolSettings({ schoolName: 'SAPIENZA', tagline: 'Catholic School' })).toMatchObject({
       schoolName: 'School Name',
-      tagline: 'Tagline'
+      tagline: 'Catholic School'
     });
     expect(resolveSchoolSettings({ schoolName: 'Northfield Academy', tagline: 'Learn with purpose' })).toMatchObject({
       schoolName: 'Northfield Academy',

@@ -1,81 +1,93 @@
 import { describe, expect, it } from 'vitest';
 import {
   accessibleHelpPage,
+  answerHelpQuestion,
   availableHelpArticles,
   bestHelpArticle,
-  generateHelpAnswer,
-  helpAssistantMessages,
-  helpSourceFor,
-  HelpAssistantUnavailableError,
   helpArticles,
   unsupportedHelpAnswer
 } from '../src/services/help-assistant.js';
 
 describe('role-aware help content', () => {
-  it('offers attendance guidance to teachers and student roster import guidance to secretaries', () => {
-    const teacherArticles = availableHelpArticles(['teacher'], ['records:read', 'records:manage', 'academics:enroll']);
-    const secretaryArticles = availableHelpArticles(['secretary'], ['academics:enroll']);
-
-    expect(bestHelpArticle('How do I take attendance?', teacherArticles)?.id).toBe('take-class-attendance');
-    expect(helpSourceFor(helpArticles[0], ['teacher'])?.href).toBe('/staff/attendance');
-    expect(bestHelpArticle('How do I upload a student roster?', secretaryArticles)?.id).toBe('import-student-roster');
-    expect(helpSourceFor(helpArticles[1], ['secretary'])?.href).toBe('/staff/students?action=spreadsheet');
-    expect(bestHelpArticle('How do I take attendance?', secretaryArticles)).toBeUndefined();
-  });
-
-  it('does not guess at transcript uploads or accept a client-claimed page as context', () => {
-    const secretaryArticles = availableHelpArticles(['secretary'], ['academics:enroll']);
-    expect(bestHelpArticle('How do I upload a transcript file?', secretaryArticles)).toBeUndefined();
-    expect(bestHelpArticle('How do I upload a student transcript?', secretaryArticles)).toBeUndefined();
-    expect(unsupportedHelpAnswer).toContain('Support desk');
-    expect(accessibleHelpPage('/admin/welfare/health', ['secretary'], ['academics:enroll'])).toBeUndefined();
-    expect(accessibleHelpPage('/staff/students', ['secretary'], ['academics:enroll'])).toBe('Staff student register');
-  });
-});
-
-describe('self-hosted help model requests', () => {
-  const article = helpArticles[0];
-
-  it('sends only the question and verified help context to the configured endpoint', async () => {
-    let requestBody = '';
-    const fetcher: typeof fetch = async (_input, init) => {
-      requestBody = String(init?.body);
-      return new Response(JSON.stringify({ choices: [{ message: { content: '1. Open Attendance.' } }] }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' }
-      });
-    };
-
-    const answer = await generateHelpAnswer({
-      article,
-      currentPage: 'Staff attendance register',
-      endpoint: 'http://localhost:11434/v1/chat/completions',
-      model: 'local-help-model',
-      fetcher
+  it('answers teacher attendance questions from verified steps', () => {
+    const answer = answerHelpQuestion({
+      question: 'How do I take attendance?',
+      currentPath: '/staff/attendance',
+      roleNames: ['teacher'],
+      permissions: ['records:read', 'records:manage']
     });
 
-    const body = JSON.parse(requestBody) as { messages: Array<{ role: string; content: string }> };
-    expect(answer).toBe('1. Open Attendance.');
-    expect(body.messages[0].role).toBe('system');
-    expect(body.messages[1].content).toContain('verifiedHelpArticle');
-    expect(body.messages[1].content).not.toContain('How do I take attendance?');
-    expect(body.messages[1].content).not.toContain('studentName');
+    expect(answer.answer).toContain('Choose your class and the date.');
+    expect(answer.answer).toContain('Save class roll call');
+    expect(answer.answer).toContain('You are already on Taking attendance in the staff portal.');
+    expect(answer.sources).toEqual([{
+      title: 'Taking attendance in the staff portal',
+      href: '/staff/attendance'
+    }]);
   });
 
-  it('reports an unavailable or malformed model rather than returning a fabricated answer', async () => {
-    await expect(generateHelpAnswer({ article })).rejects.toBeInstanceOf(HelpAssistantUnavailableError);
-    await expect(generateHelpAnswer({
-      article,
-      endpoint: 'http://localhost:11434/v1/chat/completions',
-      model: 'local-help-model',
-      fetcher: async () => new Response('not json', { status: 503 })
-    })).rejects.toBeInstanceOf(HelpAssistantUnavailableError);
+  it('answers secretary student-roster import questions without broadening access', () => {
+    const articles = availableHelpArticles(['secretary'], ['academics:enroll']);
+    const answer = answerHelpQuestion({
+      question: 'How do I upload a student roster?',
+      currentPath: '/staff/students',
+      roleNames: ['secretary'],
+      permissions: ['academics:enroll']
+    });
+
+    expect(bestHelpArticle('How do I upload a student roster?', articles)?.id).toBe('import-student-roster');
+    expect(answer.answer).toContain('Download the formatted Excel template');
+    expect(answer.answer).toContain('Review the import preview');
+    expect(answer.sources).toEqual([{
+      title: 'Importing a student roster',
+      href: '/staff/students?action=spreadsheet'
+    }]);
+    expect(bestHelpArticle('How do I publish an assignment?', articles)).toBeUndefined();
   });
 
-  it('keeps verified instructions ahead of user-provided prompt injection', () => {
-    const messages = helpAssistantMessages(article);
-    expect(messages[0].content).toContain('using only the verified help article');
-    expect(messages[1].content).toContain('Taking attendance in the staff portal');
-    expect(messages[1].content).not.toContain('student records');
+  it('filters articles by both role and the server-granted permissions', () => {
+    expect(availableHelpArticles(['admin'], []).map((article) => article.id)).toEqual([]);
+    expect(availableHelpArticles(['secretary'], ['academics:enroll']).map((article) => article.id))
+      .not.toContain('import-staff-roster');
+  });
+
+  it('uses only an authorized current page to add context or disambiguate', () => {
+    expect(accessibleHelpPage('/admin/guardians', ['secretary'], ['guardians:manage'])).toBeUndefined();
+    expect(accessibleHelpPage('/staff/guardians', ['secretary'], ['guardians:manage']))
+      .toBe('Linking a parent account to a student');
+    expect(bestHelpArticle(
+      'What should I do?',
+      availableHelpArticles(['teacher'], ['records:read', 'records:manage']),
+      'Taking attendance in the staff portal'
+    )).toBeUndefined();
+  });
+
+  it('does not guess at transcript uploads or ambiguous and unmatched questions', () => {
+    const secretaryArticles = availableHelpArticles(['secretary'], ['academics:enroll', 'guardians:manage']);
+    for (const question of ['How do I upload a transcript file?', 'How do I upload a student transcript?']) {
+      const answer = answerHelpQuestion({
+        question,
+        currentPath: '/staff/students',
+        roleNames: ['secretary'],
+        permissions: ['academics:enroll', 'guardians:manage']
+      });
+      expect(answer.answer).toBe(unsupportedHelpAnswer);
+      expect(answer.sources).toEqual([{ title: 'Support desk', href: '/support' }]);
+    }
+    expect(bestHelpArticle('How do I do something not documented?', secretaryArticles)).toBeUndefined();
+  });
+
+  it('keeps the answer source and content limited to static guidance, not user records or actions', () => {
+    const answer = answerHelpQuestion({
+      question: 'How do I publish an assignment?',
+      currentPath: '/staff/assignments',
+      roleNames: ['teacher'],
+      permissions: ['records:read', 'records:manage']
+    });
+
+    expect(answer.answer).toContain('Publish assignment');
+    expect(answer.answer).not.toContain('studentName');
+    expect(answer.sources.every((source) => source.href.startsWith('/'))).toBe(true);
+    expect(helpArticles.every((article) => article.steps.length > 0)).toBe(true);
   });
 });

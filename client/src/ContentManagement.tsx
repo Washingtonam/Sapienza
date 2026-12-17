@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { currentSchoolSettings, managedMedia, managedNotices, managedPages, publicMedia, saveManagedMedia, saveManagedPage, saveNotice, saveSchoolSettings, themePresets, uploadImageToCloudinary, type ManagedMedia, type ManagedPage, type NoticeRecord, type SchoolLogo, type SchoolSettings, type SessionUser } from './api';
+import { managedMedia, managedNotices, managedPages, publicMedia, saveManagedMedia, saveManagedPage, saveNotice, saveSchoolSettings, themePresets, uploadImageToCloudinary, type ManagedMedia, type ManagedPage, type NoticeRecord, type SchoolLogo, type SchoolSettings, type SessionUser } from './api';
 import './content-management.css';
 
 const anthemSections = [
@@ -58,10 +58,11 @@ export function ContentManagement({ user, settings, onSettingsChange, schoolLogo
   const [saving, setSaving] = useState(false);
   const [brandingSaving, setBrandingSaving] = useState(false);
   const [branding, setBranding] = useState<Pick<SchoolSettings, 'themePreset' | 'schoolName' | 'tagline'>>({
-    themePreset: 'sacred-ivory-emerald',
-    schoolName: 'School Name',
-    tagline: 'Tagline'
+    themePreset: settings.themePreset,
+    schoolName: settings.schoolName,
+    tagline: settings.tagline
   });
+  const [brandingDirty, setBrandingDirty] = useState(false);
   const [noticeDraft, setNoticeDraft] = useState<NoticeDraft>(blankNotice());
   const [brandingMessage, setBrandingMessage] = useState('');
   const [error, setError] = useState('');
@@ -97,14 +98,18 @@ export function ContentManagement({ user, settings, onSettingsChange, schoolLogo
   useEffect(() => {
     void refresh();
     if (canManageContent) {
-      void currentSchoolSettings().then(({ settings }) => setBranding({
-        themePreset: settings.themePreset,
-        schoolName: settings.schoolName,
-        tagline: settings.tagline
-      })).catch(() => undefined);
       void publicMedia().then((result) => setSectionMedia(result.media)).catch(() => undefined);
     }
   }, [canManageContent]);
+
+  useEffect(() => {
+    if (brandingDirty) return;
+    setBranding({
+      themePreset: settings.themePreset,
+      schoolName: settings.schoolName,
+      tagline: settings.tagline
+    });
+  }, [brandingDirty, settings.themePreset, settings.schoolName, settings.tagline]);
 
   useEffect(() => {
     setLogoAltText(schoolLogo?.altText ?? `${settings.schoolName} logo`);
@@ -113,6 +118,7 @@ export function ContentManagement({ user, settings, onSettingsChange, schoolLogo
   async function submitBranding(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBrandingSaving(true);
+    setError('');
     setBrandingMessage('');
     try {
       const payload = {
@@ -126,6 +132,7 @@ export function ContentManagement({ user, settings, onSettingsChange, schoolLogo
         schoolName: result.settings.schoolName,
         tagline: result.settings.tagline
       });
+      setBrandingDirty(false);
       setBrandingMessage('Branding saved. The public site theme has been updated.');
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : 'Unable to save school branding');
@@ -136,6 +143,7 @@ export function ContentManagement({ user, settings, onSettingsChange, schoolLogo
 
   function previewTheme(themePreset: SchoolSettings['themePreset']) {
     const nextBranding = { ...branding, themePreset };
+    setBrandingDirty(true);
     setBranding(nextBranding);
     onSettingsChange({ ...settings, ...nextBranding, palette: themePresets[themePreset].palette });
     setBrandingMessage('');
@@ -331,11 +339,13 @@ export function ContentManagement({ user, settings, onSettingsChange, schoolLogo
 
     {error && <p className="content-manager-message error" role="alert">{error}</p>}
     {message && <p className="content-manager-message success" role="status">{message}</p>}
+    {user.officeMode && <p className="content-manager-message" role="status">Office preview is read-only. Switch to My access to change school branding.</p>}
+    {!user.officeMode && !canManageContent && <p className="content-manager-message" role="status">School branding changes require the content management permission. Your current access is limited to media management.</p>}
     {canManageContent && <form className="branding-editor" onSubmit={submitBranding}>
       <div className="branding-header"><div><small>BRANDING</small><h3>School theme</h3></div><button className="save-content" type="submit" disabled={brandingSaving}>{brandingSaving ? 'Saving...' : 'Save theme'}</button></div>
       <div className="editor-fields">
-        <label>School name<input value={branding.schoolName} onChange={(event) => setBranding((current) => ({ ...current, schoolName: event.target.value }))} required /></label>
-        <label>Tagline<input value={branding.tagline} onChange={(event) => setBranding((current) => ({ ...current, tagline: event.target.value }))} required /></label>
+        <label>School name<input value={branding.schoolName} onChange={(event) => { setBrandingDirty(true); setBranding((current) => ({ ...current, schoolName: event.target.value })); }} required /></label>
+        <label>Tagline<input value={branding.tagline} onChange={(event) => { setBrandingDirty(true); setBranding((current) => ({ ...current, tagline: event.target.value })); }} required /></label>
       </div>
       <div className="theme-preset-list" role="group" aria-label="Theme presets">
         {Object.entries(themePresets).map(([key, preset]) => <button key={key} type="button" aria-pressed={branding.themePreset === key} className={`theme-preset${branding.themePreset === key ? ' active' : ''}`} onClick={() => previewTheme(key as SchoolSettings['themePreset'])}>

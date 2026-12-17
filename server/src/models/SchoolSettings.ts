@@ -111,7 +111,7 @@ export function resolveSchoolSettings(input?: {
     schoolName: !input?.schoolName?.trim() || input.schoolName.trim().toLowerCase() === 'sapienza'
       ? defaultSchoolSettings.schoolName
       : input.schoolName.trim(),
-    tagline: !input?.tagline?.trim() || input.tagline.trim().toLowerCase() === 'catholic school'
+    tagline: !input?.tagline?.trim()
       ? defaultSchoolSettings.tagline
       : input.tagline.trim(),
     ...(input && 'bankName' in input && typeof input.bankName === 'string' && input.bankName.trim() ? { bankName: input.bankName.trim() } : {}),
