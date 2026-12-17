@@ -31,6 +31,7 @@ import { RegistersWorkspace } from './RegistersWorkspace';
 import { SchoolBankAccountSettings } from './SchoolBankAccountSettings';
 import { StaffContactsWorkspace } from './StaffContactsWorkspace';
 import { ContactProfileWorkspace } from './ContactProfileWorkspace';
+import { HelpAssistant } from './HelpAssistant';
 import { ClassProfileWorkspace } from './ClassProfileWorkspace';
 import { getFinancePermissions } from './finance-permissions';
 import { activeRoles, permissionNames, roleNames } from './workspace-permissions';
@@ -332,6 +333,7 @@ function AuthenticatedLayout({ user, schoolLogo }: { user: SessionUser; schoolLo
         <Outlet />
       </fieldset>
     </section>
+    <HelpAssistant />
   </main>;
 }
 

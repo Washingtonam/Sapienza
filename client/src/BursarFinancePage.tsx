@@ -36,15 +36,16 @@ export function BursarFinancePage({ view, canManageFinance, canCreateInvoices, c
   const [dueDate, setDueDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [items, setItems] = useState<FeeItemDraft[]>([{ name: '', amount: '' }]);
   const [loading, setLoading] = useState(true);
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
   async function loadData(quiet = false) {
     if (!quiet) setLoading(true);
-    setError('');
     try {
       const [optionData, invoiceData, paymentData, settingsData] = await Promise.all([financeInvoiceOptions(), financeInvoices(), financePayments(), currentSchoolSettings()]);
+      setError('');
       setClasses(optionData.classes);
       setTerms(optionData.terms);
       setInvoiceEnrollments(optionData.enrollments);
@@ -52,6 +53,7 @@ export function BursarFinancePage({ view, canManageFinance, canCreateInvoices, c
       setInvoices(invoiceData.invoices);
       setPayments(paymentData.payments);
       setSchoolSettings(settingsData.settings);
+      setHasLoaded(true);
       const activeClass = optionData.classes.find((item) => item.schoolYearId.status === 'active') ?? optionData.classes[0];
       setSchoolYearId((current) => current || activeClass?.schoolYearId._id || '');
       setClassId((current) => current || activeClass?._id || '');
@@ -224,7 +226,9 @@ export function BursarFinancePage({ view, canManageFinance, canCreateInvoices, c
     {studentFilterId && <p className="bursar-student-context" role="status">Showing records for {contextStudent ? `${contextStudent.userId.firstName} ${contextStudent.userId.lastName}` : 'the selected student'} · <Link to={location.pathname}>Clear student filter</Link></p>}
     {error && <p className="form-error" role="alert">{error}</p>}
     {notice && <p className="bursar-notice" role="status">{notice}</p>}
-    {loading ? <p className="muted" aria-live="polite">Loading finance records...</p> : <>
+    {loading && !hasLoaded ? <p className="muted" aria-live="polite">Loading finance records...</p>
+      : error && !hasLoaded ? <p className="muted" role="status">Finance records could not be loaded, so this list is not being shown as empty. Resolve the error above and refresh.</p>
+        : <>
       {view === 'fees' && <>
         <p className="bursar-context-note">Fee structures are reusable term/class schedules. Student invoices are separate records created from a fee structure and are listed under Invoices.</p>
         {canManageFinance && <form className="bursar-form" onSubmit={submitFee}>
@@ -242,7 +246,7 @@ export function BursarFinancePage({ view, canManageFinance, canCreateInvoices, c
           <div className="bursar-form-footer"><strong>Total: {money(total)}</strong><button className="primary" type="submit" disabled={saving || !classId || !termId}>{saving ? 'Saving...' : 'Create term fee structure'}</button></div>
         </form>}
         <div className="bursar-table-wrap"><table className="bursar-table"><thead><tr><th>Fee structure</th><th>Category</th><th>School year</th><th>Term</th><th>Class</th><th>Due date</th><th>Total</th></tr></thead><tbody>{fees.map((fee) => <tr key={fee._id}><td><strong>{fee.name}</strong><small>{fee.items.map((item) => `${item.name}: ${money(item.amount)}`).join(' · ')}</small></td><td>{fee.category || 'General'}</td><td>{fee.schoolYearId.name}</td><td>{fee.termId?.name ?? 'Legacy'}</td><td>{fee.classId.name}</td><td>{new Date(fee.dueDate).toLocaleDateString()}</td><td>{money(fee.totalAmount)}</td></tr>)}</tbody></table>{fees.length === 0 && <p className="muted">No fee structures created yet. Student invoices appear separately under Invoices.</p>}</div>
-      </>}
+          </>}
       {view === 'invoices' && <>
         <p className="bursar-context-note">Invoices are student-specific bills linked to fee structures. Teacher submissions appear here for authorized Bursars and administrators, including while awaiting approval{pendingInvoiceCount ? ` (${pendingInvoiceCount} pending in this view)` : ''}.</p>
         {canCreateInvoices && <form className="bursar-form bursar-invoice-form" onSubmit={submitInvoice}>

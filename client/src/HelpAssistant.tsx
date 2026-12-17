@@ -1,0 +1,107 @@
+import { useEffect, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { helpChat, type HelpChatResponse } from './api';
+import './help-assistant.css';
+
+type ChatMessage = {
+  role: 'assistant' | 'user';
+  answer: string;
+  sources?: HelpChatResponse['sources'];
+};
+
+function messageOf(error: unknown) {
+  return error instanceof Error ? error.message : 'The help assistant is unavailable. Please try again.';
+}
+
+export function HelpAssistant() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [open, setOpen] = useState(false);
+  const [question, setQuestion] = useState('');
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [retryQuestion, setRetryQuestion] = useState('');
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    inputRef.current?.focus();
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('keydown', closeOnEscape);
+    return () => document.removeEventListener('keydown', closeOnEscape);
+  }, [open]);
+
+  async function ask(value: string, retry = false) {
+    const trimmed = value.trim();
+    if (!trimmed || loading) return;
+    setError('');
+    setLoading(true);
+    if (!retry) {
+      setMessages((current) => [...current, { role: 'user', answer: trimmed }]);
+      setQuestion('');
+    }
+    try {
+      const response = await helpChat(trimmed, location.pathname);
+      setMessages((current) => [...current, { role: 'assistant', answer: response.answer, sources: response.sources }]);
+      setRetryQuestion('');
+    } catch (requestError) {
+      setError(messageOf(requestError));
+      setRetryQuestion(trimmed);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void ask(question);
+  }
+
+  function openSource(href: string) {
+    setOpen(false);
+    navigate(href);
+  }
+
+  return <div className="help-assistant">
+    {open && <section className="help-assistant-panel" id="help-assistant-panel" role="dialog" aria-modal="false" aria-labelledby="help-assistant-title">
+      <header className="help-assistant-header">
+        <div><small>PLATFORM GUIDE</small><h2 id="help-assistant-title">How can I help?</h2></div>
+        <button type="button" aria-label="Close help assistant" onClick={() => setOpen(false)}>×</button>
+      </header>
+      <div className="help-assistant-messages" aria-live="polite" aria-relevant="additions">
+        {!messages.length && <p className="help-assistant-welcome">Ask how to do something in your portal. I’ll use verified help for your role and the page you’re viewing.</p>}
+        {messages.map((message, index) => <article className={`help-assistant-message help-assistant-${message.role}`} key={`${message.role}-${index}`}>
+          <p>{message.answer}</p>
+          {message.sources?.map((source) => <button className="help-assistant-source" key={`${source.title}-${source.href}`} type="button" onClick={() => openSource(source.href)}>
+            Open {source.title} <span aria-hidden="true">→</span>
+          </button>)}
+        </article>)}
+        {loading && <p className="help-assistant-status" role="status">Finding verified instructions…</p>}
+        {error && <div className="help-assistant-error" role="alert">
+          <p>{error}</p>
+          {retryQuestion && <button type="button" onClick={() => void ask(retryQuestion, true)} disabled={loading}>Try again</button>}
+        </div>}
+      </div>
+      <form className="help-assistant-form" onSubmit={submit}>
+        <label className="help-assistant-sr-only" htmlFor="help-assistant-question">Ask a question about using the platform</label>
+        <input
+          id="help-assistant-question"
+          ref={inputRef}
+          value={question}
+          onChange={(event) => setQuestion(event.target.value)}
+          placeholder="Ask a how-to question…"
+          maxLength={1000}
+          disabled={loading}
+        />
+        <button type="submit" disabled={loading || question.trim().length < 2}>{loading ? '…' : 'Send'}</button>
+      </form>
+      <p className="help-assistant-support">Need more help? <Link to="/support" onClick={() => setOpen(false)}>Contact Support</Link></p>
+    </section>}
+    <button className="help-assistant-toggle" type="button" aria-expanded={open} aria-controls="help-assistant-panel" onClick={() => setOpen((current) => !current)}>
+      <span aria-hidden="true">?</span> Help
+    </button>
+  </div>;
+}

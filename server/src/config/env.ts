@@ -19,6 +19,9 @@ const envSchema = z.object({
   ABSENCE_EMAIL_WEBHOOK_TOKEN: z.string().optional(),
   ABSENCE_SMS_WEBHOOK_URL: z.string().url().optional(),
   ABSENCE_SMS_WEBHOOK_TOKEN: z.string().optional(),
+  HELP_CHAT_API_URL: z.preprocess((value) => value === '' ? undefined : value, z.string().url().optional()),
+  HELP_CHAT_MODEL: z.preprocess((value) => value === '' ? undefined : value, z.string().trim().min(1).optional()),
+  HELP_CHAT_API_KEY: z.string().optional(),
   STAFF_NIN_ENCRYPTION_KEY: z.string().regex(/^[\da-f]{64}$/i).optional()
 });
 

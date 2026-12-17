@@ -8,8 +8,10 @@ export function mayAccessWhilePasswordChangeRequired(path: string) {
   return path === '/me' || path === '/password';
 }
 
-export function isReadOnlyOfficeModeMethod(method: string) {
-  return ['GET', 'HEAD', 'OPTIONS'].includes(method.toUpperCase());
+export function isReadOnlyOfficeModeMethod(method: string, path?: string) {
+  const normalizedMethod = method.toUpperCase();
+  return ['GET', 'HEAD', 'OPTIONS'].includes(normalizedMethod)
+    || (normalizedMethod === 'POST' && path === '/api/help/chat');
 }
 
 export function mayPreviewOffice(actualRoleNames: string[], requestedRole: string) {
@@ -52,7 +54,7 @@ export async function authenticate(request: AuthenticatedRequest, response: Resp
     let roleIds = currentUser.roleIds;
     let permissionCeiling: Permission[] | undefined;
     if (requestedOfficeMode) {
-      if (!isReadOnlyOfficeModeMethod(request.method)) {
+      if (!isReadOnlyOfficeModeMethod(request.method, request.originalUrl.split('?')[0])) {
         response.status(403).json({ error: 'Actions are disabled while previewing an office' });
         return;
       }

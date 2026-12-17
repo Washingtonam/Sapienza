@@ -129,7 +129,11 @@ router.get('/invoice-options', authenticate, requireInvoiceOptionsAccess, async 
     const classFilter = classScope ? { _id: { $in: classScope } } : {};
     const classes = await SchoolClass.find(classFilter).populate('schoolYearId', 'name status').sort({ schoolYearId: -1, level: 1, name: 1 }).lean();
     const classIds = classes.map((schoolClass) => schoolClass._id);
-    const schoolYearIds = [...new Set(classes.map((schoolClass) => String(schoolClass.schoolYearId)))];
+    const schoolYearIds = [...new Set(classes.flatMap((schoolClass) => {
+      const schoolYearId = schoolClass.schoolYearId;
+      if (!schoolYearId) return [];
+      return [String(typeof schoolYearId === 'object' ? schoolYearId._id : schoolYearId)];
+    }))];
     const [feeStructuresForClasses, enrollments, terms] = await Promise.all([
       FeeStructure.find({ classId: { $in: classIds } }).populate('schoolYearId', 'name status').populate('termId', 'name order').populate('classId', 'name level').sort({ createdAt: -1 }).lean(),
       StudentEnrollment.find({ classId: { $in: classIds } })

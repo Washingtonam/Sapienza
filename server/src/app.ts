@@ -16,6 +16,7 @@ import staffAttendanceRoutes from './routes/staff-attendance.js';
 import welfareRoutes from './routes/welfare.js';
 import admissionsRoutes from './routes/admissions.js';
 import contactRoutes from './routes/contacts.js';
+import helpRoutes from './routes/help.js';
 
 export const app = express();
 app.use(helmet());
@@ -36,6 +37,7 @@ app.use('/api/staff-attendance', staffAttendanceRoutes);
 app.use('/api/welfare', welfareRoutes);
 app.use('/api/admissions', admissionsRoutes);
 app.use('/api/contacts', contactRoutes);
+app.use('/api/help', helpRoutes);
 app.use((error: unknown, _request: express.Request, response: express.Response, _next: express.NextFunction) => {
   if (error instanceof Error && error.name === 'ZodError') { response.status(400).json({ error: 'Invalid request data' }); return; }
   console.error(error);

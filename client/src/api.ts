@@ -216,6 +216,10 @@ export type SupportTicketRecord = {
   createdAt: string;
   updatedAt: string;
 };
+export type HelpChatResponse = {
+  answer: string;
+  sources: Array<{ title: string; href: string }>;
+};
 export type InventoryItemRecord = {
   _id: string;
   name: string;
@@ -476,6 +480,13 @@ export function assignedSupportTickets() {
 
 export function supportAssignees() {
   return request<{ assignees: SupportPerson[] }>('/support/assignees');
+}
+
+export function helpChat(question: string, currentPath: string) {
+  return request<HelpChatResponse>('/help/chat', {
+    method: 'POST',
+    body: JSON.stringify({ question, currentPath })
+  });
 }
 
 export function updateSupportTicket(id: string, input: { status?: SupportTicketRecord['status']; assignedTo?: string | null; note?: string }) {

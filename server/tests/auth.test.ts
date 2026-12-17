@@ -42,6 +42,8 @@ describe('access tokens', () => {
     expect(isReadOnlyOfficeModeMethod('GET')).toBe(true);
     expect(isReadOnlyOfficeModeMethod('HEAD')).toBe(true);
     expect(isReadOnlyOfficeModeMethod('POST')).toBe(false);
+    expect(isReadOnlyOfficeModeMethod('POST', '/api/help/chat')).toBe(true);
+    expect(isReadOnlyOfficeModeMethod('POST', '/api/records/attendance')).toBe(false);
     expect(isReadOnlyOfficeModeMethod('PATCH')).toBe(false);
   });
 
