@@ -219,6 +219,8 @@ export type SupportTicketRecord = {
 export type HelpChatResponse = {
   answer: string;
   sources: Array<{ title: string; href: string }>;
+  kind: 'verified' | 'data' | 'support' | 'ai-limited' | 'ai-unavailable';
+  aiAssisted?: boolean;
 };
 export type InventoryItemRecord = {
   _id: string;
@@ -610,15 +612,17 @@ export function applyStudentProgression(input: {
   termId?: string;
   decisions: Array<{ studentId: string; decision: 'promoted' | 'retained' | 'withdrawn' | 'graduated'; nextClassId?: string; alumniVisibility?: 'members' | 'public' }>;
 }) {
-  return request<{ results: Array<{ studentId: string; decision: 'promoted' | 'retained' | 'withdrawn' | 'graduated'; outcome: 'created' | 'unchanged' }> }>('/academics/students/progression', { method: 'POST', body: JSON.stringify(input) });
+  return request<{ results: Array<{ studentId: string; decision: 'promoted' | 'retained' | 'withdrawn' | 'graduated'; outcome: 'created' | 'unchanged'; invoiceGeneration?: EnrollmentInvoiceGeneration }> }>('/academics/students/progression', { method: 'POST', body: JSON.stringify(input) });
 }
 
 export function updateStudentPhoto(studentId: string, input: { url: string; publicId: string }) {
   return request<{ student: { _id: string; photoUrl: string } }>(`/academics/students/${encodeURIComponent(studentId)}/photo`, { method: 'PATCH', body: JSON.stringify(input) });
 }
 
+export type EnrollmentInvoiceGeneration = { createdCount: number; existingCount: number; needsFeeSetup: boolean; failed?: true };
+
 export function enrollStudent(input: { firstName: string; middleName?: string; lastName: string; password: string; admissionDate: string; schoolYearId: string; termId: string; classId: string; dateOfBirth?: string; gender?: 'female' | 'male' | 'other' | 'undisclosed'; address?: string; guardian?: { firstName?: string; lastName?: string; email: string; phoneNumber?: string; relationship: string } }) {
-  return request<{ student: { id: string; firstName: string; lastName: string; loginCode: string }; guardian?: { email: string; accountCreated: boolean; temporaryPassword?: string } }>('/academics/enrollments', { method: 'POST', body: JSON.stringify(input) });
+  return request<{ student: { id: string; firstName: string; lastName: string; loginCode: string }; invoiceGeneration: EnrollmentInvoiceGeneration; guardian?: { email: string; accountCreated: boolean; temporaryPassword?: string } }>('/academics/enrollments', { method: 'POST', body: JSON.stringify(input) });
 }
 
 export function updateStudentByLoginCode(loginCode: string, input: { firstName: string; middleName?: string; lastName: string; admissionDate?: string; dateOfBirth?: string | null; gender?: 'female' | 'male' | 'other' | 'undisclosed' | null; address?: string; guardian?: { firstName?: string; lastName?: string; email: string; phoneNumber?: string; relationship: string } }) {
@@ -626,7 +630,7 @@ export function updateStudentByLoginCode(loginCode: string, input: { firstName: 
 }
 
 export function reenrollStudent(input: { loginCode: string; schoolYearId: string; termId: string; classId: string }) {
-  return request<{ student: { id: string; firstName: string; lastName: string; loginCode: string } }>('/academics/enrollments/returning', { method: 'POST', body: JSON.stringify(input) });
+  return request<{ student: { id: string; firstName: string; lastName: string; loginCode: string }; invoiceGeneration: EnrollmentInvoiceGeneration }>('/academics/enrollments/returning', { method: 'POST', body: JSON.stringify(input) });
 }
 
 export function updateStudentPassword(studentId: string, password: string) {

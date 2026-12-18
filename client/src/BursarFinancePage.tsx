@@ -91,7 +91,14 @@ export function BursarFinancePage({ view, canManageFinance, canCreateInvoices, c
     ? invoiceEnrollments.filter((enrollment) =>
       enrollment.classId._id === selectedFee.classId._id
       && enrollment.schoolYearId._id === selectedFee.schoolYearId._id
+      && enrollment.termId._id === selectedFee.termId?._id
     )
+    : [];
+  const studentsMissingInvoice = selectedFee
+    ? studentsForSelectedFee.filter((enrollment) => !invoices.some((invoice) =>
+      invoice.studentId._id === enrollment.studentId._id
+      && invoice.feeStructureId._id === selectedFee._id
+    ))
     : [];
   const total = items.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
   const visibleInvoices = invoices.filter((invoice) => !studentFilterId || invoice.studentId._id === studentFilterId);
@@ -162,13 +169,17 @@ export function BursarFinancePage({ view, canManageFinance, canCreateInvoices, c
   }
 
   async function submitBulkInvoices() {
-    if (!canCreateInvoices || !feeStructureId || !selectedFee) return;
+    if (!canCreateInvoices || !feeStructureId || !selectedFee || !studentsMissingInvoice.length) return;
+    const confirmed = window.confirm(
+      `Generate invoices from "${selectedFee.name}" for ${studentsMissingInvoice.length} enrolled student${studentsMissingInvoice.length === 1 ? '' : 's'} who do not already have one? Existing invoices will not be changed.`
+    );
+    if (!confirmed) return;
     setSaving(true);
     setError('');
     setNotice('');
     try {
       const result = await createBulkFinanceInvoices(feeStructureId);
-      setNotice(`${result.createdCount} invoice${result.createdCount === 1 ? '' : 's'} submitted for approval; ${result.skippedCount} already existed.`);
+      setNotice(`${result.createdCount} invoice${result.createdCount === 1 ? '' : 's'} submitted for approval; ${result.skippedCount} already existed and were left unchanged.`);
       await loadData();
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : 'Unable to generate class invoices');
@@ -269,12 +280,13 @@ export function BursarFinancePage({ view, canManageFinance, canCreateInvoices, c
       {view === 'invoices' && <>
         <p className="bursar-context-note">Invoices are student-specific bills linked to fee structures. Teacher submissions appear here for authorized Bursars and administrators, including while awaiting approval{pendingInvoiceCount ? ` (${pendingInvoiceCount} pending in this view)` : ''}.</p>
         {canCreateInvoices && <form className="bursar-form bursar-invoice-form" onSubmit={submitInvoice}>
-          <header><small>BILLING</small><h3>Create invoices for a term</h3></header>
+          <header><small>BILLING</small><h3>Automatic enrollment billing</h3><p>New enrollments generate invoices from the matching class, school year, and term fee structure. Use this recovery workflow only for existing enrollments that are missing an invoice.</p></header>
           <label>Term fee structure<select value={feeStructureId} onChange={(event) => { setFeeStructureId(event.target.value); setStudentId(''); }} required><option value="">Select fee structure</option>{fees.filter((fee) => fee.termId).map((fee) => <option key={fee._id} value={fee._id}>{fee.name} · {fee.classId.name} · {fee.termId?.name} · {money(fee.totalAmount)}</option>)}</select></label>
-          <label>Student (optional individual invoice)<select value={studentId} onChange={(event) => setStudentId(event.target.value)}><option value="">Create for the whole class roster</option>{studentsForSelectedFee.map((enrollment) => <option key={enrollment.studentId._id} value={enrollment.studentId._id}>{enrollment.studentId.userId.firstName} {enrollment.studentId.userId.lastName} · {enrollment.studentId.admissionNumber}</option>)}</select></label>
+          <label>Student (manual fallback)<select value={studentId} onChange={(event) => setStudentId(event.target.value)}><option value="">Select a student</option>{studentsForSelectedFee.map((enrollment) => <option key={enrollment.studentId._id} value={enrollment.studentId._id}>{enrollment.studentId.userId.firstName} {enrollment.studentId.userId.lastName} · {enrollment.studentId.admissionNumber}</option>)}</select></label>
+          <p className="bursar-context-note" role="status">{selectedFee ? `${studentsMissingInvoice.length} of ${studentsForSelectedFee.length} active students in this class, school year, and term are missing this invoice.` : 'Select a fee structure to preview missing invoices.'}</p>
           <div className="invoice-actions">
-            <button type="button" className="primary" onClick={() => void submitBulkInvoices()} disabled={saving || !feeStructureId}>{saving ? 'Generating...' : `Generate for ${studentsForSelectedFee.length} students`}</button>
-            <button type="submit" disabled={saving || !feeStructureId || !studentId}>{saving ? 'Submitting...' : 'Create one invoice'}</button>
+            <button type="button" className="primary" onClick={() => void submitBulkInvoices()} disabled={saving || !feeStructureId || !studentsMissingInvoice.length}>{saving ? 'Generating...' : `Generate ${studentsMissingInvoice.length} missing invoice${studentsMissingInvoice.length === 1 ? '' : 's'}`}</button>
+            <button type="submit" disabled={saving || !feeStructureId || !studentId || !studentsMissingInvoice.some((enrollment) => enrollment.studentId._id === studentId)}>{saving ? 'Submitting...' : 'Create one missing invoice'}</button>
           </div>
         </form>}
         <InvoiceTable invoices={visibleInvoices} showPayments onRecordPayment={canManageFinance ? (invoiceId) => {

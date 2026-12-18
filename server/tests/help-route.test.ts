@@ -72,7 +72,8 @@ describe('help chat route', () => {
       .send({
         question: 'How do I take attendance?',
         currentPath: '/staff/attendance',
-        roles: ['teacher']
+        roles: ['teacher'],
+        tenantId: 'client-controlled-school'
       });
 
     expect(response.status).toBe(400);
@@ -90,6 +91,7 @@ describe('help chat route', () => {
     expect(response.status).toBe(200);
     expect(response.body.answer).toContain('Choose your class and the date.');
     expect(response.body.answer).toContain('Save class roll call');
+    expect(response.body.kind).toBe('verified');
     expect(response.body.sources).toEqual([{
       title: 'Taking attendance in the staff portal',
       href: '/staff/attendance'
@@ -115,6 +117,8 @@ describe('help chat route', () => {
 
   it('returns a Support link for transcripts and other unmatched questions', async () => {
     configureUser({ name: 'secretary', permissions: ['academics:enroll'] });
+    const fetcher = vi.fn();
+    vi.stubGlobal('fetch', fetcher);
     for (const question of ['How do I upload a transcript file?', 'How do I update a transcript?']) {
       const response = await request(app)
         .post('/api/help/chat')
@@ -123,8 +127,10 @@ describe('help chat route', () => {
 
       expect(response.status).toBe(200);
       expect(response.body.answer).toContain('can’t verify');
+      expect(response.body.kind).toBe('support');
       expect(response.body.sources).toEqual([{ title: 'Support desk', href: '/support' }]);
     }
+    expect(fetcher).not.toHaveBeenCalled();
   });
 
   it('rejects malformed or external current-page context', async () => {
@@ -134,6 +140,28 @@ describe('help chat route', () => {
       .set('Authorization', `Bearer ${token()}`)
       .send({ question: 'How do I take attendance?', currentPath: 'https://example.com' });
     expect(response.status).toBe(400);
+  });
+
+  it('rejects action payloads and does not log chat content', async () => {
+    configureUser({ name: 'secretary', permissions: ['academics:enroll'] });
+    const question = 'Create a student account for jane';
+    const errorLog = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const regularLog = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    const response = await request(app)
+      .post('/api/help/chat')
+      .set('Authorization', `Bearer ${token()}`)
+      .send({
+        question,
+        currentPath: '/staff/students',
+        action: { type: 'create-student', name: 'Jane' }
+      });
+
+    expect(response.status).toBe(400);
+    expect(errorLog.mock.calls.flat().join(' ')).not.toContain(question);
+    expect(regularLog.mock.calls.flat().join(' ')).not.toContain(question);
+    errorLog.mockRestore();
+    regularLog.mockRestore();
   });
 
   it('surfaces role-service failures instead of returning a fabricated answer', async () => {

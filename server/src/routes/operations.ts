@@ -137,11 +137,14 @@ router.post('/notifications', requirePermission('users:manage'), async (request:
 
 router.get('/dashboard', requirePermission('reports:read'), async (_request, response, next) => {
   try {
+    const approvedInvoiceFilter = {
+      $or: [{ approvalStatus: 'approved' }, { approvalStatus: { $exists: false } }]
+    };
     const [students, attendance, invoices, payments, attempts, openSupportTickets, openMaintenanceRequests, clockedInStaff, newAdmissionsInquiries] = await Promise.all([
       Student.countDocuments({ enrollmentStatus: 'active' }),
       AttendanceRecord.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
-      Invoice.aggregate([{ $group: { _id: '$status', count: { $sum: 1 }, balance: { $sum: '$balance' } } }]),
-      Invoice.aggregate([{ $group: { _id: null, billed: { $sum: '$amount' }, collected: { $sum: '$amountPaid' }, outstanding: { $sum: '$balance' } } }]),
+      Invoice.aggregate([{ $match: approvedInvoiceFilter }, { $group: { _id: '$status', count: { $sum: 1 }, balance: { $sum: '$balance' } } }]),
+      Invoice.aggregate([{ $match: approvedInvoiceFilter }, { $group: { _id: null, billed: { $sum: '$amount' }, collected: { $sum: '$amountPaid' }, outstanding: { $sum: '$balance' } } }]),
       CbtAttempt.aggregate([{ $match: { status: { $in: ['submitted', 'expired'] } } }, { $group: { _id: null, attempts: { $sum: 1 }, averagePercentage: { $avg: '$percentage' } } }]),
       SupportTicket.countDocuments({ status: { $ne: 'resolved' } }),
       MaintenanceRequest.countDocuments({ status: { $in: ['submitted', 'approved', 'in_progress'] } }),

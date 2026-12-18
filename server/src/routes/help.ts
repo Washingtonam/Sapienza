@@ -25,11 +25,12 @@ router.post('/chat', async (request: AuthenticatedRequest, response, next) => {
     const permissions = permissionCeiling
       ? assignedPermissions.filter((permission) => permissionCeiling.has(permission))
       : assignedPermissions;
-    response.json(answerHelpQuestion({
+    response.json(await answerHelpQuestion({
       question: input.question,
       currentPath: input.currentPath,
       roleNames,
-      permissions
+      permissions,
+      userId: request.user!.id
     }));
   } catch (error) {
     next(error);

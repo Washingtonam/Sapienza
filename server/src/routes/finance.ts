@@ -450,7 +450,8 @@ router.post('/invoices/bulk', authenticate, requireInvoiceCreator, async (reques
     }
     const enrollments = await StudentEnrollment.find({
       classId: feeStructure.classId,
-      schoolYearId: feeStructure.schoolYearId
+      schoolYearId: feeStructure.schoolYearId,
+      termId: feeStructure.termId
     }).populate({ path: 'studentId', match: { enrollmentStatus: 'active' }, select: '_id' }).lean();
     const studentIds = enrollments.flatMap((enrollment) => enrollment.studentId ? [enrollment.studentId._id] : []);
     if (studentIds.length > 1000) { response.status(413).json({ error: 'Bulk invoice generation is limited to 1,000 students at a time' }); return; }

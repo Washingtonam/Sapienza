@@ -1,3 +1,6 @@
+import { isSafeGeneralHelpQuestion, resolveHelpArticleWithAI } from './help-ai.js';
+import { answerSchoolDataQuestion, isSchoolDataQuestion } from './help-data.js';
+
 export type HelpArticle = {
   id: string;
   title: string;
@@ -11,11 +14,26 @@ export type HelpArticle = {
 };
 
 export type HelpSource = { title: string; href: string };
-export type HelpChatAnswer = { answer: string; sources: HelpSource[] };
+export type HelpChatAnswer = {
+  answer: string;
+  sources: HelpSource[];
+  kind: 'verified' | 'data' | 'support' | 'ai-limited' | 'ai-unavailable';
+  aiAssisted?: boolean;
+};
 
 const supportSource: HelpSource = { title: 'Support desk', href: '/support' };
 
 export const unsupportedHelpAnswer = 'I can’t verify instructions for that task from the help available. Please contact the Support desk so the team can guide you.';
+
+function supportAnswerWithAIStatus(status?: 'limited' | 'unavailable') {
+  if (status === 'limited') {
+    return `AI reasoning is temporarily unavailable because this deployment has reached its usage limit. ${unsupportedHelpAnswer}`;
+  }
+  if (status === 'unavailable') {
+    return `The optional AI service is temporarily unavailable. ${unsupportedHelpAnswer}`;
+  }
+  return unsupportedHelpAnswer;
+}
 
 export const helpArticles: HelpArticle[] = [
   {
@@ -327,22 +345,48 @@ export function accessibleHelpPage(path: string, roleNames: string[], permission
   return article?.title;
 }
 
-export function answerHelpQuestion(input: {
+export async function answerHelpQuestion(input: {
   question: string;
   currentPath: string;
   roleNames: string[];
   permissions: string[];
-}): HelpChatAnswer {
+  userId: string;
+}): Promise<HelpChatAnswer> {
   const currentPage = accessibleHelpPage(input.currentPath, input.roleNames, input.permissions);
-  const article = bestHelpArticle(
-    input.question,
-    availableHelpArticles(input.roleNames, input.permissions),
-    currentPage
-  );
-  if (!article) return { answer: unsupportedHelpAnswer, sources: [supportSource] };
+  const articles = availableHelpArticles(input.roleNames, input.permissions);
+  const dataAnswer = await answerSchoolDataQuestion({
+    question: input.question,
+    roleNames: input.roleNames,
+    permissions: input.permissions,
+    userId: input.userId
+  });
+  if (dataAnswer) return { answer: dataAnswer.answer, sources: [dataAnswer.source], kind: 'data' };
+  if (isSchoolDataQuestion(input.question)) {
+    return { answer: unsupportedHelpAnswer, sources: [supportSource], kind: 'support' };
+  }
+
+  let article = bestHelpArticle(input.question, articles, currentPage);
+  let aiStatus: 'disabled' | 'limited' | 'unavailable' | 'unmatched' | 'selected' = 'disabled';
+  if (!article && isSafeGeneralHelpQuestion(input.question)) {
+    const resolution = await resolveHelpArticleWithAI({
+      question: input.question,
+      currentPage,
+      actorId: input.userId,
+      articles: articles.map(({ id, title, summary, keywords }) => ({ id, title, summary, keywords }))
+    });
+    aiStatus = resolution.status;
+    if (resolution.status === 'selected') {
+      article = articles.find((candidate) => candidate.id === resolution.articleId);
+    }
+  }
+  if (!article) {
+    const kind = aiStatus === 'limited' ? 'ai-limited' : aiStatus === 'unavailable' ? 'ai-unavailable' : 'support';
+    const aiFailure = aiStatus === 'limited' || aiStatus === 'unavailable' ? aiStatus : undefined;
+    return { answer: supportAnswerWithAIStatus(aiFailure), sources: [supportSource], kind };
+  }
 
   const source = helpSourceFor(article, input.roleNames);
-  if (!source) return { answer: unsupportedHelpAnswer, sources: [supportSource] };
+  if (!source) return { answer: unsupportedHelpAnswer, sources: [supportSource], kind: 'support' };
 
   const opening = currentPage === article.title
     ? `You are already on ${article.title}.`
@@ -353,5 +397,10 @@ export function answerHelpQuestion(input: {
     ...article.steps.map((step, index) => `${index + 1}. ${step}`)
   ].join('\n');
 
-  return { answer, sources: [source] };
+  return {
+    answer,
+    sources: [source],
+    kind: 'verified',
+    ...(aiStatus === 'selected' ? { aiAssisted: true } : {})
+  };
 }

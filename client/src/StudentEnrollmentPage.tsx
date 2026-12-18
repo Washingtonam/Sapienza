@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { applyStudentProgression, classEnrollments, currentUser, enrollmentClasses, enrollStudent, reenrollStudent, schoolTerms, updateStudentByLoginCode, updateStudentPassword, type ClassEnrollment, type EnrollmentClass, type SchoolTerm } from './api';
+import { applyStudentProgression, classEnrollments, currentUser, enrollmentClasses, enrollStudent, reenrollStudent, schoolTerms, updateStudentByLoginCode, updateStudentPassword, type ClassEnrollment, type EnrollmentClass, type EnrollmentInvoiceGeneration, type SchoolTerm } from './api';
 import { downloadCsv } from './csv-utils';
 import { generateTemporaryPassword } from './temporary-password';
 import { downloadRosterWorkbook, readRosterFile } from './roster-workbooks';
@@ -21,6 +21,13 @@ type ProgressionDecision = '' | 'promoted' | 'retained' | 'withdrawn' | 'graduat
 type ProgressionDraft = { decision: ProgressionDecision; nextClassId: string; alumniVisibility: 'members' | 'public' };
 type EnrollmentAction = 'new' | 'returning' | 'spreadsheet';
 type StudentImportPreviewRow = { rowNumber: number; student: Record<string, string>; issues: string[] };
+
+function invoiceGenerationNotice(result: EnrollmentInvoiceGeneration) {
+  if (result.failed) return ' Automatic invoice generation failed; enrollment succeeded. Open Finance → Invoices and generate the missing invoice after resolving the issue.';
+  if (result.needsFeeSetup) return ' No fee structure is configured for this class, school year, and term. Configure it under Finance → Fee structures, then generate the missing invoice.';
+  if (result.createdCount) return ` ${result.createdCount} invoice${result.createdCount === 1 ? '' : 's'} submitted for approval.`;
+  return '';
+}
 
 export function StudentEnrollmentPage() {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -182,7 +189,7 @@ export function StudentEnrollmentPage() {
           }
         } : {})
       });
-      setEnrollmentMessage(`${result.student.firstName} ${result.student.lastName} registered. Login code: ${result.student.loginCode}. Initial password: ${password}.${result.guardian ? result.guardian.accountCreated ? ` Guardian account created for ${result.guardian.email}; temporary password: ${result.guardian.temporaryPassword}.` : ` Linked to existing guardian account ${result.guardian.email}.` : ''}`);
+      setEnrollmentMessage(`${result.student.firstName} ${result.student.lastName} registered. Login code: ${result.student.loginCode}. Initial password: ${password}.${result.guardian ? result.guardian.accountCreated ? ` Guardian account created for ${result.guardian.email}; temporary password: ${result.guardian.temporaryPassword}.` : ` Linked to existing guardian account ${result.guardian.email}.` : ''}${invoiceGenerationNotice(result.invoiceGeneration)}`);
       setFirstName('');
       setMiddleName('');
       setLastName('');
@@ -250,6 +257,8 @@ export function StudentEnrollmentPage() {
       const guardianCredentials: string[][] = [['firstName', 'lastName', 'email', 'temporaryPassword']];
       const failures = studentImportPreview.flatMap((row) => row.issues.map((issue) => `Row ${row.rowNumber}: ${issue}`));
       const missingGuardianRows: number[] = [];
+      let missingFeeSetupCount = 0;
+      let invoiceGenerationFailureCount = 0;
       let createdCount = 0;
       let updatedCount = 0;
       for (const previewRow of validRows) {
@@ -292,6 +301,10 @@ export function StudentEnrollmentPage() {
           } else {
             createdCount += 1;
             studentCredentials.push([student.firstname, student.middlename ?? '', student.lastname, result.student.loginCode ?? '', password ?? '']);
+            if ('invoiceGeneration' in result) {
+              if (result.invoiceGeneration.failed) invoiceGenerationFailureCount += 1;
+              else if (result.invoiceGeneration.needsFeeSetup) missingFeeSetupCount += 1;
+            }
           }
           if (result.guardian?.accountCreated && result.guardian.temporaryPassword) {
             guardianCredentials.push([student.guardianfirstname ?? '', student.guardianlastname ?? '', result.guardian.email, result.guardian.temporaryPassword]);
@@ -315,7 +328,12 @@ export function StudentEnrollmentPage() {
       const failureSummary = failures.slice(0, 8).join('; ');
       const remainingFailures = failures.length > 8 ? `; and ${failures.length - 8} more` : '';
       const missingGuardianSummary = missingGuardianRows.length ? ` ${missingGuardianRows.length} student row${missingGuardianRows.length === 1 ? ' has' : 's have'} no guardian details (rows ${missingGuardianRows.join(', ')}); add guardians later from Guardian contacts.` : '';
-      setBulkMessage(`${createdCount} student${createdCount === 1 ? '' : 's'} created and ${updatedCount} updated.${studentCredentialsDownloaded ? ' New student credentials downloaded separately.' : ''}${guardianCredentialsDownloaded ? ' New guardian credentials downloaded separately.' : ''}${credentialErrors.length ? ` Credential download failed: ${credentialErrors.join('; ')}.` : ''}${missingGuardianSummary}${failures.length ? ` ${failures.length} row${failures.length === 1 ? '' : 's'} need attention: ${failureSummary}${remainingFailures}` : ''}`);
+      const invoiceSummary = invoiceGenerationFailureCount
+        ? ` Automatic invoice generation failed for ${invoiceGenerationFailureCount} new student${invoiceGenerationFailureCount === 1 ? '' : 's'}; retry from Finance → Invoices.`
+        : missingFeeSetupCount
+          ? ` No matching fee structure was configured for ${missingFeeSetupCount} new student${missingFeeSetupCount === 1 ? '' : 's'}; configure fees, then generate missing invoices in Finance → Invoices.`
+          : '';
+      setBulkMessage(`${createdCount} student${createdCount === 1 ? '' : 's'} created and ${updatedCount} updated.${studentCredentialsDownloaded ? ' New student credentials downloaded separately.' : ''}${guardianCredentialsDownloaded ? ' New guardian credentials downloaded separately.' : ''}${credentialErrors.length ? ` Credential download failed: ${credentialErrors.join('; ')}.` : ''}${invoiceSummary}${missingGuardianSummary}${failures.length ? ` ${failures.length} row${failures.length === 1 ? '' : 's'} need attention: ${failureSummary}${remainingFailures}` : ''}`);
       const refreshed = await classEnrollments(selectedClass._id, selectedClass.schoolYearId._id);
       setEnrollments(refreshed.enrollments);
       setStudentImportPreview(null);
@@ -335,7 +353,7 @@ export function StudentEnrollmentPage() {
     setEnrollmentMessage('');
     try {
       const result = await reenrollStudent({ loginCode: returningLoginCode, schoolYearId: selectedClass.schoolYearId._id, termId: selectedTermId, classId: selectedClass._id });
-      setEnrollmentMessage(`${result.student.firstName} ${result.student.lastName} added to this session. Login code remains ${result.student.loginCode}.`);
+      setEnrollmentMessage(`${result.student.firstName} ${result.student.lastName} added to this session. Login code remains ${result.student.loginCode}.${invoiceGenerationNotice(result.invoiceGeneration)}`);
       setReturningLoginCode('');
       const refreshed = await classEnrollments(selectedClass._id, selectedClass.schoolYearId._id);
       setEnrollments(refreshed.enrollments);
@@ -438,7 +456,15 @@ export function StudentEnrollmentPage() {
       });
       const updated = result.results.filter((item) => item.outcome === 'created').length;
       const unchanged = result.results.length - updated;
-      setProgressionMessage(`${updated} student decision${updated === 1 ? '' : 's'} applied; ${unchanged} already matched and were safely left unchanged.`);
+      const invoiceGenerationResults = result.results.flatMap((item) => item.invoiceGeneration ? [item.invoiceGeneration] : []);
+      const invoiceFailures = invoiceGenerationResults.filter((item) => item.failed).length;
+      const missingFeeSetup = invoiceGenerationResults.filter((item) => item.needsFeeSetup).length;
+      const invoiceSummary = invoiceFailures
+        ? ` Automatic invoice generation failed for ${invoiceFailures} student${invoiceFailures === 1 ? '' : 's'}; retry from Finance → Invoices.`
+        : missingFeeSetup
+          ? ` No matching fee structure was configured for ${missingFeeSetup} student${missingFeeSetup === 1 ? '' : 's'}; configure fees, then generate missing invoices in Finance → Invoices.`
+          : '';
+      setProgressionMessage(`${updated} student decision${updated === 1 ? '' : 's'} applied; ${unchanged} already matched and were safely left unchanged.${invoiceSummary}`);
       setSelectedProgressionIds([]);
       setProgressionDrafts({});
       const refreshed = await classEnrollments(selectedClass._id, selectedClass.schoolYearId._id);

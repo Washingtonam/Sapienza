@@ -10,6 +10,7 @@
 .help-assistant-messages{display:flex;flex:1;flex-direction:column;gap:12px;overflow:auto;padding:16px}
 .help-assistant-welcome,.help-assistant-status,.help-assistant-error p{margin:0;color:#526960;font-size:13px;line-height:1.55}
 .help-assistant-message{max-width:92%;padding:10px 12px;border-radius:11px;font-size:13px;line-height:1.55}
+.help-assistant-kind{display:block;margin-bottom:4px;color:#526960;font-size:10px;font-weight:700;letter-spacing:.04em;text-transform:uppercase}
 .help-assistant-message p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
 .help-assistant-user{align-self:flex-end;background:#e8f0e8}
 .help-assistant-assistant{align-self:flex-start;border:1px solid #e1e8e1;background:#fff}

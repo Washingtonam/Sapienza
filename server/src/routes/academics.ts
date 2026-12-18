@@ -32,6 +32,7 @@ import { encryptStaffNin, isStaffNinEncryptionConfigured } from '../services/sta
 import { env } from '../config/env.js';
 import { isSameYearEnrollment, progressionStatus, type StudentProgressionDecision } from '../services/student-progression.js';
 import { isValidStudentPhotoResource, type CloudinaryStudentPhoto } from '../services/student-photo.js';
+import { ensureInvoicesForEnrollment, type EnrollmentInvoiceResult } from '../services/enrollment-invoices.js';
 
 const router = Router();
 router.use(authenticate);
@@ -102,6 +103,15 @@ const staffInput = z.object({
   phoneNumber: z.string().trim().max(40).optional(),
   nationalId: z.string().trim().min(1).max(64).optional()
 });
+
+async function generateEnrollmentInvoices(input: Parameters<typeof ensureInvoicesForEnrollment>[0]): Promise<EnrollmentInvoiceResult & { failed?: true }> {
+  try {
+    return await ensureInvoicesForEnrollment(input);
+  } catch (error) {
+    console.error('Automatic invoice generation failed after enrollment:', error);
+    return { createdCount: 0, existingCount: 0, needsFeeSetup: false, failed: true };
+  }
+}
 export const guardianInput = z.object({
   studentId: objectIdInput,
   guardianId: objectIdInput,
@@ -726,9 +736,18 @@ router.post('/enrollments', requirePermission('academics:enroll'), async (reques
       });
     }
     await writeAuditLog({ request, actorId: request.user!.id, action: 'student.enrolled', entityType: 'StudentEnrollment', entityId: enrollment.id, after: { studentId: student.id, schoolYearId: input.schoolYearId, termId: input.termId, classId: input.classId, loginCode } });
+    const invoiceGeneration = await generateEnrollmentInvoices({
+      request,
+      actorId: request.user!.id,
+      studentId: student.id,
+      classId: input.classId,
+      schoolYearId: input.schoolYearId,
+      termId: input.termId
+    });
     response.status(201).json({
       enrollment,
       student: { id: student.id, firstName: user.firstName, lastName: user.lastName, loginCode },
+      invoiceGeneration,
     ...(input.guardian && guardianAccount && 'accountId' in guardianAccount ? {
         guardian: {
           email: input.guardian.email.toLowerCase(),
@@ -784,7 +803,15 @@ router.post('/enrollments/returning', requirePermission('academics:enroll'), asy
     await student.save();
     const loginCode = studentUser.loginCode ?? normalizedLoginCode;
     await writeAuditLog({ request, actorId: request.user!.id, action: 'student.re_enrolled', entityType: 'StudentEnrollment', entityId: enrollment.id, after: { studentId: student.id, schoolYearId: input.schoolYearId, termId: input.termId, classId: input.classId, loginCode } });
-    response.status(201).json({ enrollment, student: { id: student.id, firstName: studentUser.firstName, lastName: studentUser.lastName, loginCode } });
+    const invoiceGeneration = await generateEnrollmentInvoices({
+      request,
+      actorId: request.user!.id,
+      studentId: String(student._id),
+      classId: input.classId,
+      schoolYearId: input.schoolYearId,
+      termId: input.termId
+    });
+    response.status(201).json({ enrollment, student: { id: student.id, firstName: studentUser.firstName, lastName: studentUser.lastName, loginCode }, invoiceGeneration });
   } catch (error) {
     if (enrollmentId) await StudentEnrollment.findByIdAndDelete(enrollmentId);
     next(error);
@@ -871,7 +898,7 @@ router.post('/students/progression', requirePermission('academics:manage'), asyn
       }
     }
 
-    const results: Array<{ studentId: string; decision: StudentProgressionDecision; outcome: 'created' | 'unchanged' }> = [];
+    const results: Array<{ studentId: string; decision: StudentProgressionDecision; outcome: 'created' | 'unchanged'; invoiceGeneration?: EnrollmentInvoiceResult & { failed?: true } }> = [];
     for (const decision of input.decisions) {
       const student = studentsById.get(decision.studentId)!;
       const sourceEnrollment = sourceByStudent.get(decision.studentId)!;
@@ -929,7 +956,15 @@ router.post('/students/progression', requirePermission('academics:manage'), asyn
             after: { decision: decision.decision, fromSchoolYearId: sourceYear.id, toSchoolYearId: nextYear!.id, classId: requestedClassId }
           });
         }
-        results.push({ studentId: decision.studentId, decision: decision.decision, outcome: existingNextEnrollment && !studentChanged ? 'unchanged' : 'created' });
+        const invoiceGeneration = await generateEnrollmentInvoices({
+          request,
+          actorId: request.user!.id,
+          studentId: decision.studentId,
+          classId: requestedClassId,
+          schoolYearId: input.nextSchoolYearId!,
+          termId: input.termId!
+        });
+        results.push({ studentId: decision.studentId, decision: decision.decision, outcome: existingNextEnrollment && !studentChanged ? 'unchanged' : 'created', invoiceGeneration });
         continue;
       }
 

@@ -7,6 +7,9 @@ type ChatMessage = {
   role: 'assistant' | 'user';
   answer: string;
   sources?: HelpChatResponse['sources'];
+  kind?: HelpChatResponse['kind'];
+  aiAssisted?: boolean;
+  retryQuestion?: string;
 };
 
 function messageOf(error: unknown) {
@@ -45,8 +48,15 @@ export function HelpAssistant() {
     }
     try {
       const response = await helpChat(trimmed, location.pathname);
-      setMessages((current) => [...current, { role: 'assistant', answer: response.answer, sources: response.sources }]);
-      setRetryQuestion('');
+      setMessages((current) => [...current, {
+        role: 'assistant',
+        answer: response.answer,
+        sources: response.sources,
+        kind: response.kind,
+        aiAssisted: response.aiAssisted,
+        ...(response.kind === 'ai-unavailable' ? { retryQuestion: trimmed } : {})
+      }]);
+      setRetryQuestion(response.kind === 'ai-unavailable' ? trimmed : '');
     } catch (requestError) {
       setError(messageOf(requestError));
       setRetryQuestion(trimmed);
@@ -74,7 +84,17 @@ export function HelpAssistant() {
       <div className="help-assistant-messages" aria-live="polite" aria-relevant="additions">
         {!messages.length && <p className="help-assistant-welcome">Ask how to do something in your portal. I’ll use verified help for your role and the page you’re viewing.</p>}
         {messages.map((message, index) => <article className={`help-assistant-message help-assistant-${message.role}`} key={`${message.role}-${index}`}>
+          {message.role === 'assistant' && message.kind && <small className="help-assistant-kind">
+            {message.kind === 'verified'
+              ? message.aiAssisted ? 'Verified guidance · AI-assisted selection' : 'Verified guidance'
+              : message.kind === 'data' ? 'Verified data summary'
+                : message.kind === 'ai-limited' ? 'AI limit reached'
+                  : message.kind === 'ai-unavailable' ? 'AI temporarily unavailable' : 'Support'}
+          </small>}
           <p>{message.answer}</p>
+          {message.role === 'assistant' && message.retryQuestion && <button type="button" onClick={() => void ask(message.retryQuestion ?? '', true)} disabled={loading}>
+            Try AI again
+          </button>}
           {message.sources?.map((source) => <button className="help-assistant-source" key={`${source.title}-${source.href}`} type="button" onClick={() => openSource(source.href)}>
             Open {source.title} <span aria-hidden="true">→</span>
           </button>)}
