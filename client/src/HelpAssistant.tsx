@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { helpChat, type HelpChatResponse } from './api';
+import { buildSupportWhatsAppUrl } from './contact-links';
 import './help-assistant.css';
 
 type ChatMessage = {
@@ -10,6 +11,7 @@ type ChatMessage = {
   kind?: HelpChatResponse['kind'];
   aiAssisted?: boolean;
   retryQuestion?: string;
+  supportWhatsAppUrl?: string;
 };
 
 function messageOf(error: unknown) {
@@ -48,12 +50,16 @@ export function HelpAssistant() {
     }
     try {
       const response = await helpChat(trimmed, location.pathname);
+      const supportWhatsAppUrl = ['support', 'ai-limited', 'ai-unavailable'].includes(response.kind)
+        ? buildSupportWhatsAppUrl(trimmed)
+        : null;
       setMessages((current) => [...current, {
         role: 'assistant',
         answer: response.answer,
         sources: response.sources,
         kind: response.kind,
         aiAssisted: response.aiAssisted,
+        ...(supportWhatsAppUrl ? { supportWhatsAppUrl } : {}),
         ...(response.kind === 'ai-unavailable' ? { retryQuestion: trimmed } : {})
       }]);
       setRetryQuestion(response.kind === 'ai-unavailable' ? trimmed : '');
@@ -95,6 +101,12 @@ export function HelpAssistant() {
           {message.role === 'assistant' && message.retryQuestion && <button type="button" onClick={() => void ask(message.retryQuestion ?? '', true)} disabled={loading}>
             Try AI again
           </button>}
+          {message.role === 'assistant' && message.supportWhatsAppUrl && <div className="help-assistant-whatsapp">
+            <a href={message.supportWhatsAppUrl} target="_blank" rel="noreferrer">
+              Message Support on WhatsApp
+            </a>
+            <small>Opens an editable draft with only your latest question. Review it and remove names, IDs, passwords, or other sensitive details before sending. WhatsApp will not send it until you press Send.</small>
+          </div>}
           {message.sources?.map((source) => <button className="help-assistant-source" key={`${source.title}-${source.href}`} type="button" onClick={() => openSource(source.href)}>
             Open {source.title} <span aria-hidden="true">→</span>
           </button>)}

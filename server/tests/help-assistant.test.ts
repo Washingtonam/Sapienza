@@ -9,6 +9,62 @@ import {
 } from '../src/services/help-assistant.js';
 
 describe('role-aware help content', () => {
+  it('recognizes individual student enrollment without AI, including aliases and a common typo', async () => {
+    const articles = availableHelpArticles(['secretary'], ['academics:enroll']);
+    for (const question of [
+      'add student',
+      'register a student',
+      'enrol a student',
+      'add studnet',
+      'adding a new learner',
+      'registered student'
+    ]) {
+      expect(bestHelpArticle(question, articles)?.id).toBe('enroll-individual-student');
+      const answer = await answerHelpQuestion({
+        question,
+        currentPath: '/staff/students',
+        roleNames: ['secretary'],
+        permissions: ['academics:enroll'],
+        userId: 'secretary-test-id'
+      });
+      expect(answer.kind).toBe('verified');
+      expect(answer.answer).toContain('Select Register new student.');
+      expect(answer.sources).toEqual([{ title: 'Registering a new student', href: '/staff/students' }]);
+    }
+  });
+
+  it('provides role-specific enrollment destinations and validates current-page context', async () => {
+    const rolePaths = [
+      { role: 'teacher', path: '/staff/students' },
+      { role: 'secretary', path: '/staff/students' },
+      { role: 'registrar', path: '/registrar/students' },
+      { role: 'admin', path: '/admin/students' },
+      { role: 'super_admin', path: '/admin/students' }
+    ];
+
+    for (const { role, path } of rolePaths) {
+      const answer = await answerHelpQuestion({
+        question: 'add a student',
+        currentPath: path,
+        roleNames: [role],
+        permissions: ['academics:enroll'],
+        userId: `${role}-test-id`
+      });
+      expect(answer.sources).toEqual([{ title: 'Registering a new student', href: path }]);
+      expect(answer.answer).toContain('You are already on Registering a new student.');
+      expect(accessibleHelpPage('/admin/students', ['secretary'], ['academics:enroll'])).toBeUndefined();
+    }
+
+    expect(availableHelpArticles(['teacher'], [])).toEqual([]);
+  });
+
+  it('keeps individual enrollment distinct from spreadsheet imports', () => {
+    const articles = availableHelpArticles(['secretary'], ['academics:enroll']);
+    expect(bestHelpArticle('add a student', articles)?.id).toBe('enroll-individual-student');
+    expect(bestHelpArticle('upload students from a spreadsheet', articles)?.id).toBe('import-student-roster');
+    expect(bestHelpArticle('register students from CSV', articles)?.id).toBe('import-student-roster');
+  });
+
   it('answers teacher attendance questions from verified steps', async () => {
     const answer = await answerHelpQuestion({
       question: 'How do I take attendance?',

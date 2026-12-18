@@ -12,6 +12,15 @@ export function buildWhatsAppUrl(phoneNumber: string | undefined, message: strin
   return `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
 }
 
+export function buildSupportWhatsAppUrl(question: string) {
+  const conciseQuestion = question.trim().replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').slice(0, 500);
+  if (!conciseQuestion) return null;
+  return buildWhatsAppUrl(
+    '+2348129097599',
+    `Hello, I need help using the Sapienza school platform.\n\nMy question: ${conciseQuestion}`
+  );
+}
+
 export function phoneCallUrl(phoneNumber: string | undefined) {
   const value = phoneNumber?.trim();
   if (!value) return null;

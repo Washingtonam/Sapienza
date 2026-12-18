@@ -37,6 +37,45 @@ function supportAnswerWithAIStatus(status?: 'limited' | 'unavailable') {
 
 export const helpArticles: HelpArticle[] = [
   {
+    id: 'enroll-individual-student',
+    title: 'Registering a new student',
+    summary: 'Register one student from the class register for a selected class and term.',
+    keywords: [
+      'add a student',
+      'add student',
+      'register a student',
+      'register new student',
+      'enroll a student',
+      'enrol a student',
+      'enroll new student',
+      'new student',
+      'new student registration',
+      'create student account',
+      'add student to class'
+    ],
+    roles: ['teacher', 'secretary', 'registrar', 'admin', 'super_admin'],
+    permissions: ['academics:enroll'],
+    prerequisites: [
+      'Your account needs student-enrollment access, and a class/session and term must be available.',
+      'Have an initial password ready, or use the Generate button. If you enter guardian details, the guardian email and relationship are required.'
+    ],
+    steps: [
+      'Open Students, Student enrollment, or Student register from your portal navigation.',
+      'Choose the class/session and term.',
+      'Select Register new student.',
+      'Enter the student’s first name, surname, initial password, and registration date. Middle name, date of birth, gender, and address are optional.',
+      'Optionally add a primary parent/guardian. If you start entering guardian details, provide both the guardian email and relationship.',
+      'Select Register student and wait for the confirmation. Any login credentials shown are sensitive; share them securely.'
+    ],
+    hrefByRole: {
+      teacher: '/staff/students',
+      secretary: '/staff/students',
+      registrar: '/registrar/students',
+      admin: '/admin/students',
+      super_admin: '/admin/students'
+    }
+  },
+  {
     id: 'take-class-attendance',
     title: 'Taking attendance in the staff portal',
     summary: 'Use the staff attendance register to record a class roll call.',
@@ -285,17 +324,84 @@ export const helpArticles: HelpArticle[] = [
 ];
 
 const stopWords = new Set(['a', 'an', 'and', 'can', 'do', 'for', 'how', 'i', 'in', 'is', 'it', 'me', 'my', 'of', 'the', 'to', 'what', 'where', 'with']);
+const wordAliases: Record<string, string> = {
+  add: 'enroll',
+  added: 'enroll',
+  adding: 'enroll',
+  adds: 'enroll',
+  create: 'enroll',
+  created: 'enroll',
+  creating: 'enroll',
+  creates: 'enroll',
+  enrol: 'enroll',
+  enrolled: 'enroll',
+  enrolling: 'enroll',
+  enroll: 'enroll',
+  enrollment: 'enroll',
+  enrolment: 'enroll',
+  register: 'enroll',
+  registered: 'enroll',
+  registering: 'enroll',
+  registers: 'enroll',
+  registration: 'enroll',
+  learner: 'student',
+  learners: 'student',
+  pupil: 'student',
+  pupils: 'student',
+  students: 'student'
+};
+
+function normalizeHelpWord(word: string) {
+  const singular = word.endsWith('ies') && word.length > 4
+    ? `${word.slice(0, -3)}y`
+    : word.endsWith('sses')
+      ? word.slice(0, -2)
+      : word.endsWith('s') && !word.endsWith('ss')
+        ? word.slice(0, -1)
+        : word;
+  return wordAliases[word] ?? wordAliases[singular] ?? singular;
+}
 
 function words(value: string) {
   return value.toLowerCase().split(/[^a-z0-9]+/)
     .filter((word) => word.length > 1 && !stopWords.has(word))
-    .map((word) => word.endsWith('ies') && word.length > 4
-      ? `${word.slice(0, -3)}y`
-      : word.endsWith('sses')
-        ? word.slice(0, -2)
-        : word.endsWith('s') && !word.endsWith('ss')
-          ? word.slice(0, -1)
-          : word);
+    .map(normalizeHelpWord);
+}
+
+function isOneEditApart(first: string, second: string) {
+  if (Math.abs(first.length - second.length) > 1) return false;
+  let firstIndex = 0;
+  let secondIndex = 0;
+  let edits = 0;
+  while (firstIndex < first.length && secondIndex < second.length) {
+    if (first[firstIndex] === second[secondIndex]) {
+      firstIndex++;
+      secondIndex++;
+      continue;
+    }
+    if (++edits > 1) return false;
+    if (first.length === second.length) {
+      if (first[firstIndex] === second[secondIndex + 1] && first[firstIndex + 1] === second[secondIndex]) {
+        firstIndex += 2;
+        secondIndex += 2;
+        continue;
+      }
+      firstIndex++;
+      secondIndex++;
+    } else if (first.length > second.length) {
+      firstIndex++;
+    } else {
+      secondIndex++;
+    }
+  }
+  return edits + Number(firstIndex < first.length || secondIndex < second.length) <= 1;
+}
+
+function includesHelpWord(queryWords: string[], keywordWord: string) {
+  return queryWords.some((queryWord) =>
+    queryWord === keywordWord
+    || (queryWord.length >= 5 && keywordWord.length >= 5 && isOneEditApart(queryWord, keywordWord))
+  );
 }
 
 export function availableHelpArticles(roleNames: string[], permissions: string[]) {
@@ -309,8 +415,8 @@ function keywordScore(question: string, keyword: string) {
   const queryWords = words(question);
   const keywordWords = words(keyword);
   if (!keywordWords.length) return 0;
-  if (keywordWords.length === 1) return queryWords.includes(keywordWords[0]) ? 3 : 0;
-  if (keywordWords.every((word) => queryWords.includes(word))) return keywordWords.length + 3;
+  if (keywordWords.length === 1) return includesHelpWord(queryWords, keywordWords[0]) ? 3 : 0;
+  if (keywordWords.every((word) => includesHelpWord(queryWords, word))) return keywordWords.length + 3;
   return 0;
 }
 
@@ -318,9 +424,11 @@ export function bestHelpArticle(question: string, articles: HelpArticle[], curre
   const queryWords = words(question);
   if (queryWords.some((word) => word === 'transcript' || word === 'transcripts')) return undefined;
 
+  const importIntent = /\b(?:spreadsheet|csv|excel|template|upload|import|bulk|roster)\b/i.test(question);
   const ranked = articles.map((article) => ({
     article,
     score: Math.max(0, ...article.keywords.map((keyword) => keywordScore(question, keyword)))
+      + (importIntent && article.id === 'import-student-roster' ? 8 : 0)
   })).sort((first, second) => second.score - first.score);
   const best = ranked[0];
   if (!best || best.score < 3) return undefined;

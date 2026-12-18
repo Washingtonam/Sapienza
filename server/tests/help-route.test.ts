@@ -115,6 +115,27 @@ describe('help chat route', () => {
     expect(response.body.sources[0].href).not.toContain('/admin/welfare/health');
   });
 
+  it('answers individual student enrollment locally and uses only the secretary destination', async () => {
+    configureUser({ name: 'secretary', permissions: ['academics:enroll'] });
+    const fetcher = vi.fn();
+    vi.stubGlobal('fetch', fetcher);
+
+    const response = await request(app)
+      .post('/api/help/chat')
+      .set('Authorization', `Bearer ${token()}`)
+      .send({ question: 'add student', currentPath: '/admin/students' });
+
+    expect(response.status).toBe(200);
+    expect(response.body.kind).toBe('verified');
+    expect(response.body.answer).toContain('Select Register new student.');
+    expect(response.body.answer).not.toContain('You are already on');
+    expect(response.body.sources).toEqual([{
+      title: 'Registering a new student',
+      href: '/staff/students'
+    }]);
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
   it('returns a Support link for transcripts and other unmatched questions', async () => {
     configureUser({ name: 'secretary', permissions: ['academics:enroll'] });
     const fetcher = vi.fn();
