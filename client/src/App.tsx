@@ -1,3 +1,4 @@
+import { AdminMenu } from './AdminMenu';
 import { DataManagement } from './DataManagement';
 import { createContext, useContext, useEffect, useState } from 'react';
 import { Link, Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
@@ -221,42 +222,14 @@ function AuthenticatedLayout({ user, schoolLogo }: { user: SessionUser; schoolLo
     pta_executive: 'Parent Executive'
   };
   const officeLabel = (name: string) => officeLabels[name] ?? name.replace(/_/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
-  const adminNavIcons: Record<string, string> = {
-    '/admin': '▦',
-    '/admin/student-profiles': '♙',
-    '/admin/students': '＋',
-    '/admin/imports': '▤',
-    '/admin/registers': '☷',
-    '/admin/staff-contacts': '♧',
-    '/admin/users': '♙',
-    '/admin/audit-logs': '◷',
-    '/admin/report-cards': '▧',
-    '/admin/attendance': '◉',
-    '/admin/attendance-notifications': '!',
-    '/admin/welfare/health': '✚',
-    '/admin/welfare/conduct': '★',
-    '/admin/staff-clock-settings': '◷',
-    '/admin/academics': '▦',
-    '/admin/finance': '$',
-    '/admin/finance/bank-account': '⌂',
-    '/admin/finance/gating': '✓',
-    '/admin/reports': '▥',
-    '/admin/guardians': '♧',
-    '/admin/admissions': '✉',
-    '/operations/staff-attendance': '◷',
-    '/operations/inventory': '▦',
-    '/operations/maintenance': '⚒',
-    '/operations/time-clock': '◷',
-    '/support': '?',
-    '/content-management': '▣'
-  };
   const navGroups: Array<[string, string[]]> = [
-    ['OVERVIEW', ['/admin']],
-    ['PEOPLE & ACCESS', ['/admin/student-profiles', '/admin/students', '/admin/imports', '/admin/registers', '/admin/staff-contacts', '/admin/users', '/admin/data-management', '/admin/audit-logs', '/admin/guardians', '/admin/admissions']],
-    ['ACADEMICS & ATTENDANCE', ['/admin/academics', '/admin/report-cards', '/admin/attendance', '/admin/attendance-notifications']],
-    ['FINANCE & FEES', ['/admin/finance', '/admin/finance/bank-account', '/admin/finance/gating']],
-    ['STUDENT WELFARE', ['/admin/welfare/health', '/admin/welfare/conduct']],
-    ['OPERATIONS & REPORTING', ['/admin/staff-clock-settings', '/operations/staff-attendance', '/operations/inventory', '/operations/maintenance', '/operations/time-clock', '/support', '/admin/reports', '/content-management']]
+    ['Daily', ['/admin','/admin/attendance','/admin/finance','/admin/reports']],
+    ['Students & families', ['/admin/student-profiles','/admin/students','/admin/admissions','/admin/guardians']],
+    ['Staff & registers', ['/admin/staff-contacts','/admin/registers','/operations/staff-attendance','/operations/time-clock']],
+    ['Academics', ['/admin/academics','/admin/report-cards','/admin/attendance-notifications']],
+    ['Student welfare', ['/admin/welfare/health','/admin/welfare/conduct']],
+    ['Operations', ['/operations/inventory','/operations/maintenance','/support','/content-management']],
+    ['Administration', ['/admin/users','/admin/data-management','/admin/imports','/admin/audit-logs','/admin/staff-clock-settings','/admin/finance/bank-account','/admin/finance/gating']]
   ];
   const canAccessAdminPath = (path: string) => {
     if (path === '/support') return permissions.includes('support:manage') || permissions.includes('support:assigned');
@@ -289,7 +262,7 @@ function AuthenticatedLayout({ user, schoolLogo }: { user: SessionUser; schoolLo
         : location.pathname.startsWith('/admin/finance/') ? 'Finance'
           : location.pathname.startsWith('/admin/student-profiles') ? 'Student profiles' : 'Dashboard');
   return <main className={`portal-shell${menuOpen ? '' : ' nav-collapsed'}`}>
-    <aside id="portal-navigation">
+    <aside id="portal-navigation" className={admin ? "admin-rail" : undefined}>
       <div className="sidebar-top">
         <Link className="brand" to="/">
           {schoolLogo ? <img className="portal-brand-logo" src={schoolLogo.url} alt={schoolLogo.altText} /> : <span className="portal-brand-mark" aria-hidden="true">{settings.schoolName.slice(0, 1).toUpperCase()}</span>}
@@ -297,8 +270,8 @@ function AuthenticatedLayout({ user, schoolLogo }: { user: SessionUser; schoolLo
         </Link>
         <button className="sidebar-toggle" type="button" aria-label={menuOpen ? 'Close sidebar' : 'Open sidebar'} aria-expanded={menuOpen} aria-controls="portal-navigation" title={menuOpen ? 'Close sidebar' : 'Open sidebar'} onClick={() => setMenuOpen((open) => !open)}><span aria-hidden="true">{menuOpen ? '×' : '☰'}</span></button>
       </div>
-      <small className="portal-role">{admin ? 'ADMINISTRATION' : bursar ? 'FINANCE OFFICE' : registrar ? 'REGISTRAR OFFICE' : roles.includes('secretary') ? 'SECRETARY OFFICE' : roles.includes('head_teacher') ? 'HEAD TEACHER' : roles.includes('school_nurse') ? 'SCHOOL NURSE' : roles.includes('pta_executive') ? 'PTA EXECUTIVE' : staff ? 'TEACHER PORTAL' : 'STUDENT PORTAL'}</small>
-            {admin ? <nav className="side-links admin-nav-groups" aria-label="Portal navigation">{adminNavGroups.map(([title, items]) => items.length > 0 && <details className="side-nav-group" key={title} open><summary className="nav-group-title" style={{cursor:"pointer"}}>{title}</summary>{items.map(([label, path]) => <Link aria-label={label} aria-current={location.pathname === path ? 'page' : undefined} title={label} className={location.pathname === path ? 'active' : ''} key={path} to={path}><span className="nav-icon" aria-hidden="true">{adminNavIcons[path] ?? '•'}</span><span className="nav-label">{label}</span><span className="nav-short" aria-hidden="true">{label.split(/[\s&]+/).filter(Boolean).map((part) => part[0]).join('').toUpperCase()}</span></Link>)}</details>)}</nav>
+      {!admin && <small className="portal-role">{bursar ? 'FINANCE OFFICE' : registrar ? 'REGISTRAR OFFICE' : roles.includes('secretary') ? 'SECRETARY OFFICE' : roles.includes('head_teacher') ? 'HEAD TEACHER' : roles.includes('school_nurse') ? 'SCHOOL NURSE' : roles.includes('pta_executive') ? 'PTA EXECUTIVE' : staff ? 'TEACHER PORTAL' : 'STUDENT PORTAL'}</small>}
+      {admin ? <AdminMenu groups={adminNavGroups} expanded={menuOpen} setExpanded={setMenuOpen} key={location.pathname + user.officeMode} />
         : <nav className="side-links" aria-label="Portal navigation">{navigationLinks.map(([label, path]) => <Link aria-label={label} aria-current={location.pathname === path ? 'page' : undefined} title={label} className={location.pathname === path ? 'active' : ''} key={path} to={path}><span className="nav-label">{label}</span><span className="nav-short" aria-hidden="true">{label.split(/[\s&]+/).filter(Boolean).map((part) => part[0]).join('').toUpperCase()}</span></Link>)}</nav>}
       <button className="signout" aria-label="Sign out" title="Sign out" onClick={() => { localStorage.removeItem('sapienza.token'); officeModeState.setMode(''); navigate('/'); }}>Sign out</button>
     </aside>
