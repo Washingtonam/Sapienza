@@ -1,0 +1,184 @@
+.admin-dashboard-grid .admin-overview {
+  grid-template-columns: minmax(0, 1fr);
+}
+.school-overview {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+  color: #173e35;
+  font-size: 14px;
+}
+.school-overview header {
+  background: #10483c;
+  color: white;
+  padding: 20px 24px;
+  border-radius: 14px;
+  border-bottom: 4px solid #d6ad67;
+}
+.school-overview header small {
+  color: #cde4d9;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.school-overview header h2 {
+  font-size: clamp(20px, 2vw, 27px);
+  letter-spacing: -0.03em;
+  color: white;
+  margin: 5px 0 0;
+}
+.so-line,
+.school-overview nav,
+.so-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: space-between;
+}
+.so-grid,
+.so-stats,
+.so-trends {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr));
+}
+.so-stats {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.so-trends {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+}
+.so-panel,
+.so-stats a {
+  min-width: 0;
+  background: white;
+  color: #173e35;
+  border: 1px solid #dbe4dd;
+  border-radius: 12px;
+  padding: 18px;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.so-stats a {
+  font-size: 13px;
+  border-top: 3px solid #368168;
+}
+.school-overview a {
+  color: #115242;
+  text-decoration: none;
+  font-weight: 600;
+}
+.school-overview a:hover {
+  background: #edf6f0;
+  text-decoration: underline;
+}
+.school-overview strong {
+  display: block;
+  font-size: clamp(21px, 2vw, 30px);
+  font-weight: 650;
+  letter-spacing: -0.035em;
+  margin: 5px 0;
+  font-variant-numeric: tabular-nums;
+}
+.so-panel h3 {
+  font-size: 17px;
+  margin: 0 0 8px;
+  color: #123f34;
+}
+.so-panel p,
+.so-panel small {
+  font-size: 13px;
+  color: #506760;
+  margin: 8px 0;
+  line-height: 1.55;
+}
+.so-row {
+  border-top: 1px solid #e1eae4;
+  padding: 10px 0;
+  justify-content: start;
+  font-size: 13px;
+}
+.so-row span {
+  margin-left: auto;
+}
+.so-row b,
+.so-panel h3 b {
+  display: inline-block;
+  color: #884011;
+  background: #fff1d8;
+  padding: 3px 8px;
+  border-radius: 7px;
+  font-size: 13px;
+}
+.school-overview nav {
+  justify-content: flex-start;
+}
+.school-overview nav a,
+.so-line select {
+  font: inherit;
+  border: 1px solid #c4d8ce;
+  border-radius: 8px;
+  background: white;
+  color: #174e3b;
+  padding: 10px 12px;
+}
+.so-panel progress {
+  display: block;
+  width: 100%;
+  accent-color: #177654;
+  margin: 12px 0;
+  height: 12px;
+}
+.so-fees .so-row {
+  margin-top: 12px;
+}
+.so-bars {
+  display: flex;
+  gap: 3px;
+  height: 65px;
+  align-items: end;
+  background: linear-gradient(transparent 49%, #e7ede9 50%, transparent 51%);
+  margin: 12px 0;
+}
+.so-bars i {
+  flex: 1;
+  background: #27806b;
+  border-radius: 3px 3px 0 0;
+}
+.so-trends > div {
+  background: #f5f8f6;
+  padding: 14px;
+  border-radius: 10px;
+}
+.so-panel summary {
+  font-weight: 650;
+  cursor: pointer;
+  color: #164c3b;
+}
+.so-panel[open] > summary {
+  margin-bottom: 14px;
+}
+.admin-nav-groups .side-nav-group summary.nav-group-title {
+  display: list-item;
+  list-style-position: inside;
+}
+@media (max-width: 900px) {
+  .so-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .school-overview header,
+  .so-panel,
+  .so-stats a {
+    padding: 13px;
+  }
+  .so-stats {
+    gap: 8px;
+  }
+  .school-overview nav a {
+    flex: 1 1 120px;
+    font-size: 13px;
+  }
+}
+:root[data-school-theme] .school-overview header.so-line h2 {
+  color: white !important;
+}

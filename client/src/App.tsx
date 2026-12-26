@@ -297,7 +297,7 @@ function AuthenticatedLayout({ user, schoolLogo }: { user: SessionUser; schoolLo
         <button className="sidebar-toggle" type="button" aria-label={menuOpen ? 'Close sidebar' : 'Open sidebar'} aria-expanded={menuOpen} aria-controls="portal-navigation" title={menuOpen ? 'Close sidebar' : 'Open sidebar'} onClick={() => setMenuOpen((open) => !open)}><span aria-hidden="true">{menuOpen ? '×' : '☰'}</span></button>
       </div>
       <small className="portal-role">{admin ? 'ADMINISTRATION' : bursar ? 'FINANCE OFFICE' : registrar ? 'REGISTRAR OFFICE' : roles.includes('secretary') ? 'SECRETARY OFFICE' : roles.includes('head_teacher') ? 'HEAD TEACHER' : roles.includes('school_nurse') ? 'SCHOOL NURSE' : roles.includes('pta_executive') ? 'PTA EXECUTIVE' : staff ? 'TEACHER PORTAL' : 'STUDENT PORTAL'}</small>
-            {admin ? <nav className="side-links admin-nav-groups" aria-label="Portal navigation">{adminNavGroups.map(([title, items]) => items.length > 0 && <div className="side-nav-group" key={title}><small className="nav-group-title">{title}</small>{items.map(([label, path]) => <Link aria-label={label} aria-current={location.pathname === path ? 'page' : undefined} title={label} className={location.pathname === path ? 'active' : ''} key={path} to={path}><span className="nav-icon" aria-hidden="true">{adminNavIcons[path] ?? '•'}</span><span className="nav-label">{label}</span><span className="nav-short" aria-hidden="true">{label.split(/[\s&]+/).filter(Boolean).map((part) => part[0]).join('').toUpperCase()}</span></Link>)}</div>)}</nav>
+            {admin ? <nav className="side-links admin-nav-groups" aria-label="Portal navigation">{adminNavGroups.map(([title, items]) => items.length > 0 && <details className="side-nav-group" key={title} open><summary className="nav-group-title" style={{cursor:"pointer"}}>{title}</summary>{items.map(([label, path]) => <Link aria-label={label} aria-current={location.pathname === path ? 'page' : undefined} title={label} className={location.pathname === path ? 'active' : ''} key={path} to={path}><span className="nav-icon" aria-hidden="true">{adminNavIcons[path] ?? '•'}</span><span className="nav-label">{label}</span><span className="nav-short" aria-hidden="true">{label.split(/[\s&]+/).filter(Boolean).map((part) => part[0]).join('').toUpperCase()}</span></Link>)}</details>)}</nav>
         : <nav className="side-links" aria-label="Portal navigation">{navigationLinks.map(([label, path]) => <Link aria-label={label} aria-current={location.pathname === path ? 'page' : undefined} title={label} className={location.pathname === path ? 'active' : ''} key={path} to={path}><span className="nav-label">{label}</span><span className="nav-short" aria-hidden="true">{label.split(/[\s&]+/).filter(Boolean).map((part) => part[0]).join('').toUpperCase()}</span></Link>)}</nav>}
       <button className="signout" aria-label="Sign out" title="Sign out" onClick={() => { localStorage.removeItem('sapienza.token'); officeModeState.setMode(''); navigate('/'); }}>Sign out</button>
     </aside>
@@ -339,33 +339,6 @@ function AuthenticatedLayout({ user, schoolLogo }: { user: SessionUser; schoolLo
 
 type DashboardModule = [string, string, string, string];
 
-function adminModuleAvailable(path: string, permissions: string[]) {
-  const has = (permission: string) => permissions.includes(permission);
-  if (path === '/admin/imports') return canUseSpreadsheetCenter(permissions);
-  if (path === '/admin/student-profiles') return has('academics:read');
-  if (path === '/admin/students') return has('academics:enroll');
-  if (path === '/admin/academics') return has('academics:manage');
-  if (path === '/admin/users') return has('users:read');
-  if (path === '/admin/staff-contacts') return has('users:read');
-  if (path === '/admin/audit-logs') return has('audit:read');
-  if (path === '/admin/attendance-notifications') return has('attendance:notifications:manage');
-  if (path === '/admin/admissions') return has('admissions:manage');
-  if (path === '/admin/guardians') return has('guardians:manage');
-  if (path === '/admin/attendance') return has('records:read');
-  if (path === '/operations/staff-attendance') return has('staff:attendance:read');
-  if (path === '/admin/staff-clock-settings') return has('staff:clock:manage');
-  if (path === '/admin/welfare/health') return has('welfare:health:read') || has('welfare:health:manage');
-  if (path === '/admin/welfare/conduct') return has('welfare:conduct:read') || has('welfare:conduct:manage');
-  if (path === '/support') return has('support:manage') || has('support:assigned');
-  if (path === '/operations/inventory') return has('inventory:read') || has('inventory:manage');
-  if (path === '/operations/maintenance') return has('maintenance:submit') || has('maintenance:manage');
-  if (path === '/admin/report-cards') return has('records:publish');
-  if (path === '/admin/finance/gating') return has('finance:gating:manage');
-  if (path === '/admin/finance') return has('finance:read') || has('finance:manage');
-  if (path === '/admin/reports') return has('reports:read');
-  return false;
-}
-
 function canUseSpreadsheetCenter(permissions: string[]) {
   return permissions.includes('academics:enroll')
     || permissions.includes('guardians:manage')
@@ -380,23 +353,23 @@ function SpreadsheetCenterRoute({ user }: { user: SessionUser | null }) {
 }
 
 function DashboardPage({ kind, permissions = [] }: { kind: 'student' | 'staff' | 'admin' | 'bursar' | 'registrar'; permissions?: string[] }) {
+  if (kind === 'admin') return <div className="dashboard-grid admin-dashboard-grid">
+    <div className="dashboard-wide"><AdminInteractiveOverview key={permissions.join(",")} permissions={permissions} /></div>
+    {permissions.includes('staff:clock') && <details className="so-panel"><summary>My time clock</summary><MyStaffClockWorkspace compact /></details>}
+  </div>;
   const copy = {
     student: ['Your school day, in one place.', 'Review your records, assignments, tests, and fees.'],
     staff: ['Keep the school moving forward.', 'Open the workspaces assigned to your role.'],
     bursar: ['Finance office workspace.', 'Manage school fees, invoices, and payment records.'],
     registrar: ['School records workspace.', 'Maintain student, staff, class, and academic records.'],
-    admin: ['The school at a glance.', 'Manage people, operations, finance, content, and reports.']
   }[kind];
   const moduleSets: Record<typeof kind, DashboardModule[]> = {
     student: [['Academic records', '/student/records', 'REVIEW', 'See your grades and attendance.'], ['Student welfare', '/student/welfare', 'WELLBEING', 'Review your health updates and welfare records.'], ['Assignments', '/student/assignments', 'LEARNING', 'View work and submission status.'], ['CBT', '/student/cbt', 'ASSESSMENTS', 'Open tests and assessment history.'], ['Fees', '/student/fees', 'ACCOUNT', 'Review school fees and payments.'], ['Support desk', '/support', 'SCHOOL COMMUNITY', 'Send suggestions or raise a concern.']],
     staff: [['Attendance', '/staff/attendance', 'CLASSROOM', 'Open class registers and attendance.'], ['Assignments', '/staff/assignments', 'LEARNING', 'Manage learning tasks and submissions.'], ['Grades', '/staff/grades', 'RECORDS', 'Enter and review student grades.'], ['CBT', '/staff/cbt', 'ASSESSMENTS', 'Manage computer-based tests.']],
     bursar: [['Fee structures', '/bursar/fees', 'FINANCE', 'Configure approved school fees.'], ['Invoices', '/bursar/invoices', 'ACCOUNTS', 'Create and review student invoices.'], ['Payments', '/bursar/payments', 'RECONCILIATION', 'Review receipts and payment status.'], ['Inventory', '/operations/inventory', 'ASSETS', 'Track school assets and supplies.'], ['Maintenance', '/operations/maintenance', 'FACILITIES', 'Submit and follow repair requests.']],
     registrar: [['Students', '/registrar/students', 'ENROLMENT', 'Maintain student records.'], ['Staff', '/registrar/staff', 'PEOPLE', 'Maintain staff profiles.'], ['Classes', '/registrar/classes', 'ACADEMICS', 'Review classes and assignments.'], ['Academic records', '/registrar/records', 'RECORDS', 'Manage school academic records.'], ['Maintenance', '/operations/maintenance', 'FACILITIES', 'Submit and follow repair requests.']],
-    admin: [['Spreadsheet Center', '/admin/imports', 'PEOPLE', 'Download templates and open student, staff, parent, and guardian import workflows.'], ['Student profiles', '/admin/student-profiles', 'PEOPLE', 'Browse classes, student progress, fees, and school contacts.'], ['Student enrollment', '/admin/students', 'PEOPLE', 'Enroll students into the school roster.'], ['Users & roles', '/admin/users', 'PEOPLE', 'Manage accounts and access.'], ['Admissions inquiries', '/admin/admissions', 'PEOPLE', 'Review prospective families and follow-up.'], ['Guardian contacts', '/admin/guardians', 'PEOPLE', 'Review and update student guardian contacts.'], ['Attendance pulse', '/admin/attendance', 'OPERATIONS', 'Review daily class attendance and absence alerts.'], ['Absence notifications', '/admin/attendance-notifications', 'ATTENDANCE FOLLOW-UP', 'Configure notification channels and review delivery outcomes.'], ['Staff clock-in log', '/operations/staff-attendance', 'STAFF OPERATIONS', 'Monitor active shifts and recent arrivals.'], ['Staff clock settings', '/admin/staff-clock-settings', 'STAFF OPERATIONS', 'Enable staff clock-in and configure automatic clock-out.'], ['Health log', '/admin/welfare/health', 'STUDENT WELFARE', 'Review protected clinic records.'], ['Conduct & commendations', '/admin/welfare/conduct', 'STUDENT WELFARE', 'Review behavior and recognition records.'], ['Support desk', '/support', 'OPERATIONS', 'Review, assign, and resolve community submissions.'], ['Inventory', '/operations/inventory', 'ASSETS', 'Track school property, stock, and usage.'], ['Maintenance', '/operations/maintenance', 'FACILITIES', 'Approve repairs and record costs.'], ['Academics', '/admin/academics', 'LEARNING', 'Open classes, subjects, and school years.'], ['Finance', '/admin/finance', 'OPERATIONS', 'Review fees and payment records.'], ['Reports', '/admin/reports', 'INSIGHTS', 'Open school reporting tools.']]
   };
-  const modules = kind === 'admin'
-    ? moduleSets.admin.filter(([, path]) => adminModuleAvailable(path, permissions))
-    : kind === 'bursar'
+  const modules = kind === 'bursar'
     ? moduleSets.bursar.filter(([, path]) => path.startsWith('/bursar/')
       ? permissions.includes('finance:read') || permissions.includes('finance:manage')
       : path === '/operations/inventory'
@@ -417,7 +390,7 @@ function DashboardPage({ kind, permissions = [] }: { kind: 'student' | 'staff' |
       ...(permissions.includes('records:publish') ? [['Report cards', '/staff/report-cards', 'ACADEMIC RECORDS', 'Review and publish student report cards.'] as DashboardModule] : [])
     ]
     : moduleSets[kind];
-  return <div className={`dashboard-grid${kind === 'admin' ? ' admin-dashboard-grid' : ''}`}><article className="dashboard-lead"><small>OVERVIEW</small><h2>{copy[0]}</h2><p>{copy[1]}</p></article>{kind !== 'student' && permissions.includes('staff:clock') && <div className="dashboard-wide"><MyStaffClockWorkspace compact /></div>}{kind === 'admin' && <div className="dashboard-wide"><AdminInteractiveOverview permissions={permissions} /></div>}{kind === 'admin' ? <nav className="admin-quick-actions" aria-label="Quick actions">{modules.filter(([, path]) => path !== '/admin/staff-clock-settings' || permissions.includes('staff:clock:manage')).map(([label, path, category]) => <Link key={path} to={path}><small>{category}</small><span>{label}</span><b aria-hidden="true">→</b></Link>)}</nav> : modules.map(([label, path, category, description]) => <Link className="dashboard-tile" key={path} to={path}><small>{category}</small><h3>{label}</h3><p>{description}</p><span className="tile-arrow" aria-hidden="true">→</span></Link>)}</div>;
+  return <div className="dashboard-grid"><article className="dashboard-lead"><small>OVERVIEW</small><h2>{copy[0]}</h2><p>{copy[1]}</p></article>{kind !== 'student' && permissions.includes('staff:clock') && <div className="dashboard-wide"><MyStaffClockWorkspace compact /></div>}{modules.map(([label, path, category, description]) => <Link className="dashboard-tile" key={path} to={path}><small>{category}</small><h3>{label}</h3><p>{description}</p><span className="tile-arrow" aria-hidden="true">→</span></Link>)}</div>;
 }
 function PlaceholderPage() { const location = useLocation(); const segments = location.pathname.split('/').filter(Boolean); const title = segments[segments.length - 1]?.replace(/-/g, ' ') ?? 'Workspace'; return <div className="empty-state"><small>WORKSPACE</small><h2>{title.replace(/\b\w/g, (letter) => letter.toUpperCase())}</h2><p className="muted">This module is connected to your role. Live records and actions will appear here as the module is configured.</p></div>; }
 

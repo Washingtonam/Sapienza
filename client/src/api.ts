@@ -1209,3 +1209,24 @@ export function myCbtResults() {
 export function cbtExamResults(examId: string) {
   return request<{ results: Array<{ _id: string; studentId?: { _id: string; userId?: { firstName: string; lastName: string } }; score?: number; maxScore?: number; percentage?: number; status?: string }> }>(`/cbt/exams/${encodeURIComponent(examId)}/results`);
 }
+
+type InsightPoint = { _id: string; value: number; total?: number };
+type InsightTerm = { name: string; startsAt?: string; endsAt?: string };
+export type SchoolInsights = {
+  day: string;
+  year?: string;
+  term?: InsightTerm;
+  terms: InsightTerm[];
+  staff?: number;
+  invoices?: number;
+  payments?: number;
+  overdue?: { count: number; amount: number; oldest: string };
+  deadlines?: { _id: string; count: number }[];
+  events?: { title: string; publishAt: string }[];
+  activity?: { action: string; createdAt: string }[];
+  attendance?: InsightPoint[];
+  receipts?: InsightPoint[];
+  enrolments?: InsightPoint[];
+  performance?: { _id: string; name?: string; published: number; drafts: number; average: number | null }[];
+};
+export const schoolInsights = () => request<SchoolInsights>('/operations/school-insights');

@@ -1,3 +1,4 @@
+import { SchoolOverview, schoolDay as today } from './SchoolOverview';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -47,13 +48,8 @@ type PreviewAction =
 type PreviewRecord = { id: string; title: string; subtitle: string; status: string; details: string[]; history: string[]; action: PreviewAction; studentId?: string };
 type DashboardCard = { id: string; label: string; value: string; caption: string; href: string; preview?: PreviewKind };
 
-const today = () => {
-  const date = new Date();
-  date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
-  return date.toISOString().slice(0, 10);
-};
 const number = (value: number) => new Intl.NumberFormat().format(value);
-const money = (value: number) => new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(value);
+const money = (value: number) => '₦' + new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(value);
 const getName = (person: { firstName: string; lastName: string } | string | null | undefined) =>
   typeof person === 'string' ? person : person ? `${person.firstName} ${person.lastName}` : 'Unknown';
 const studentProfileHref = (studentId: string) => `/admin/student-profiles?studentId=${encodeURIComponent(studentId)}`;
@@ -83,7 +79,9 @@ function readCardOrder(cardIds: string[]) {
 export function AdminInteractiveOverview({ permissions }: { permissions: string[] }) {
   const [dashboard, setDashboard] = useState<AdminDashboard | null>(null);
   const [pulse, setPulse] = useState<AttendanceCommand | null>(null);
-  const [pulseDate, setPulseDate] = useState(today);
+  const [selectedDate, setPulseDate] = useState('');
+  const pulseDate = selectedDate || today();
+  const [current, setCurrent] = useState<AttendanceCommand | null>(null);
   const [enrolledClassesOnly, setEnrolledClassesOnly] = useState(true);
   const [attendancePage, setAttendancePage] = useState(0);
   const [pulseRefreshKey, setPulseRefreshKey] = useState(0);
@@ -110,6 +108,12 @@ export function AdminInteractiveOverview({ permissions }: { permissions: string[
   const canReadAttendance = can('records:read');
 
   useEffect(() => {
+    if (!canReadAttendance || pulseDate === today()) return;
+    let active = true;
+    attendanceCommand(today()).then(r => { if (active) setCurrent(r); }).catch(() => { if (active) setCurrent(null); });
+    return () => { active = false; };
+  }, [canReadAttendance, pulseDate, refreshKey]);
+  useEffect(() => {
     let active = true;
     if (!hasDashboardRef.current) setLoading(true);
     setError('');
@@ -127,7 +131,7 @@ export function AdminInteractiveOverview({ permissions }: { permissions: string[
     if (!canReadAttendance) { setPulse(null); return; }
     let active = true;
     attendanceCommand(pulseDate).then((result) => { if (active) setPulse(result); })
-      .catch((loadError) => { if (active) setError(loadErrorMessage(loadError, 'Unable to load today’s attendance pulse')); });
+      .catch((loadError) => { if (active) { setPulse(null); setError(loadErrorMessage(loadError, 'Unable to load attendance')); } });
     const timer = window.setInterval(() => setPulseRefreshKey((key) => key + 1), 30000);
     return () => { active = false; window.clearInterval(timer); };
   }, [canReadAttendance, pulseDate, pulseRefreshKey, refreshKey]);
@@ -163,12 +167,13 @@ export function AdminInteractiveOverview({ permissions }: { permissions: string[
     return () => document.removeEventListener('keydown', closeOnEscape);
   }, [selectedCard, activeRecord]);
 
+  const daily = pulseDate === today() ? pulse : current;
   const cards: DashboardCard[] = dashboard ? [
     ...(can('users:read') ? [{ id: 'people', label: 'People registers', value: 'Open', caption: 'Browse students and people by role', href: '/admin/registers' }] : []),
-    ...(can('records:read') ? [{ id: 'attendance', label: 'Today’s absentees', value: number(pulse?.absentStudents.length ?? 0), caption: 'Open attendance quick actions', href: '/admin/attendance', preview: 'attendance' as const }] : []),
+    ...(can('records:read') ? [{ id: 'attendance', label: 'Absences · ' + pulseDate, value: !pulse || pulse.classes.every(c => c.enrolled === c.counts.unmarked) ? '—' : number(pulse.absentStudents.length), caption: 'Open attendance quick actions', href: '/admin/attendance', preview: 'attendance' as const }] : []),
     ...(can('finance:read') ? [
       { id: 'collected', label: 'Collected', value: money(dashboard.finance.collected), caption: `Of ${money(dashboard.finance.billed)} billed`, href: '/admin/finance/payments', preview: 'payments' as const },
-      { id: 'outstanding', label: 'Outstanding', value: money(dashboard.finance.outstanding), caption: `${number(dashboard.invoices.reduce((total, invoice) => total + invoice.count, 0))} invoices`, href: '/admin/finance/invoices', preview: 'invoices' as const }
+      { id: 'outstanding', label: 'Outstanding', value: money(dashboard.finance.outstanding), caption: `${number(dashboard.invoices.filter(i => i.balance > 0).reduce((total, invoice) => total + invoice.count, 0))} invoices`, href: '/admin/finance/invoices', preview: 'invoices' as const }
     ] : []),
     ...(can('finance:read') ? [{ id: 'clearance', label: 'Invoice clearance', value: 'Review', caption: 'Review outstanding invoices and approvals', href: '/admin/finance', preview: 'invoices' as const }] : []),
     ...(can('welfare:health:read') || can('welfare:health:manage') ? [{ id: 'health', label: 'Recent clinic visits', value: 'View', caption: 'Open protected health log', href: '/admin/welfare/health', preview: 'health' as const }] : []),
@@ -377,6 +382,8 @@ export function AdminInteractiveOverview({ permissions }: { permissions: string[
 
   return <section className="admin-overview" aria-label="School overview">
     {error && <p className="overview-pulse-error" role="alert">{error}<button type="button" onClick={() => setRefreshKey((key) => key + 1)}>Retry</button></p>}
+    <SchoolOverview dashboard={dashboard} permissions={permissions} pulse={canReadAttendance && daily?.date === today() ? daily : null} refresh={refreshKey} />
+    <details className="so-panel" open={pinnedCards.length > 0}><summary>Quick views &amp; pinned tools</summary>
     <div className="overview-metrics">
       {orderedCards.map((card, index) => <article className={`overview-card${pinnedCards.includes(card.id) ? ' is-pinned' : ''}`} key={card.id}>
         <button className="overview-metric" type="button" onClick={() => void openCard(card)} aria-haspopup="dialog">
@@ -389,8 +396,9 @@ export function AdminInteractiveOverview({ permissions }: { permissions: string[
         </div>
       </article>)}
     </div>
+    </details>
     {canReadAttendance && <section className="overview-attendance-pulse" aria-label="Daily attendance pulse">
-      <header><div><small>LIVE CLASS MONITORING</small><h3>Daily attendance pulse</h3><p>Click an absent student to update their attendance without leaving this page.</p></div><div className="overview-pulse-controls"><label className="enrolled-classes-toggle"><input type="checkbox" checked={enrolledClassesOnly} onChange={(event) => { setEnrolledClassesOnly(event.target.checked); setAttendancePage(0); }} />Enrolled classes only</label><label>Date<input type="date" value={pulseDate} onChange={(event) => { setPulseDate(event.target.value); setAttendancePage(0); }} /></label></div></header>
+      <header><div><small>LIVE CLASS MONITORING</small><h3>Daily attendance pulse</h3><p>Click an absent student to update their attendance without leaving this page.</p></div><div className="overview-pulse-controls"><label className="enrolled-classes-toggle"><input type="checkbox" checked={enrolledClassesOnly} onChange={(event) => { setEnrolledClassesOnly(event.target.checked); setAttendancePage(0); }} />Enrolled classes only</label><label>Date<input type="date" value={pulseDate} onChange={(event) => { setPulse(null); setPulseDate(event.target.value); setAttendancePage(0); }} /></label></div></header>
       {pulse && <>
         <div className="overview-pulse-summary"><span><strong>{number(pulse.classes.reduce((total, item) => total + item.enrolled, 0))}</strong> Enrolled</span><span><strong>{number(pulse.classes.reduce((total, item) => total + item.counts.present, 0))}</strong> Present</span><span><strong>{number(pulse.absentStudents.length)}</strong> Absent</span><span><strong>{number(pulse.classes.reduce((total, item) => total + item.counts.unmarked, 0))}</strong> Unmarked</span></div>
         <div className="overview-pulse-table-wrap"><table className="overview-pulse-table"><thead><tr><th>Class</th><th>Enrolled</th><th>Present</th><th>Absent</th><th>Late</th><th>Excused</th><th>Unmarked</th></tr></thead><tbody>{visibleAttendanceClasses.map((item) => {
@@ -398,14 +406,14 @@ export function AdminInteractiveOverview({ permissions }: { permissions: string[
           return <tr key={item._id}><td>{can('academics:read') ? <Link className="overview-cell-action" to={`/admin/classes/${encodeURIComponent(item._id)}?date=${encodeURIComponent(pulse.date)}`}><strong>{item.name}</strong><small>{item.level}</small></Link> : <span>{item.name}<small>{item.level}</small></span>}</td><td>{item.enrolled}</td><td>{item.counts.present}</td><td>{item.counts.absent > 0 ? <button className="overview-count-action" type="button" aria-label={`View ${item.counts.absent} absent students in ${item.name}`} onClick={() => showAttendanceRows(absentInClass, `${item.name} absentees`)}>{item.counts.absent}</button> : item.counts.absent}</td><td>{item.counts.late}</td><td>{item.counts.excused}</td><td>{item.counts.unmarked}</td></tr>;
         })}</tbody></table>{!attendanceClasses.length && <p className="muted">{enrolledClassesOnly ? 'No enrolled classes are in the attendance scope.' : 'No classes are in the attendance scope.'}</p>}</div>
         {attendancePageCount > 1 && <footer className="overview-pulse-pagination"><span>Showing {attendancePage * attendancePageSize + 1}–{Math.min((attendancePage + 1) * attendancePageSize, attendanceClasses.length)} of {attendanceClasses.length} classes</span><div><button type="button" disabled={attendancePage === 0} onClick={() => setAttendancePage((page) => page - 1)}>Previous</button><span>Page {attendancePage + 1} of {attendancePageCount}</span><button type="button" disabled={attendancePage >= attendancePageCount - 1} onClick={() => setAttendancePage((page) => page + 1)}>Next</button></div></footer>}
-        {pulse.absentStudents.length > 0 && <div className="overview-absent-preview"><h4>Absent today</h4>{pulse.absentStudents.slice(0, 8).map((student) => <div className="overview-absent-row" key={student.studentId}>
+        {pulse.absentStudents.length > 0 && <div className="overview-absent-preview"><h4>Absent on {pulseDate}</h4>{pulse.absentStudents.slice(0, 8).map((student) => <div className="overview-absent-row" key={student.studentId}>
           <Link className="overview-student-profile-link" to={studentProfileHref(student.studentId)}><strong>{student.studentName}</strong></Link>
           <span>{student.className} · {student.admissionNumber}</span>
-          <button type="button" onClick={() => showAttendanceRows([student], 'Today’s absentees')}>Review <span aria-hidden="true">→</span></button>
+          <button type="button" onClick={() => showAttendanceRows([student], 'Recorded absences')}>Review <span aria-hidden="true">→</span></button>
         </div>)}</div>}
       </>}
     </section>}
-    {dashboard.attendance.length > 0 && <div className="overview-attendance"><div><small>ALL-TIME ATTENDANCE RECORDS</small><h3>Recorded status totals</h3></div><dl>{dashboard.attendance.map((item) => <div key={item._id}><dt>{item._id}</dt><dd>{number(item.count)}</dd></div>)}</dl></div>}
+    {canReadAttendance && dashboard.attendance.length > 0 && <div className="overview-attendance"><div><small>ALL-TIME ATTENDANCE RECORDS</small><h3>Recorded status totals</h3></div><dl>{dashboard.attendance.map((item) => <div key={item._id}><dt>{item._id}</dt><dd>{number(item.count)}</dd></div>)}</dl></div>}
     {selectedCard && <div className="quick-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) closeDrawer(); }}>
       <section className="quick-edit-modal" role="dialog" aria-modal="true" aria-labelledby="quick-drawer-title">
         <header><div><small>QUICK VIEW &amp; EDIT</small><h2 id="quick-drawer-title">{selectedCard.label}</h2><p>{selectedCard.caption}</p></div><button type="button" className="quick-drawer-close" onClick={closeDrawer} aria-label="Close modal">×</button></header>

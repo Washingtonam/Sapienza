@@ -1,3 +1,4 @@
+import { schoolInsights } from '../services/school-insights.js';
 import { Router } from 'express';
 import { z } from 'zod';
 import { authenticate, requirePermission } from '../middleware/auth.js';
@@ -133,6 +134,10 @@ router.post('/notifications', requirePermission('users:manage'), async (request:
     if (!recipient) { response.status(404).json({ error: 'Recipient not found' }); return; }
     response.status(201).json({ notification: await createNotification(input) });
   } catch (error) { next(error); }
+});
+
+router.get('/school-insights', requirePermission('reports:read'), async (request: AuthenticatedRequest, response, next) => {
+  try { response.json(await schoolInsights(request.user!)); } catch (error) { next(error); }
 });
 
 router.get('/dashboard', requirePermission('reports:read'), async (_request, response, next) => {
