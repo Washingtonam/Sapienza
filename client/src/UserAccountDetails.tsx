@@ -145,6 +145,7 @@ export function UserAccountDetails({ user: actor, canManage }: { user: SessionUs
     </div>
     <section className="staff-account-section account-security-actions">
       <header><small>SECURITY &amp; STATUS</small><h3>Account actions</h3></header>
+      {canEditAccount && !accountIsSuperAdmin && actor.id !== id && <Link to={'/admin/data-management?account=' + id}>Review linked records</Link>}
       <button type="button" disabled={!canEditAccount || saving} onClick={() => void resetPassword()}>{saving ? 'Working...' : 'Set new password'}</button>
       <button type="button" disabled={!canEditAccount || saving || account.status === 'archived'} onClick={() => void changeStatus(account.status === 'suspended' ? 'active' : 'suspended')}>{account.status === 'suspended' ? 'Reactivate account' : 'Suspend account'}</button>
       <button type="button" disabled={!canEditAccount || saving || account.status === 'archived'} onClick={() => void changeStatus('archived')}>Archive account</button>

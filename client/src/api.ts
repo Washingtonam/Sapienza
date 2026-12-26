@@ -1230,3 +1230,14 @@ export type SchoolInsights = {
   performance?: { _id: string; name?: string; published: number; drafts: number; average: number | null }[];
 };
 export const schoolInsights = () => request<SchoolInsights>('/operations/school-insights');
+
+type ManagedPerson = {id:string; name:string; code:string; kind:string; status:string; locked:boolean}
+export type RecordAction = 'archive'|'delete'|'reset'|'restore'|'purge'
+export type RecordSelection = {action:RecordAction; users?:string[]; groups?:string[]; batch?:string}
+type RecordImpact = {people:ManagedPerson[]; counts:Record<string,number>}
+export type RecordPreview = RecordImpact & {issues:string[];review:string;phrase:string}
+export type RecordDirectory = {root:boolean;test:boolean;people:ManagedPerson[];batches:(RecordImpact & {_id:string;createdAt:string;action:string;purgeAfter:string|null})[]}
+const managementPath='/admin/data-management'
+export const recordDirectory=()=>request<RecordDirectory>(managementPath)
+export const reviewRecords=(selection:RecordSelection)=>request<RecordPreview>(managementPath,{method:'POST',body:JSON.stringify(selection)})
+export const applyRecords=(selection:RecordSelection,review:string,confirmation:string)=>request<{done:true}>(managementPath,{method:'POST',body:JSON.stringify({...selection,review,confirmation})})

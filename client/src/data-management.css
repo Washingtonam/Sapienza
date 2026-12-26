@@ -1,0 +1,129 @@
+.dm {
+  max-width: 980px;
+  margin: auto;
+  color: #153f36;
+  overflow-wrap: anywhere;
+}
+.dm header,
+.dm article,
+.dm details {
+  padding: clamp(14px, 3vw, 26px);
+  border: 1px solid #d5e0dc;
+  border-radius: 14px;
+  background: white;
+}
+.dm header {
+  border-top: 5px solid #1c6753;
+}
+.dm h2,
+.dm h3,
+.dm p {
+  margin: 8px 0 14px;
+}
+.dm p,
+.dm label {
+  line-height: 1.55;
+  font-size: 14px;
+}
+.dm fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.dm legend {
+  position: absolute;
+  clip-path: inset(50%);
+}
+.dm nav,
+.dm-line,
+.dm label,
+.dm-counts {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 0;
+}
+.dm button,
+.dm select,
+.dm input:not([type='checkbox']) {
+  padding: 10px 14px;
+  border: 1px solid #b6cfc3;
+  border-radius: 8px;
+  background: white;
+  color: #144d3b;
+  font: inherit;
+  font-size: 14px;
+  max-width: 100%;
+  min-height: 42px;
+}
+.dm button,
+.dm summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.dm button:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+.dm button[aria-pressed='true'],
+.dm button:enabled:hover {
+  background: #115241;
+  color: white;
+}
+.dm .dm-danger,
+.dm .dm-danger:enabled:hover {
+  background: #932e24;
+  color: white;
+}
+.dm-list {
+  overflow: auto;
+  max-height: 42vh;
+}
+.dm-list label {
+  flex-wrap: nowrap;
+  border-bottom: 1px solid #e4ebe7;
+  padding: 12px 6px;
+}
+.dm-list label:hover {
+  background: #eef6f1;
+}
+.dm-list small {
+  display: block;
+  color: #48675f;
+}
+.dm-list b {
+  margin-left: auto;
+  font-size: 12px;
+}
+.dm input[type='checkbox'] {
+  accent-color: #14634a;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+.dm [role='alert'],
+.dm [role='status'],
+.dm-counts li {
+  padding: 12px;
+  border-radius: 8px;
+  background: #e6f4eb;
+  color: #164b37;
+  list-style: none;
+}
+.dm [role='alert'] {
+  color: #852813;
+  background: #fff0df;
+}
+.dm details {
+  margin: 12px 0;
+}
+
+@media (max-width: 700px) {
+  .dm {
+    padding-top: 74px;
+    padding-bottom: 80px;
+  }
+  .dm .dm-line > button { flex: 1 1 130px; }
+}
