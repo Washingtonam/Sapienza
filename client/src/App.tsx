@@ -1,3 +1,4 @@
+import { Platform } from './Platform';
 import { AdminMenu } from './AdminMenu';
 import { DataManagement } from './DataManagement';
 import { createContext, useContext, useEffect, useState } from 'react';
@@ -63,7 +64,7 @@ function homeFor(user: SessionUser) {
 function PublicLayout({ user, settings, schoolLogo, onLogout }: { user: SessionUser | null; settings: SchoolSettings; schoolLogo: SchoolLogo | null; onLogout: () => void }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const closeMenu = () => setMenuOpen(false);
-  return <main className="page-shell"><nav className="site-nav"><Link className="brand" to="/" onClick={closeMenu}>{schoolLogo && <img className="school-brand-logo" src={schoolLogo.url} alt={schoolLogo.altText} />}<span className="site-brand-copy"><strong>{settings.schoolName}</strong><span>{settings.tagline}</span></span></Link><button className="nav-toggle" type="button" aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'} aria-expanded={menuOpen} aria-controls="public-navigation" onClick={() => setMenuOpen((open) => !open)}><span aria-hidden="true">{menuOpen ? '×' : '☰'}</span></button><div className="site-menu" id="public-navigation" hidden={!menuOpen}><Link to="/" onClick={closeMenu}>Home</Link><Link to="/explore" onClick={closeMenu}>Explore</Link><Link to="/alumni" onClick={closeMenu}>Alumni</Link><Link to="/#portals" onClick={closeMenu}>Portals</Link><Link to="/admissions" onClick={closeMenu}>Admissions</Link><div className="nav-actions">{user ? <><Link to={homeFor(user)} onClick={closeMenu}>Open portal</Link><button onClick={() => { closeMenu(); onLogout(); }}>Sign out</button></> : <Link to="/login" onClick={closeMenu}>Sign in</Link>}</div></div></nav><Outlet /></main>;
+  return <main className="page-shell"><nav className="site-nav"><Link className="brand" to="/school" onClick={closeMenu}>{schoolLogo && <img className="school-brand-logo" src={schoolLogo.url} alt={schoolLogo.altText} />}<span className="site-brand-copy"><strong>{settings.schoolName}</strong><span>{settings.tagline}</span></span></Link><button className="nav-toggle" type="button" aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'} aria-expanded={menuOpen} aria-controls="public-navigation" onClick={() => setMenuOpen((open) => !open)}><span aria-hidden="true">{menuOpen ? '×' : '☰'}</span></button><div className="site-menu" id="public-navigation" hidden={!menuOpen}><Link to="/school" onClick={closeMenu}>Home</Link><Link to="/explore" onClick={closeMenu}>Explore</Link><Link to="/alumni" onClick={closeMenu}>Alumni</Link><Link to="/school#portals" onClick={closeMenu}>Portals</Link><Link to="/admissions" onClick={closeMenu}>Admissions</Link><div className="nav-actions">{user ? <><Link to={homeFor(user)} onClick={closeMenu}>Open portal</Link><button onClick={() => { closeMenu(); onLogout(); }}>Sign out</button></> : <Link to="/login" onClick={closeMenu}>Sign in</Link>}</div></div></nav><Outlet /></main>;
 }
 
 function Landing({ user, settings }: { user: SessionUser | null; settings: SchoolSettings }) {
@@ -80,9 +81,10 @@ function Landing({ user, settings }: { user: SessionUser | null; settings: Schoo
 }
 
 function AuthPage({ onAuthenticated }: { onAuthenticated: (user: SessionUser) => void }) {
+  const [schoolCode, setSchoolCode] = useState('');
   const navigate = useNavigate(); const [identifier, setIdentifier] = useState(''); const [password, setPassword] = useState(''); const [error, setError] = useState(''); const [loading, setLoading] = useState(false);
-  async function submit(event: React.FormEvent) { event.preventDefault(); setLoading(true); setError(''); try { const result = await login(identifier, password); localStorage.setItem('sapienza.token', result.token); const session = await currentUser(); onAuthenticated(session.user); navigate(homeFor(session.user)); } catch (authError) { setError(authError instanceof Error ? authError.message : 'Unable to continue'); } finally { setLoading(false); } }
-  return <div className="auth-page"><form className="login-panel" onSubmit={submit}><small>SCHOOL PORTAL</small><h2>Sign in to continue.</h2><label>Email or student login code<input type="text" autoComplete="username" value={identifier} onChange={(event) => setIdentifier(event.target.value)} required /></label><label>Password<input type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required /></label>{error && <p className="form-error">{error}</p>}<button className="primary" disabled={loading}>{loading ? 'Please wait...' : 'Sign in'}</button></form></div>;
+  async function submit(event: React.FormEvent) { event.preventDefault(); setLoading(true); setError(''); try { const result = await login(identifier, password, schoolCode.trim() || undefined); localStorage.setItem('sapienza.token', result.token); const session = await currentUser(); onAuthenticated(session.user); navigate(homeFor(session.user)); } catch (authError) { setError(authError instanceof Error ? authError.message : 'Unable to continue'); } finally { setLoading(false); } }
+  return <div className="auth-page"><form className="login-panel" onSubmit={submit}><small>SCHOOL PORTAL</small><h2>Sign in to continue.</h2><label>School code (optional)<input placeholder="Leave blank for the original school" maxLength={32} autoCapitalize="characters" value={schoolCode} onChange={(event) => setSchoolCode(event.target.value)} /></label><label>Email or student login code<input type="text" autoComplete="username" value={identifier} onChange={(event) => setIdentifier(event.target.value)} required /></label><label>Password<input type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required /></label>{error && <p className="form-error">{error}</p>}<button className="primary" disabled={loading}>{loading ? 'Please wait...' : 'Sign in'}</button></form></div>;
 }
 
 function PasswordChangeWorkspace({ onChanged }: { onChanged: () => void }) {
@@ -369,6 +371,8 @@ function DashboardPage({ kind, permissions = [] }: { kind: 'student' | 'staff' |
 function PlaceholderPage() { const location = useLocation(); const segments = location.pathname.split('/').filter(Boolean); const title = segments[segments.length - 1]?.replace(/-/g, ' ') ?? 'Workspace'; return <div className="empty-state"><small>WORKSPACE</small><h2>{title.replace(/\b\w/g, (letter) => letter.toUpperCase())}</h2><p className="muted">This module is connected to your role. Live records and actions will appear here as the module is configured.</p></div>; }
 
 export function App() {
+  const { pathname } = useLocation();
+  const platform = ['/', '/login'].includes(pathname.toLowerCase().replace(/[/]+$/, '') || '/');
   const [user, setUser] = useState<SessionUser | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [officeMode, setOfficeMode] = useState(() => localStorage.getItem('sapienza.officeMode') ?? '');
@@ -400,11 +404,16 @@ export function App() {
   };
 
   useEffect(() => {
+    if (platform) return;
     currentSchoolSettings().then(({ settings: nextSettings }) => setSettings(nextSettings)).catch(() => undefined);
     publicMedia().then(({ media }) => setSchoolLogo(media.find((asset) => asset.key === 'school.logo') ?? null)).catch(() => undefined);
-  }, []);
+  }, [platform]);
 
   useEffect(() => {
+    if (platform) {
+      document.querySelector('#school-favicon')?.remove();
+      return;
+    }
     if (!schoolLogo) return;
     let favicon = document.querySelector<HTMLLinkElement>('link#school-favicon');
     if (!favicon) {
@@ -415,10 +424,16 @@ export function App() {
       document.head.append(favicon);
     }
     favicon.href = schoolLogo.url;
-  }, [schoolLogo]);
+  }, [schoolLogo, platform]);
 
   useEffect(() => {
     const root = document.documentElement;
+    if (platform) {
+      document.title = 'Marthington SMS | School Management System';
+      delete root.dataset.schoolTheme;
+      for (const key of Object.keys(settings.palette)) root.style.removeProperty('--color-' + key);
+      return;
+    }
     document.title = `${settings.schoolName} | School Portal`;
     root.dataset.schoolTheme = settings.themePreset;
     root.style.setProperty('--color-primary', settings.palette.primary);
@@ -427,7 +442,7 @@ export function App() {
     root.style.setProperty('--color-background', settings.palette.background);
     root.style.setProperty('--color-text', settings.palette.text);
     root.style.setProperty('--color-muted', settings.palette.muted);
-  }, [settings]);
+  }, [settings, platform]);
 
   useEffect(() => {
     let active = true;
@@ -454,13 +469,17 @@ export function App() {
   }, []);
 
   return <OfficeModeContext.Provider value={{ mode: officeMode, setMode: changeOfficeMode }}><SchoolSettingsContext.Provider value={settings}><Routes>
+    <Route element={<Platform destination={user ? homeFor(user) : '/login'} />}>
+      <Route path="/" element={null} />
+      <Route path="/login" element={<AuthPage onAuthenticated={acceptAuthenticatedUser} />} />
+    </Route>
     <Route element={<PublicLayout user={user} settings={settings} schoolLogo={schoolLogo} onLogout={() => { localStorage.removeItem('sapienza.token'); localStorage.removeItem('sapienza.officeMode'); setOfficeMode(''); setUser(null); }} />}>
-      <Route path="/" element={<Landing user={user} settings={settings} />} />
+      <Route path="/school" element={<Landing user={user} settings={settings} />} />
       <Route path="/explore" element={<ExploreDirectory />} />
       <Route path="/explore/:slug" element={<ExplorePage />} />
       <Route path="/alumni" element={<AlumniPage />} />
       <Route path="/admissions" element={<PublicAdmissionsPage />} />
-      <Route path="/login" element={<AuthPage onAuthenticated={acceptAuthenticatedUser} />} />
+
       <Route path="/register" element={<Navigate to="/login" replace />} />
     </Route>
     <Route element={<ProtectedRoute user={user} schoolLogo={schoolLogo} authReady={authReady} />}>

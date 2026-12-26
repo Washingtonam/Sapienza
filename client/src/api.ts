@@ -581,8 +581,8 @@ export function myWelfareRecords() {
   return request<MyWelfareRecords>('/welfare/mine');
 }
 
-export function login(identifier: string, password: string) {
-  return request<{ token: string; user: SessionUser }>('/auth/login', { method: 'POST', body: JSON.stringify({ identifier, password }) });
+export function login(identifier: string, password: string, schoolCode?: string) {
+  return request<{ token: string; user: SessionUser }>('/auth/login', { method: 'POST', body: JSON.stringify({ identifier, password, schoolCode }) });
 }
 
 export function changePassword(currentPassword: string, newPassword: string) {

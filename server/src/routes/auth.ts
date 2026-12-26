@@ -1,3 +1,4 @@
+import { resolveSchool } from '../config/school.js';
 import { Router } from 'express';
 import { timingSafeEqual } from 'node:crypto';
 import bcrypt from 'bcryptjs';
@@ -13,7 +14,7 @@ import type { AuthenticatedRequest } from '../types/auth.js';
 
 const router = Router();
 const credentialsSchema = z.object({ email: z.string().email(), password: z.string().min(8) });
-const loginSchema = z.object({ identifier: z.string().trim().min(1), password: z.string().min(8) });
+const loginSchema = z.object({ schoolCode: z.string().max(32).optional(), identifier: z.string().trim().min(1), password: z.string().min(8) });
 const registrationSchema = credentialsSchema.extend({ firstName: z.string().min(1), lastName: z.string().min(1), setupKey: z.string().min(1) });
 
 export function isInitialAdminSetupKeyValid(candidate: string, configured: string | undefined) {
@@ -69,6 +70,10 @@ router.post('/register', async (request, response, next) => {
 router.post('/login', async (request, response, next) => {
   try {
     const input = loginSchema.parse(request.body);
+    if (!resolveSchool(input.schoolCode)) {
+      response.status(401).json({ error: 'Invalid credentials' });
+      return;
+    }
     const identifier = input.identifier.trim();
     const user = await User.findOne({ $or: [{ email: identifier.toLowerCase() }, { loginCode: identifier.toUpperCase() }] }).select('+passwordHash');
     if (!user || user.status !== 'active' || !(await bcrypt.compare(input.password, user.passwordHash))) {

@@ -137,3 +137,37 @@ Use **People & access → Data management** in your own administrator workspace.
 - Pause onboarding, imports, scheduled work and payments during cleanup. Take a verified off-site database backup first. Each transaction also saves a server-only recovery snapshot in schoolRecoveryBatches before removing rows. Protect it like the source collections, including credentials and sensitive records. Batches over 11 MB are rejected. Recovery restores the batch together and rejects identifier collisions, missing parent records and reassigned classes. Check enrolment, fee totals and class teachers after the operation.
 - Permanent deletion removes that recovery copy only. Audit logs, historical references in shared records, provider records, existing backups and externally stored files remain. This is not a full privacy erasure tool.
 - Run the integration suite with RECORD_TEST_PORT set to a disposable local MongoDB replica set port. The suite creates and drops its own randomly named test database.
+
+## Marthington SMS rollout — first school only
+
+The existing MONGODB_URI remains dedicated to school-0001 (STP001).
+No collection changes or backfill are needed for this release. The public
+platform is at / and /login. The original site remains at /school with
+its existing public admissions, content and alumni routes.
+
+The school code selects the only supported school before account lookup.
+Omitted codes and older signed sessions belong to the original school only.
+A school code is public and conveys no privileges. Existing super_admin
+accounts administer one school and have no platform authority.
+
+### Before adding another school
+
+- Keep one codebase. Prefer one logical MongoDB database per school because
+  the 44 model files assume one connection, user identifiers have global
+  unique indexes and data-management.ts uses raw collections and transactions.
+  Do not add a second code to the resolver against the same connection.
+- Create a separate registry of immutable IDs, codes, status and internal
+  database mappings. Bind models and transactions to the resolved connection.
+  Reject unknown or disabled schools and mismatches with verified token claims.
+  Retire unscoped tokens and blank-code login before opening registration.
+- Bind school settings, public forms, media, payment callbacks, notifications,
+  role sync, scheduled clock-out, exports and maintenance scripts to a school.
+  Clear school-specific browser state on switch. Separate platform credentials
+  and audit support access.
+- Check hosting limits, MongoDB permissions and connection budgets. Restore
+  a verified backup into staging and test two schools with identical usernames.
+  Verify reads, updates, reports, file access, bulk deletion and background jobs
+  cannot cross schools. Confirm counts and restore procedures before cutover.
+
+For rollback of this initial release, redeploy the previous web and API builds.
+The unchanged database and extra signed claim remain compatible with them.

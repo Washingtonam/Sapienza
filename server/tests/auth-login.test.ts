@@ -20,6 +20,16 @@ describe('login access tokens', () => {
     vi.clearAllMocks();
   });
 
+  it('rejects unknown schools before querying accounts', async () => {
+    const app = express();
+    app.use(express.json());
+    app.use('/auth', authRouter);
+    await request(app).post('/auth/login').send({
+      schoolCode: 'OTHER', identifier: 'staff@example.org', password: 'password'
+    }).expect(401);
+    expect(mocks.findOne).not.toHaveBeenCalled();
+  });
+
   it('uses the account auth version so a password-reset login is not immediately expired', async () => {
     const user = {
       id: 'user-1',
