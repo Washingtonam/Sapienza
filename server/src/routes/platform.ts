@@ -16,7 +16,7 @@ const router = Router();
 router.get('/config', (_, res) => {
   res
     .set('Cache-Control', 'no-store')
-    .json({ schoolCodeRequired: multipleSchools(), directoryVersion: 1 });
+    .json({ schoolCodeRequired: multipleSchools(), directoryVersion: 1, schoolSetup: true });
 });
 
 router.use(ownerAuth);

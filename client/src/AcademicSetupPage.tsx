@@ -1,8 +1,14 @@
+import { createSchoolSubject } from './api';
+import {useLocation} from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import { assignClassTeacher, createSchoolClass, createSchoolTerm, createSchoolYear, createTeachingAssignment, deleteSchoolClass, deleteSchoolTerm, deleteSchoolYear, deleteTeachingAssignment, schoolClasses, schoolSubjects, schoolTeachers, schoolTerms, schoolYears, teachingAssignments, updateSchoolClass, updateSchoolTerm, updateSchoolYear, type SchoolClass, type SchoolSubject, type SchoolTerm, type SchoolYear, type TeacherStaff, type TeachingAssignmentRecord } from './api';
 import './class-assignment.css';
 
 export function AcademicSetupPage() {
+  const {hash}=useLocation();
+  useEffect(()=>{if(hash==='#classes'||hash==='#subjects')document.getElementById(hash.slice(1))?.scrollIntoView({block:'center'})},[hash]);
+  const [subjectName,setSubjectName]=useState('');
+  const [subjectCode,setSubjectCode]=useState('');
   const [years, setYears] = useState<SchoolYear[]>([]);
   const [terms, setTerms] = useState<SchoolTerm[]>([]);
   const [classes, setClasses] = useState<SchoolClass[]>([]);
@@ -50,7 +56,7 @@ export function AcademicSetupPage() {
       setTeachers(teacherData.teachers);
       setSubjects(subjectData.subjects);
       setTeachingAssignmentsList(assignmentData.assignments);
-      setSelectedYear((current) => current || yearData.schoolYears[0]?._id || '');
+      setSelectedYear((current) => current || yearData.schoolYears.find(y=>y.status==='active')?._id || yearData.schoolYears[0]?._id || '');
     }).catch((loadError) => { if (active) setError(loadError instanceof Error ? loadError.message : 'Unable to load academic setup'); });
     return () => { active = false; };
   }, [reloadKey]);
@@ -139,7 +145,7 @@ export function AcademicSetupPage() {
         </li>)}</ul>
       </section>
 
-      <section className="academic-panel academic-panel-wide">
+      <section id="classes" className="academic-panel academic-panel-wide">
         <header><small>03 / CLASS LEVELS</small><h2>Add a class</h2></header>
         <form className="academic-class-form" onSubmit={(event) => submit(event, async () => {
           if (!selectedYear) throw new Error('Create or select a school year first');
@@ -164,8 +170,24 @@ export function AcademicSetupPage() {
           </li>;
         })}</ul>
       </section>
+      <section id="subjects" className="academic-panel">
+        <header><small>04 / SUBJECTS</small><h2>Add a subject</h2></header>
+        <form onSubmit={event=>submit(event,async()=>{
+          const code=subjectCode.trim().toUpperCase();
+          if(!subjectName.trim()||!code)throw new Error('Enter a subject name and code.');
+          if(subjects.some(s=>s.code===code))throw new Error('This subject code is already in use.');
+          await createSchoolSubject(subjectName.trim(),code);
+          setSubjectName('');setSubjectCode('');
+        })}>
+        <label>Subject name<input required value={subjectName} onChange={e=>setSubjectName(e.target.value)} placeholder="Mathematics"/></label>
+        <label>Subject code<input required value={subjectCode} onChange={e=>setSubjectCode(e.target.value)} placeholder="MTH"/></label>
+        {error && hash==='#subjects' && <p role="alert">{error}</p>}
+        <button className="primary" disabled={busy}>Add subject</button>
+        </form>
+        <details><summary>Saved subjects ({subjects.length})</summary><ul>{subjects.map(s=><li key={s._id}>{s.name} · {s.code}</li>)}</ul></details>
+      </section>
       <section className="academic-panel academic-panel-wide">
-        <header><small>04 / TEACHING ACCESS</small><h2>Assign class subjects</h2></header>
+        <header><small>05 / TEACHING ACCESS</small><h2>Assign class subjects</h2></header>
         <p className="muted">Teachers can access records and assessments only for the class and subject assignments listed here. Class teachers retain class-register access for their assigned class.</p>
         <form className="academic-class-form" onSubmit={(event) => submit(event, async () => {
           if (!assignmentStaffId || !assignmentClassId || !assignmentSubjectId) throw new Error('Select a teacher, class, and subject');

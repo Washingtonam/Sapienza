@@ -1278,3 +1278,9 @@ export async function ownerRequest<T>(path:string,body?:object,token?:string):Pr
  if(!response.ok)throw new Error(data.error || 'Unable to reach the platform. Try again.');
  return data as T;
 }
+
+export type SetupProfile = Record<'schoolName'|'tagline'|'schoolType'|'contactEmail'|'contactPhone'|'address',string>;
+export type SetupProgress = {code:string;profile:SetupProfile;year:string;done:Record<'account'|'profile'|'calendar'|'classes'|'subjects'|'staff'|'fees'|'students',boolean>};
+export const setupProgress=()=>request<SetupProgress>('/admin/setup');
+export const saveSetupProfile=(profile:SetupProfile)=>request('/admin/setup/profile',{method:'PUT',body:JSON.stringify(profile)});
+export const createSchoolSubject=(name:string,code:string)=>request('/academics/subjects',{method:'POST',body:JSON.stringify({name,code})});

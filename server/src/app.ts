@@ -1,3 +1,4 @@
+import setupRoutes from './routes/setup.js';
 import { refreshDirectory } from './services/directory.js';
 import platformRoutes from './routes/platform.js';
 import { schoolScope } from './middleware/school.js';
@@ -32,6 +33,7 @@ app.use('/api/platform', platformRoutes);
 app.use('/api', schoolScope);
 app.use('/api/auth', authRoutes);
 app.use('/api/admin/data-management',dataManagement);
+app.use('/api/admin/setup',setupRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/academics', academicRoutes);
 app.use('/api/records', recordRoutes);

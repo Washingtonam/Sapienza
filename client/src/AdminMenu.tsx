@@ -5,6 +5,7 @@ import './admin-menu.css';
 type Item = [string, string];
 type Props = { groups: [string, Item[]][]; expanded: boolean; setExpanded: (open: boolean) => void };
 const icons: Record<string, string> = {
+  'School setup':'M4 4h16v16H4z M8 12l3 3 6-7',
   Dashboard: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
   'Attendance pulse': 'M9 4H5v17h14V4h-4 M9 2h6v4H9z M8 13l3 3 5-6',
   Finance: 'M3 7h18v13H3z M3 7V5l14-3v5 M21 11h-6v5h6 M17 13.5h.1',
@@ -40,6 +41,7 @@ const aliases: Record<string, string> = {
   '/admin/data-management': 'delete remove archive restore recovery reset recycle bin student staff',
   '/admin/users': 'permissions access accounts passwords',
   '/admin/imports': 'upload import excel bulk',
+  '/admin/setup': 'onboarding school profile contacts getting started',
   '/admin/academics': 'classes terms subjects school year',
   '/admin/students': 'enrolment register students',
   '/admin/guardians': 'parents',

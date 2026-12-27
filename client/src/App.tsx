@@ -1,3 +1,4 @@
+import { SchoolSetup } from './SchoolSetup';
 import { Owner } from './Owner';
 import { schoolCodeRequired } from './api';
 import { Platform } from './Platform';
@@ -125,6 +126,7 @@ function AuthenticatedLayout({ user, schoolLogo }: { user: SessionUser; schoolLo
   const officeModeState = useContext(OfficeModeContext);
   const navigate = useNavigate();
   const location = useLocation();
+  useEffect(() => { if(location.state?.setup && location.hash === "#add-staff") document.getElementById("add-staff")?.scrollIntoView(); }, [location]);
   const [menuOpen, setMenuOpen] = useState(() => window.matchMedia('(min-width: 701px)').matches);
   const [passwordChanged, setPasswordChanged] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -144,7 +146,7 @@ function AuthenticatedLayout({ user, schoolLogo }: { user: SessionUser; schoolLo
   const canReadAcademics = permissions.includes('academics:read');
   const canEnrollStudents = permissions.includes('academics:enroll');
   const links = admin
-    ? [['Dashboard', '/admin'], ...(canReadAcademics ? [['Student profiles', '/admin/student-profiles']] : []), ...(canEnrollStudents ? [['Student enrollment', '/admin/students']] : []), ...(canUseSpreadsheetCenter(permissions) ? [['Spreadsheet Center', '/admin/imports']] : []), ...(permissions.includes('users:read') ? [['Registers', '/admin/registers'], ['Staff contacts', '/admin/staff-contacts'], ['Users & roles', '/admin/users'], ...(!user.officeMode && permissions.includes('users:manage') ? [['Data management','/admin/data-management']] : [])] : []), ...(permissions.includes('audit:read') ? [['Audit trail', '/admin/audit-logs']] : []), ...(permissions.includes('records:publish') ? [['Report cards', '/admin/report-cards']] : []), ...(permissions.includes('records:read') ? [['Attendance pulse', '/admin/attendance']] : []), ...(permissions.includes('attendance:notifications:manage') ? [['Absence notifications', '/admin/attendance-notifications']] : []), ...(permissions.includes('welfare:health:read') || permissions.includes('welfare:health:manage') ? [['Health & sickbay', '/admin/welfare/health']] : []), ...(permissions.includes('welfare:conduct:read') || permissions.includes('welfare:conduct:manage') ? [['Conduct & commendations', '/admin/welfare/conduct']] : []), ...(permissions.includes('staff:clock:manage') ? [['Staff clock settings', '/admin/staff-clock-settings']] : []), ...(canManageAcademics ? [['Academics', '/admin/academics']] : []), ...(permissions.includes('finance:read') || permissions.includes('finance:manage') ? [['Finance', '/admin/finance']] : []), ...(roles.includes('super_admin') ? [['School bank details', '/admin/finance/bank-account']] : []), ...(permissions.includes('finance:gating:manage') ? [['Result clearance', '/admin/finance/gating']] : []), ...(permissions.includes('reports:read') ? [['Reports', '/admin/reports']] : [])]
+    ? [['Dashboard', '/admin'], ...(!user.officeMode && permissions.includes('users:manage') ? [['School setup','/admin/setup']] : []), ...(canReadAcademics ? [['Student profiles', '/admin/student-profiles']] : []), ...(canEnrollStudents ? [['Student enrollment', '/admin/students']] : []), ...(canUseSpreadsheetCenter(permissions) ? [['Spreadsheet Center', '/admin/imports']] : []), ...(permissions.includes('users:read') ? [['Registers', '/admin/registers'], ['Staff contacts', '/admin/staff-contacts'], ['Users & roles', '/admin/users'], ...(!user.officeMode && permissions.includes('users:manage') ? [['Data management','/admin/data-management']] : [])] : []), ...(permissions.includes('audit:read') ? [['Audit trail', '/admin/audit-logs']] : []), ...(permissions.includes('records:publish') ? [['Report cards', '/admin/report-cards']] : []), ...(permissions.includes('records:read') ? [['Attendance pulse', '/admin/attendance']] : []), ...(permissions.includes('attendance:notifications:manage') ? [['Absence notifications', '/admin/attendance-notifications']] : []), ...(permissions.includes('welfare:health:read') || permissions.includes('welfare:health:manage') ? [['Health & sickbay', '/admin/welfare/health']] : []), ...(permissions.includes('welfare:conduct:read') || permissions.includes('welfare:conduct:manage') ? [['Conduct & commendations', '/admin/welfare/conduct']] : []), ...(permissions.includes('staff:clock:manage') ? [['Staff clock settings', '/admin/staff-clock-settings']] : []), ...(canManageAcademics ? [['Academics', '/admin/academics']] : []), ...(permissions.includes('finance:read') || permissions.includes('finance:manage') ? [['Finance', '/admin/finance']] : []), ...(roles.includes('super_admin') ? [['School bank details', '/admin/finance/bank-account']] : []), ...(permissions.includes('finance:gating:manage') ? [['Result clearance', '/admin/finance/gating']] : []), ...(permissions.includes('reports:read') ? [['Reports', '/admin/reports']] : [])]
     : bursar ? [['Dashboard', '/bursar'], ...(permissions.includes('finance:read') || permissions.includes('finance:manage') ? [['Fee structures', '/bursar/fees'], ['Invoices', '/bursar/invoices'], ['Payments', '/bursar/payments']] : [])]
       : registrar ? [['Dashboard', '/registrar'], ['Students', '/registrar/students'], ['Staff', '/registrar/staff'], ['Classes', '/registrar/classes'], ['Academic records', '/registrar/records']]
         : staff ? [['Dashboard', '/staff'], ...(permissions.includes('records:read') ? [['Attendance', '/staff/attendance'], ['Attendance pulse', '/staff/attendance-command'], ['Assignments', '/staff/assignments'], ['Grades', '/staff/grades']] : []), ...(permissions.includes('finance:invoice:submit') ? [['Student invoices', '/staff/finance/invoices']] : []), ...(permissions.includes('attendance:notifications:manage') ? [['Absence notifications', '/staff/attendance-notifications']] : []), ...(permissions.includes('records:publish') ? [['Report cards', '/staff/report-cards']] : []), ...(permissions.includes('cbt:read') ? [['CBT', '/staff/cbt']] : [])]
@@ -229,7 +231,7 @@ function AuthenticatedLayout({ user, schoolLogo }: { user: SessionUser; schoolLo
   };
   const officeLabel = (name: string) => officeLabels[name] ?? name.replace(/_/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
   const navGroups: Array<[string, string[]]> = [
-    ['Daily', ['/admin','/admin/attendance','/admin/finance','/admin/reports']],
+    ['Daily', ['/admin','/admin/setup','/admin/attendance','/admin/finance','/admin/reports']],
     ['Students & families', ['/admin/student-profiles','/admin/students','/admin/admissions','/admin/guardians']],
     ['Staff & registers', ['/admin/staff-contacts','/admin/registers','/operations/staff-attendance','/operations/time-clock']],
     ['Academics', ['/admin/academics','/admin/report-cards','/admin/attendance-notifications']],
@@ -310,6 +312,7 @@ function AuthenticatedLayout({ user, schoolLogo }: { user: SessionUser; schoolLo
       </header>
       <fieldset className="portal-workspace-controls" disabled={Boolean(user.officeMode)}>
         {user.officeMode && <legend>Read-only office preview</legend>}
+        {admin && location.state?.setup && <Link className="guide-return" to="/admin/setup">← Return to school setup</Link>}
         <Outlet />
       </fieldset>
     </section>
@@ -586,7 +589,10 @@ export function App() {
       <Route path="/registrar/*" element={<PlaceholderPage />} />
     </Route>
     <Route element={<ProtectedRoute user={user} roles={['admin', 'super_admin']} schoolLogo={schoolLogo} authReady={authReady} />}>
-      <Route path="/admin" element={<DashboardPage kind="admin" permissions={permissionNames(user)} />} />
+      <Route path="/admin" element={<>{!user?.officeMode && permissionNames(user).includes('users:manage') && <SchoolSetup compact permissions={permissionNames(user)} />}<DashboardPage kind="admin" permissions={permissionNames(user)} /></>} />
+      <Route element={<PermissionGate user={user} permission="users:manage" />}>
+        <Route path="/admin/setup" element={user?.officeMode ? <Navigate to="/admin" replace/> : <SchoolSetup permissions={permissionNames(user)} onSave={({schoolName,tagline})=>setSettings(current=>({...current,schoolName,tagline}))}/>} />
+      </Route>
       <Route element={<PermissionGate user={user} permission="users:manage" />}><Route path="/admin/data-management" element={<DataManagement />} /></Route>
       <Route element={<PermissionGate user={user} permission="staff:clock:manage" />}>
         <Route path="/admin/staff-clock-settings" element={<StaffClockSettingsWorkspace />} />

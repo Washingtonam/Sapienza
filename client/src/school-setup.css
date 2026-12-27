@@ -1,0 +1,170 @@
+.school-guide {
+  max-width: 960px;
+  margin: 0 auto 24px;
+  color: #183e35;
+  grid-column: 1/-1;
+  overflow-wrap: anywhere;
+}
+.school-guide.guide-mini {
+  max-width: none;
+  margin: 0 0 16px;
+}
+.school-guide .guide-top,
+.guide-row,
+.guide-meter {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.school-guide .guide-top {
+  padding: 24px;
+  background: #104f41;
+  color: white;
+  border-radius: 16px;
+  flex-wrap: wrap;
+}
+.school-guide.guide-mini .guide-top {
+  padding: 16px 20px;
+}
+.guide-top > div,
+.guide-row > div {
+  flex: 1;
+  min-width: 0;
+}
+.school-guide .guide-top h2 {
+  font: 650 22px/1.25 system-ui;
+  color: white;
+  margin: 6px 0;
+}
+.school-guide.guide-mini h2 {
+  font-size: 17px;
+}
+.school-guide .guide-top small,
+.school-guide .guide-top p {
+  color: #d4f0e4;
+}
+.school-guide p {
+  font: 14px/1.45 system-ui;
+  color: #516861;
+  margin: 10px 0;
+}
+.guide-meter {
+  max-width: 420px;
+  font-size: 13px;
+}
+.guide-meter progress {
+  accent-color: #96e2bd;
+  flex: 1;
+  min-width: 0;
+  height: 10px;
+  border: 0;
+  background: #ffffff40;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.guide-meter progress::-webkit-progress-bar {
+  background: transparent;
+}
+.guide-meter progress::-webkit-progress-value {
+  background: #96e2bd;
+  border-radius: 8px;
+}
+.school-guide :is(a, button),
+.guide-return {
+  display: inline-block;
+  font: 600 14px system-ui;
+  letter-spacing: normal;
+  text-transform: none;
+  border: 0;
+  border-radius: 9px;
+  padding: 10px 14px;
+  color: #125343;
+  background: #e8f4ec;
+  text-decoration: none;
+  cursor: pointer;
+}
+.school-guide :is(a, button):hover,
+.guide-return:hover {
+  background: #c9ebd6;
+}
+.guide-return {
+  margin-bottom: 14px;
+}
+.guide-step {
+  background: white;
+  border: 1px solid #dce6e1;
+  border-radius: 12px;
+  margin: 9px 0;
+  padding: 16px;
+}
+.guide-next {
+  border-color: #248566;
+  box-shadow: inset 4px 0 #248566;
+}
+.guide-row > span {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  color: #48665c;
+  background: #eff3f2;
+  font-weight: bold;
+}
+.guide-row > span.guide-done,
+.school-guide form button {
+  background: #125343;
+  color: white;
+}
+.guide-row p {
+  margin: 4px 0 0;
+}
+.school-guide form {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  padding: 16px 0 0;
+}
+.school-guide label {
+  display: grid;
+  gap: 6px;
+  font: 600 14px system-ui;
+  min-width: 0;
+}
+.school-guide input {
+  min-width: 0;
+  width: 100%;
+  border: 1px solid #bbcfc6;
+  background: white;
+  color: #19392e;
+  border-radius: 8px;
+  padding: 12px;
+  font: 16px system-ui;
+}
+.school-guide form button:hover {
+  background: #083d31;
+}
+.school-guide [role='alert'] {
+  grid-column: 1/-1;
+  color: #a0301e;
+}
+@media (max-width: 620px) {
+  .school-guide form {
+    grid-template-columns: 1fr;
+  }
+  .guide-row {
+    display: grid;
+    grid-template-columns: 32px 1fr;
+    gap: 10px;
+  }
+  .guide-row > :nth-child(3) {
+    grid-column: 2;
+    justify-self: start;
+  }
+  .guide-top > div {
+    flex-basis: 100%;
+  }
+  .school-guide .guide-top {
+    padding: 16px;
+  }
+}

@@ -79,6 +79,7 @@ const paletteSchema = new Schema({
 }, { _id: false });
 
 const schoolSettingsSchema = new Schema({
+  schoolType:String,contactEmail:String,contactPhone:String,address:String,
   themePreset: { type: String, enum: Object.keys(themePresets), default: defaultSchoolSettings.themePreset },
   schoolName: { type: String, default: defaultSchoolSettings.schoolName, trim: true },
   tagline: { type: String, default: defaultSchoolSettings.tagline, trim: true },
