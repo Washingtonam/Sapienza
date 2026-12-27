@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { Schema, model } from 'mongoose';
+import { Schema } from 'mongoose';
+import { model } from '../config/school.js';
 
 const ticketEventSchema = new Schema({
   type: { type: String, enum: ['submitted', 'assigned', 'status_changed', 'note'], required: true },

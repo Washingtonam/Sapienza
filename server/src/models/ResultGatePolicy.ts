@@ -1,4 +1,5 @@
-import { Schema, model } from 'mongoose';
+import { Schema } from 'mongoose';
+import { model } from '../config/school.js';
 
 const ruleSchema = new Schema({
   scope: { type: String, enum: ['global', 'class', 'category', 'class_category'], required: true },

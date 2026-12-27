@@ -1,4 +1,5 @@
-import { Schema, model } from 'mongoose';
+import { Schema } from 'mongoose';
+import { model } from '../config/school.js';
 
 const inquiryEventSchema = new Schema({
   type: { type: String, enum: ['submitted', 'status_changed', 'note'], required: true },

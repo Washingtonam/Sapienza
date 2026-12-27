@@ -1,4 +1,5 @@
-import { Schema, model } from 'mongoose';
+import { Schema } from 'mongoose';
+import { model } from '../config/school.js';
 
 const aiUsageSchema = new Schema({
   requestId: { type: String, required: true, unique: true },

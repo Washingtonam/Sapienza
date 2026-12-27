@@ -1,3 +1,4 @@
+import { currentSchool, originalSchool } from '../config/school.js';
 import { Router } from 'express';
 import { z } from 'zod';
 import { createHash } from 'node:crypto';
@@ -118,7 +119,7 @@ router.post('/media/upload-signature', authenticate, requirePermission('media:ma
     return;
   }
   const timestamp = Math.floor(Date.now() / 1000);
-  const folder = 'sapienza-school';
+  const folder = currentSchool() === originalSchool ? 'sapienza-school' : 'sms/' + currentSchool().id;
   const signature = createHash('sha1').update(`folder=${folder}&timestamp=${timestamp}${apiSecret}`).digest('hex');
   response.json({ cloudName, apiKey, timestamp, folder, signature });
 });

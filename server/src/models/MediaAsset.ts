@@ -1,4 +1,5 @@
-import { Schema, model } from 'mongoose';
+import { Schema } from 'mongoose';
+import { model } from '../config/school.js';
 
 const mediaAssetSchema = new Schema({
   key: { type: String, required: true, trim: true },

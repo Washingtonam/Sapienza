@@ -1,4 +1,5 @@
-import { Schema, model } from 'mongoose';
+import { Schema } from 'mongoose';
+import { model } from '../config/school.js';
 
 const notificationDeliverySchema = new Schema({
   dedupeKey: { type: String, required: true, unique: true },

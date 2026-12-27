@@ -1,3 +1,5 @@
+import { Owner } from './Owner';
+import { schoolCodeRequired } from './api';
 import { Platform } from './Platform';
 import { AdminMenu } from './AdminMenu';
 import { DataManagement } from './DataManagement';
@@ -81,10 +83,12 @@ function Landing({ user, settings }: { user: SessionUser | null; settings: Schoo
 }
 
 function AuthPage({ onAuthenticated }: { onAuthenticated: (user: SessionUser) => void }) {
+  const [requiredCode, setRequiredCode] = useState(false);
+  useEffect(() => { schoolCodeRequired().then(setRequiredCode).catch(() => undefined); }, []);
   const [schoolCode, setSchoolCode] = useState('');
-  const navigate = useNavigate(); const [identifier, setIdentifier] = useState(''); const [password, setPassword] = useState(''); const [error, setError] = useState(''); const [loading, setLoading] = useState(false);
-  async function submit(event: React.FormEvent) { event.preventDefault(); setLoading(true); setError(''); try { const result = await login(identifier, password, schoolCode.trim() || undefined); localStorage.setItem('sapienza.token', result.token); const session = await currentUser(); onAuthenticated(session.user); navigate(homeFor(session.user)); } catch (authError) { setError(authError instanceof Error ? authError.message : 'Unable to continue'); } finally { setLoading(false); } }
-  return <div className="auth-page"><form className="login-panel" onSubmit={submit}><small>SCHOOL PORTAL</small><h2>Sign in to continue.</h2><label>School code (optional)<input placeholder="Leave blank for the original school" maxLength={32} autoCapitalize="characters" value={schoolCode} onChange={(event) => setSchoolCode(event.target.value)} /></label><label>Email or student login code<input type="text" autoComplete="username" value={identifier} onChange={(event) => setIdentifier(event.target.value)} required /></label><label>Password<input type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required /></label>{error && <p className="form-error">{error}</p>}<button className="primary" disabled={loading}>{loading ? 'Please wait...' : 'Sign in'}</button></form></div>;
+  const [identifier, setIdentifier] = useState(''); const [password, setPassword] = useState(''); const [error, setError] = useState(''); const [loading, setLoading] = useState(false);
+  async function submit(event: React.FormEvent) { event.preventDefault(); setLoading(true); setError(''); try { const result = await login(identifier, password, schoolCode.trim() || undefined); localStorage.setItem('sapienza.token', result.token); const session = await currentUser(); onAuthenticated(session.user); window.location.replace(homeFor(session.user)); } catch (authError) { setError(authError instanceof Error ? authError.message : 'Unable to continue'); } finally { setLoading(false); } }
+  return <div className="auth-page"><form className="login-panel" onSubmit={submit}><small>SCHOOL PORTAL</small><h2>Sign in to continue.</h2><label>School code{requiredCode ? '' : ' (optional)'}<input required={requiredCode} placeholder={requiredCode ? 'Enter your school code' : 'Leave blank for the original school'} maxLength={32} autoCapitalize="characters" value={schoolCode} onChange={(event) => setSchoolCode(event.target.value)} /></label><label>Email or student login code<input type="text" autoComplete="username" value={identifier} onChange={(event) => setIdentifier(event.target.value)} required /></label><label>Password<input type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required /></label>{error && <p className="form-error">{error}</p>}<button className="primary" disabled={loading}>{loading ? 'Please wait...' : 'Sign in'}</button></form></div>;
 }
 
 function PasswordChangeWorkspace({ onChanged }: { onChanged: () => void }) {
@@ -372,7 +376,7 @@ function PlaceholderPage() { const location = useLocation(); const segments = lo
 
 export function App() {
   const { pathname } = useLocation();
-  const platform = ['/', '/login'].includes(pathname.toLowerCase().replace(/[/]+$/, '') || '/');
+  const platform = ['/', '/login', '/platform'].includes(pathname.toLowerCase().replace(/[/]+$/, '') || '/');
   const [user, setUser] = useState<SessionUser | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [officeMode, setOfficeMode] = useState(() => localStorage.getItem('sapienza.officeMode') ?? '');
@@ -405,9 +409,18 @@ export function App() {
 
   useEffect(() => {
     if (platform) return;
-    currentSchoolSettings().then(({ settings: nextSettings }) => setSettings(nextSettings)).catch(() => undefined);
-    publicMedia().then(({ media }) => setSchoolLogo(media.find((asset) => asset.key === 'school.logo') ?? null)).catch(() => undefined);
+    let active = true;
+    currentSchoolSettings().then(({ settings: nextSettings }) => active && setSettings(nextSettings)).catch(() => undefined);
+    publicMedia().then(({ media }) => active && setSchoolLogo(media.find((asset) => asset.key === 'school.logo') ?? null)).catch(() => undefined);
+    return () => { active = false; };
   }, [platform]);
+  useEffect(() => {
+    function onStorage(e: StorageEvent) {
+      if (!e.key || e.key === 'sapienza.token') window.location.reload();
+    }
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
 
   useEffect(() => {
     if (platform) {
@@ -469,6 +482,7 @@ export function App() {
   }, []);
 
   return <OfficeModeContext.Provider value={{ mode: officeMode, setMode: changeOfficeMode }}><SchoolSettingsContext.Provider value={settings}><Routes>
+    <Route path="/platform" element={<Owner />} />
     <Route element={<Platform destination={user ? homeFor(user) : '/login'} />}>
       <Route path="/" element={null} />
       <Route path="/login" element={<AuthPage onAuthenticated={acceptAuthenticatedUser} />} />

@@ -1,4 +1,5 @@
-import { Schema, model } from 'mongoose';
+import { Schema } from 'mongoose';
+import { model } from '../config/school.js';
 
 const auditLogSchema = new Schema({
   actorId: { type: Schema.Types.ObjectId, ref: 'User' },

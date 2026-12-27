@@ -1,4 +1,4 @@
-import { resolveSchool } from '../config/school.js';
+import { currentSchool, originalSchool, resolveSchool } from '../config/school.js';
 import { Router } from 'express';
 import { timingSafeEqual } from 'node:crypto';
 import bcrypt from 'bcryptjs';
@@ -30,6 +30,10 @@ async function getOrCreateRole(name: string) {
 
 router.post('/register', async (request, response, next) => {
   try {
+    if (currentSchool() !== originalSchool) {
+      response.status(403).json({error:'School provisioning required'});
+      return;
+    }
     const input = registrationSchema.parse(request.body);
     if (!isInitialAdminSetupKeyValid(input.setupKey, env.INITIAL_ADMIN_SETUP_KEY)) {
       response.status(403).json({ error: 'Initial administrator setup is unavailable or the setup key is invalid' });
@@ -70,7 +74,7 @@ router.post('/register', async (request, response, next) => {
 router.post('/login', async (request, response, next) => {
   try {
     const input = loginSchema.parse(request.body);
-    if (!resolveSchool(input.schoolCode)) {
+    if (resolveSchool(input.schoolCode)?.id !== currentSchool().id) {
       response.status(401).json({ error: 'Invalid credentials' });
       return;
     }

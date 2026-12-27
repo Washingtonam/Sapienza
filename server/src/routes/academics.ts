@@ -1,3 +1,4 @@
+import { currentSchool, originalSchool } from '../config/school.js';
 import { Router } from 'express';
 import { createHash, randomBytes } from 'node:crypto';
 import { Types } from 'mongoose';
@@ -1039,7 +1040,7 @@ router.post('/students/:id/photo-upload-signature', requirePermission('academics
       return;
     }
     const timestamp = Math.floor(Date.now() / 1000);
-    const folder = 'sapienza-school/student-photos';
+    const folder = studentPhotoFolder();
     const publicId = `${student.id}-${randomBytes(16).toString('hex')}`;
     const signature = createHash('sha1').update(`allowed_formats=jpg,png,webp&folder=${folder}&public_id=${publicId}&timestamp=${timestamp}${apiSecret}`).digest('hex');
     response.json({ cloudName, apiKey, timestamp, folder, publicId, signature });
@@ -1053,7 +1054,7 @@ router.patch('/students/:id/photo', requirePermission('academics:manage'), async
     if (!cloudName || !apiKey || !apiSecret) { response.status(503).json({ error: 'Student photo uploads are not configured' }); return; }
     const student = await Student.findById(request.params.id).select('photoUrl photoPublicId');
     if (!student) { response.status(404).json({ error: 'Student not found' }); return; }
-    if (!input.publicId.startsWith(`sapienza-school/student-photos/${student.id}-`)) {
+    if (!input.publicId.startsWith(`${studentPhotoFolder()}/${student.id}-`)) {
       response.status(400).json({ error: 'This photo upload was not signed for the selected student' });
       return;
     }
@@ -1248,3 +1249,8 @@ router.patch('/guardians/:id', requirePermission('guardians:manage'), async (req
 });
 
 export default router;
+
+function studentPhotoFolder() {
+  const school = currentSchool();
+  return 'sapienza-school/student-photos' + (school === originalSchool ? '' : '/' + school.id);
+}

@@ -1,4 +1,5 @@
-import { Schema, model } from 'mongoose';
+import { Schema } from 'mongoose';
+import { model } from '../config/school.js';
 
 const stockMovementSchema = new Schema({
   quantityChange: { type: Number, required: true },

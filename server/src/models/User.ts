@@ -1,4 +1,5 @@
-import { Schema, model } from 'mongoose';
+import { Schema } from 'mongoose';
+import { model } from '../config/school.js';
 
 const userSchema = new Schema({
   email: { type: String, required: true, unique: true, lowercase: true, trim: true },

@@ -1,4 +1,5 @@
-import { Schema, model } from 'mongoose';
+import { Schema } from 'mongoose';
+import { model } from '../config/school.js';
 
 const maintenanceEventSchema = new Schema({
   action: { type: String, enum: ['submitted', 'status_changed', 'assigned', 'updated'], required: true },

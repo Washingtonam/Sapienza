@@ -1,3 +1,5 @@
+import platformRoutes from './routes/platform.js';
+import { schoolScope } from './middleware/school.js';
 import dataManagement from './routes/data-management.js';
 import express from 'express';
 import cors from 'cors';
@@ -24,6 +26,8 @@ app.use(helmet());
 app.use(cors({ origin: env.CLIENT_ORIGIN }));
 app.use(express.json({ limit: '1mb' }));
 app.get('/health', (_request, response) => response.json({ status: 'ok' }));
+app.use('/api/platform', platformRoutes);
+app.use('/api', schoolScope);
 app.use('/api/auth', authRoutes);
 app.use('/api/admin/data-management',dataManagement);
 app.use('/api/admin', adminRoutes);

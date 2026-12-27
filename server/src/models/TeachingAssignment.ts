@@ -1,4 +1,5 @@
-import { Schema, model } from 'mongoose';
+import { Schema } from 'mongoose';
+import { model } from '../config/school.js';
 
 const teachingAssignmentSchema = new Schema({
   staffId: { type: Schema.Types.ObjectId, ref: 'Staff', required: true },

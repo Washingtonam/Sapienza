@@ -1,3 +1,4 @@
+import { schoolConnection } from '../config/school.js';
 import { Router } from 'express';
 import mongoose, { type ClientSession } from 'mongoose';
 import { env } from '../config/env.js';
@@ -33,9 +34,9 @@ type Input = z.infer<typeof input>;
 type Row = mongoose.mongo.WithId<mongoose.mongo.Document>;
 type Snapshot = Record<string, Row[]>;
 const oid = (v: string) => new mongoose.Types.ObjectId(v);
-const db = () => mongoose.connection.db!;
+const db = () => schoolConnection().db!;
 const bin = () => db().collection('schoolRecoveryBatches');
-const collection = (name: string) => db().collection(mongoose.model(name).collection.name);
+const collection = (name: string) => db().collection(schoolConnection().model(name).collection.name);
 const testMode = () => process.env.SCHOOL_DATA_MODE === 'test';
 class Conflict extends Error {}
 function check(value: unknown, message: string): asserts value {
@@ -288,7 +289,7 @@ router.post('/', async (req: AuthenticatedRequest, res, next) => {
       recovery ? !!i.batch && !i.users.length : !i.batch && !!(i.users.length || i.groups.length),
       'Choose records or a recovery batch.',
     );
-    const result = await mongoose.connection.transaction(
+    const result = await schoolConnection().transaction(
       async (s) => {
         const batch = i.batch ? await bin().findOne({ _id: oid(i.batch) }, { session: s }) : null;
         if (recovery) {

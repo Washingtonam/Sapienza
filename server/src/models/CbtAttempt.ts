@@ -1,4 +1,5 @@
-import { Schema, model } from 'mongoose';
+import { Schema } from 'mongoose';
+import { model } from '../config/school.js';
 
 const cbtAttemptSchema = new Schema({
   examId: { type: Schema.Types.ObjectId, ref: 'CbtExam', required: true },

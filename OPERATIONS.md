@@ -138,36 +138,47 @@ Use **People & access → Data management** in your own administrator workspace.
 - Permanent deletion removes that recovery copy only. Audit logs, historical references in shared records, provider records, existing backups and externally stored files remain. This is not a full privacy erasure tool.
 - Run the integration suite with RECORD_TEST_PORT set to a disposable local MongoDB replica set port. The suite creates and drops its own randomly named test database.
 
-## Marthington SMS rollout — first school only
+## Marthington SMS school isolation
 
-The existing MONGODB_URI remains dedicated to school-0001 (STP001).
-No collection changes or backfill are needed for this release. The public
-platform is at / and /login. The original site remains at /school with
-its existing public admissions, content and alumni routes.
+The original database in MONGODB_URI belongs to school-0001 (STP001).
+Leave SMS_SCHOOLS unset in production during validation. Existing logins
+can omit the code while only the original school is active. The platform
+is at /, the school portal at /login and the original public site at /school.
 
-The school code selects the only supported school before account lookup.
-Omitted codes and older signed sessions belong to the original school only.
-A school code is public and conveys no privileges. Existing super_admin
-accounts administer one school and have no platform authority.
+### Owner overview
 
-### Before adding another school
+Set SMS_OWNER_KEY on the API service to a unique secret generated with
+`openssl rand -hex 32` and store it in the owner's password manager.
+Never put it in a VITE variable, commit, URL, or chat. Redeploy the API,
+then open /platform. Enter the key to fetch aggregate record counts.
+The browser clears the input and locks the view after five minutes.
+Rotate the key on Render to revoke access. School admin tokens cannot
+access the overview. No setup key or owner key is created automatically.
 
-- Keep one codebase. Prefer one logical MongoDB database per school because
-  the 44 model files assume one connection, user identifiers have global
-  unique indexes and data-management.ts uses raw collections and transactions.
-  Do not add a second code to the resolver against the same connection.
-- Create a separate registry of immutable IDs, codes, status and internal
-  database mappings. Bind models and transactions to the resolved connection.
-  Reject unknown or disabled schools and mismatches with verified token claims.
-  Retire unscoped tokens and blank-code login before opening registration.
-- Bind school settings, public forms, media, payment callbacks, notifications,
-  role sync, scheduled clock-out, exports and maintenance scripts to a school.
-  Clear school-specific browser state on switch. Separate platform credentials
-  and audit support access.
-- Check hosting limits, MongoDB permissions and connection budgets. Restore
-  a verified backup into staging and test two schools with identical usernames.
-  Verify reads, updates, reports, file access, bulk deletion and background jobs
-  cannot cross schools. Confirm counts and restore procedures before cutover.
+### Staging validation
 
-For rollback of this initial release, redeploy the previous web and API builds.
-The unchanged database and extra signed claim remain compatible with them.
+Use an isolated cluster with a restored backup and a dedicated second
+database. SMS_SCHOOLS is a JSON array of additional mappings, for example
+
+    [{"id":"school-0002","code":"DEMO02","database":"sms_demo02","active":true}]
+
+Keep IDs and databases permanently paired. The API validates uniqueness
+and binds models to a separate database per active entry. Restart after
+changes. Scope requests by verified session and scheduled jobs by school
+ID. Import model from config/school in new models. Use schoolConnection()
+for native collections and transactions. Scripts using the default connection
+target the original database only. Never run a demo seed against production.
+
+With two active schools all sign-ins require codes and unscoped legacy
+sessions expire. The registry does not create administrator accounts.
+Anonymous school routes remain for the first school. Additional schools
+cannot use its payment or absence webhook credentials. Provision separate
+integrations and public routing before onboarding. Test uploads, exports,
+notifications, recovery and role restrictions in staging. Confirm database
+permissions, hosting limits, backup restoration and browser sign-out.
+
+Run the server suite with RECORD_TEST_PORT pointing to a disposable local
+MongoDB replica set to include isolation and recovery tests. To roll back
+this initial deployment before onboarding, restore the previous builds.
+After adding schools, keep scoped token validation in place and mark
+additional mappings inactive to suspend access.

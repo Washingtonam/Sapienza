@@ -1241,3 +1241,20 @@ const managementPath='/admin/data-management'
 export const recordDirectory=()=>request<RecordDirectory>(managementPath)
 export const reviewRecords=(selection:RecordSelection)=>request<RecordPreview>(managementPath,{method:'POST',body:JSON.stringify(selection)})
 export const applyRecords=(selection:RecordSelection,review:string,confirmation:string)=>request<{done:true}>(managementPath,{method:'POST',body:JSON.stringify({...selection,review,confirmation})})
+
+export type SchoolSummary = { code: string; name: string; students: number; staff: number };
+
+export async function platformOverview(key: string): Promise<SchoolSummary[]> {
+  const response = await fetch(API_URL + '/platform/overview', {
+    method: 'POST', cache: 'no-store', redirect: 'error',
+    headers: { Authorization: 'Bearer ' + key }
+  });
+  const data = await response.json();
+  if (!response.ok || !Array.isArray(data.schools)) throw new Error(data.error || 'Overview unavailable');
+  return data.schools;
+}
+
+export async function schoolCodeRequired(): Promise<boolean> {
+  const response = await fetch(API_URL + '/platform/config', { cache:'no-store' });
+  return (await response.json()).schoolCodeRequired === true;
+}

@@ -1,3 +1,4 @@
+import { currentSchool, originalSchool } from '../config/school.js';
 import { env } from '../config/env.js';
 
 export type NotificationChannel = 'in_app' | 'email' | 'sms';
@@ -11,6 +12,7 @@ export async function sendAbsenceWebhook(input: {
   fetcher?: typeof fetch;
   provider?: { url?: string; token?: string };
 }): Promise<WebhookOutcome> {
+  if (currentSchool() !== originalSchool) return { status:'skipped', outcome:'provider_not_configured' };
   const url = input.provider?.url ?? (input.channel === 'email' ? env.ABSENCE_EMAIL_WEBHOOK_URL : env.ABSENCE_SMS_WEBHOOK_URL);
   const token = input.provider?.token ?? (input.channel === 'email' ? env.ABSENCE_EMAIL_WEBHOOK_TOKEN : env.ABSENCE_SMS_WEBHOOK_TOKEN);
   if (!url || !token) return { status: 'skipped', outcome: 'provider_not_configured' };

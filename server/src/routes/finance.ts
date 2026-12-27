@@ -1,3 +1,4 @@
+import { currentSchool, originalSchool } from '../config/school.js';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { Router } from 'express';
 import type { NextFunction, Response } from 'express';
@@ -295,6 +296,10 @@ router.get('/my-invoice-submissions', authenticate, requirePermission('finance:i
 });
 
 router.post('/payments/initialize', authenticate, async (request: AuthenticatedRequest, response, next) => {
+  if (currentSchool() !== originalSchool) {
+    response.status(503).json({error:'Payment provider not configured for this school'});
+    return;
+  }
   try {
     const input = initializePaymentInput.parse(request.body);
     const invoice = await Invoice.findById(input.invoiceId).populate({ path: 'studentId', select: 'userId' }).lean();
@@ -368,6 +373,10 @@ router.post('/payments/initialize', authenticate, async (request: AuthenticatedR
 });
 
 router.post('/payments/verify', authenticate, async (request: AuthenticatedRequest, response, next) => {
+  if (currentSchool() !== originalSchool) {
+    response.status(503).json({error:'Payment provider not configured for this school'});
+    return;
+  }
   try {
     const input = verifyPaymentInput.parse(request.body);
     const payment = await Payment.findOne({ transactionReference: input.reference });
@@ -511,6 +520,10 @@ router.patch('/invoices/:id/approval', authenticate, requirePermission('finance:
 });
 
 router.post('/payments', authenticate, async (request: AuthenticatedRequest, response, next) => {
+  if (currentSchool() !== originalSchool) {
+    response.status(503).json({error:'Payment provider not configured for this school'});
+    return;
+  }
   try {
     const input = paymentInput.parse(request.body);
     const invoice = await Invoice.findById(input.invoiceId).select('studentId balance status');
@@ -658,6 +671,10 @@ router.patch('/payments/:id/approval', authenticate, requirePermission('finance:
 });
 
 router.post('/webhooks/payment', async (request, response, next) => {
+  if (currentSchool() !== originalSchool) {
+    response.status(503).json({error:'Payment provider not configured for this school'});
+    return;
+  }
   try {
     const rawPayload = JSON.stringify(request.body);
     if (!verifyWebhookSignature(rawPayload, request.header('x-webhook-signature'))) { response.status(401).json({ error: 'Invalid webhook signature' }); return; }

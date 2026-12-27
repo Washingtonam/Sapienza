@@ -1,4 +1,5 @@
-import { Schema, model } from 'mongoose';
+import { Schema } from 'mongoose';
+import { model } from '../config/school.js';
 
 const assessmentSchema = new Schema({
   title: { type: String, required: true, trim: true },
