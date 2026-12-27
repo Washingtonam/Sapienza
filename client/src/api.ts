@@ -1267,3 +1267,14 @@ export async function manageSchool(key:string, action:'schools'|'status', input:
   });
   if (!response.ok) throw new Error((await response.json()).error || 'Unable to save changes');
 }
+
+export async function ownerRequest<T>(path:string,body?:object,token?:string):Promise<T>{
+ const response=await fetch(API_URL+'/platform/'+path,{
+ method:body?'POST':'GET',cache:'no-store',redirect:'error',
+ headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},
+ body:body?JSON.stringify(body):undefined
+ });
+ const data=await response.json().catch(()=>({}));
+ if(!response.ok)throw new Error(data.error || 'Unable to reach the platform. Try again.');
+ return data as T;
+}

@@ -232,3 +232,8 @@
     justify-self: start;
   }
 }
+.owner-users{grid-column:1/-1;min-width:0}
+.owner-users>div{display:grid;grid-template-columns:1fr 1.4fr 1fr;gap:10px;border-top:1px solid #d4dfd6;padding:12px 0;font-size:14px}
+.owner-summary article button{margin:4px}
+.sms .login-panel{min-width:0;overflow-wrap:anywhere}
+@media(max-width:680px){.owner-users>div{grid-template-columns:1fr;gap:2px}}

@@ -10,7 +10,7 @@ describe.skipIf(!process.env.RECORD_TEST_PORT)(
   () => {
     it('provisions an isolated school and permanently invalidates suspended sessions', async () => {
       const db = 'owner_test_' + new Types.ObjectId();
-      const key = 'b'.repeat(64);
+      let key = 'b'.repeat(64);
       const previous = process.env.SMS_OWNER_KEY;
       const fixed = process.env.SMS_SCHOOLS;
       process.env.SMS_SCHOOLS = '[]';
@@ -28,13 +28,11 @@ describe.skipIf(!process.env.RECORD_TEST_PORT)(
           .post('/api/platform/' + action)
           .set('Authorization', 'Bearer ' + key);
       const login = () =>
-        request(app)
-          .post('/api/auth/login')
-          .send({
-            schoolCode: data.code,
-            identifier: data.email,
-            password: data.password,
-          });
+        request(app).post('/api/auth/login').send({
+          schoolCode: data.code,
+          identifier: data.email,
+          password: data.password,
+        });
       const me = (token: string) =>
         request(app)
           .get('/api/auth/me')
@@ -49,6 +47,16 @@ describe.skipIf(!process.env.RECORD_TEST_PORT)(
             '?directConnection=true',
         );
         await startDirectory();
+        key = (
+          await request(app)
+            .post('/api/platform/access/setup')
+            .send({
+              email: 'owner@example.org',
+              password: 'different-test-password',
+              proof: key,
+            })
+            .expect(200)
+        ).body.token;
         await request(app).post('/api/platform/schools').send(data).expect(401);
         await owner('schools')
           .send({ ...data, code: 'STP001' })

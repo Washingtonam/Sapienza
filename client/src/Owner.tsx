@@ -1,14 +1,87 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { manageSchool, platformOverview, type SchoolSummary } from './api';
+import {
+  ownerRequest,
+  manageSchool,
+  platformOverview,
+  type SchoolSummary,
+} from './api';
+
+type Mode = 'setup' | 'login' | 'recover' | 'unavailable' | 'loading';
+type Session = {
+  token: string;
+  email: string;
+  expiresAt: string;
+  recoveryCode?: string;
+};
+type Accounts = {
+  more: boolean;
+  users: { name: string; email: string; status: string; roles: string[] }[];
+};
+
+function AccountList({ code, token }: { code: string; token: string }) {
+  const [page, setPage] = useState(0);
+  const [data, setData] = useState<Accounts>();
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let active = true;
+    setData(undefined);
+    setError('');
+    ownerRequest<Accounts>('accounts', { code, page }, token)
+      .then((d) => {
+        if (active) setData(d);
+      })
+      .catch((e) => {
+        if (active) setError(e.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, [code, page, token]);
+  return (
+    <section className="owner-users">
+      <h3>School accounts · {code}</h3>
+      {error ||
+        (!data
+          ? 'Loading…'
+          : !data.users.length
+            ? 'No accounts found.'
+            : data.users.map((u) => (
+                <div key={u.email}>
+                  <strong>{u.name}</strong>
+                  <span>{u.email}</span>
+                  <span>
+                    {u.roles.join(', ')} · {u.status}
+                  </span>
+                </div>
+              )))}
+      {page > 0 && <button onClick={() => setPage(page - 1)}>Previous</button>}
+      {data?.more && <button onClick={() => setPage(page + 1)}>Next</button>}
+    </section>
+  );
+}
 
 export function Owner() {
+  const [mode, setMode] = useState<Mode>('loading');
+  const [session, setSession] = useState<Session>();
+  const [accounts, setAccounts] = useState('');
+  useEffect(() => {
+    ownerRequest<{ mode: Mode }>('access')
+      .then((d) => setMode(d.mode))
+      .catch(() => setError('Unable to connect. Refresh to retry.'));
+  }, []);
+
   const [rows, setRows] = useState<SchoolSummary[]>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [edit, setEdit] = useState<SchoolSummary | 'new'>();
   const [message, setMessage] = useState('');
   function lock() {
+    if (session)
+      void ownerRequest('logout', {}, session.token).catch(() => undefined);
+    setAccounts('');
+    setSession(undefined);
+    setMode('login');
     setRows(undefined);
     setEdit(undefined);
     setError('');
@@ -19,8 +92,8 @@ export function Owner() {
     if (!edit || busy) return;
     const form = event.currentTarget;
     const fields = new FormData(form);
-    const key = String(fields.get('key')).trim();
-    fields.delete('key');
+    if (!session) return;
+    const key = session.token;
     const create = edit === 'new';
     const code = create ? String(fields.get('code')).toUpperCase() : edit.code;
     setBusy(true);
@@ -57,27 +130,50 @@ export function Owner() {
     }
   }
   useEffect(() => {
-    if (!rows) return;
-
-    const timer = window.setTimeout(lock, 300000);
+    if (!session) return;
+    const timer = window.setTimeout(
+      lock,
+      Math.max(0, Date.parse(session.expiresAt) - Date.now()),
+    );
     window.addEventListener('pagehide', lock);
     return () => {
       clearTimeout(timer);
       window.removeEventListener('pagehide', lock);
     };
-  }, [rows]);
+  }, [session]);
 
   async function open(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
-    const key = String(new FormData(form).get('key')).trim();
-    form.reset();
+    const fields = new FormData(form);
     setError('');
     setBusy(true);
     try {
-      setRows(await platformOverview(key));
+      const result = await ownerRequest<Session>(
+        'access/' + mode,
+        Object.fromEntries(fields),
+      );
+      form.reset();
+      setMode('login');
+      setSession(result);
+      if (!result.recoveryCode) setRows(await platformOverview(result.token));
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Overview unavailable');
+      setError(e instanceof Error ? e.message : 'Unable to sign in');
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function continueSetup() {
+    if (!session) return;
+    setBusy(true);
+    setError('');
+    try {
+      const rows = await platformOverview(session.token);
+      if (Date.parse(session.expiresAt) <= Date.now()) return;
+      setRows(rows);
+      setSession({ ...session, recoveryCode: undefined });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Unable to load schools');
     } finally {
       setBusy(false);
     }
@@ -89,9 +185,9 @@ export function Owner() {
         <Link to="/" className="sms-brand">
           <b>M</b> Marthington SMS
         </Link>
-        {rows ? (
+        {session ? (
           <button className="sms-action" onClick={lock}>
-            Lock dashboard
+            Sign out
           </button>
         ) : (
           <Link to="/">Home</Link>
@@ -99,29 +195,127 @@ export function Owner() {
       </header>
       {!rows ? (
         <div className="auth-page">
-          <form className="login-panel" onSubmit={open}>
-            <small>Platform owner</small>
-            <h2>School overview</h2>
-            <label>
-              Owner access key
-              <input type="password" name="key" required autoComplete="off" />
-            </label>
-            <p>
-              For school accounts, <Link to="/login">sign in here</Link>.
-            </p>
+          <form
+            className="login-panel"
+            onSubmit={(e) => {
+              if (session?.recoveryCode) {
+                e.preventDefault();
+                void continueSetup();
+              } else void open(e);
+            }}
+          >
+            <small>Marthington SMS · Super Admin</small>
+            {session?.recoveryCode ? (
+              <>
+                <h2>Save your recovery code</h2>
+                <p>
+                  Keep this code in your password manager. You will need it to
+                  reset your password. It is shown only once.
+                </p>
+                <code style={{ overflowWrap: 'anywhere', userSelect: 'all' }}>
+                  {session.recoveryCode}
+                </code>
+                <button disabled={busy} className="primary">
+                  I saved it. Open dashboard
+                </button>
+              </>
+            ) : mode === 'loading' ? (
+              <p>Checking access…</p>
+            ) : mode === 'unavailable' ? (
+              <p>
+                Set SMS_OWNER_KEY on Render to a unique secret of at least 12
+                characters and redeploy. Then refresh to finish setup.
+              </p>
+            ) : (
+              <>
+                <h2>
+                  {mode === 'setup'
+                    ? 'Create Super Admin'
+                    : mode === 'recover'
+                      ? 'Reset password'
+                      : 'Sign in'}
+                </h2>
+                {mode === 'setup' && (
+                  <p>
+                    One account manages all schools. Use the value saved on
+                    Render once to verify ownership.
+                  </p>
+                )}
+                <label>
+                  Email
+                  <input
+                    name="email"
+                    type="email"
+                    autoComplete="username"
+                    required
+                  />
+                </label>
+                {mode !== 'login' && (
+                  <label>
+                    {mode === 'setup'
+                      ? 'Render setup value (SMS_OWNER_KEY)'
+                      : 'Recovery code'}
+                    <input
+                      type="password"
+                      name="proof"
+                      autoComplete="off"
+                      required
+                    />
+                  </label>
+                )}
+                <label>
+                  {mode === 'login' ? 'Password' : 'New password'}
+                  <input
+                    type="password"
+                    name="password"
+                    minLength={12}
+                    required
+                    autoComplete={
+                      mode === 'login' ? 'current-password' : 'new-password'
+                    }
+                  />
+                </label>
+                {mode !== 'login' && (
+                  <p>
+                    Use at least 12 characters. Choose a different password from
+                    your setup value.
+                  </p>
+                )}
+                <button className="primary" disabled={busy}>
+                  {busy
+                    ? 'Please wait…'
+                    : mode === 'setup'
+                      ? 'Create account'
+                      : mode === 'recover'
+                        ? 'Reset password'
+                        : 'Sign in'}
+                </button>
+                {mode !== 'setup' && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={(e) => {
+                      e.currentTarget.form?.reset();
+                      setError('');
+                      setMode(mode === 'login' ? 'recover' : 'login');
+                    }}
+                  >
+                    {mode === 'login' ? 'Forgot password?' : 'Back to sign in'}
+                  </button>
+                )}
+                <Link to="/login">School sign in</Link>
+              </>
+            )}
             {error && (
               <p role="alert" className="form-error">
                 {error}
               </p>
             )}
-            <button className="primary" disabled={busy}>
-              {busy ? 'Loading…' : 'View dashboard'}
-            </button>
           </form>
         </div>
       ) : (
         <section className="owner-summary">
-          <small>Platform owner</small>
+          <small>Super Admin · {session?.email}</small>
           <h1>School overview</h1>
           <div className="sms-features">
             <div>
@@ -222,10 +416,6 @@ export function Owner() {
                   </p>
                 </>
               )}
-              <label>
-                Confirm owner access key
-                <input type="password" name="key" autoComplete="off" required />
-              </label>
               <div>
                 <button className="sms-action" disabled={busy}>
                   {busy
@@ -265,21 +455,37 @@ export function Owner() {
                       row.staff.toLocaleString() +
                       ' staff'}
                 </span>
-                {row.managed && (
-                  <button
-                    onClick={() => {
-                      setEdit(row);
-                      setError('');
-                      setMessage('');
-                    }}
-                  >
-                    {row.active ? 'Suspend' : 'Reactivate'}
-                  </button>
+                <div>
+                  {row.active !== false && (
+                    <button
+                      onClick={() =>
+                        setAccounts(accounts === row.code ? '' : row.code)
+                      }
+                    >
+                      {accounts === row.code
+                        ? 'Hide accounts'
+                        : 'View accounts'}
+                    </button>
+                  )}
+                  {row.managed && (
+                    <button
+                      onClick={() => {
+                        setEdit(row);
+                        setError('');
+                        setMessage('');
+                      }}
+                    >
+                      {row.active ? 'Suspend' : 'Reactivate'}
+                    </button>
+                  )}
+                </div>
+                {accounts === row.code && row.active !== false && session && (
+                  <AccountList token={session.token} code={row.code} />
                 )}
               </article>
             ))
           )}
-          <p>This dashboard locks after five minutes.</p>
+          <p>Your session expires 30 minutes after sign-in.</p>
         </section>
       )}
     </main>

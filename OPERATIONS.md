@@ -145,15 +145,24 @@ Leave SMS_SCHOOLS unset in production during validation. Existing logins
 can omit the code while only the original school is active. The platform
 is at /, the school portal at /login and the original public site at /school.
 
-### Owner overview
+### One platform Super Admin
 
-Set SMS_OWNER_KEY on the API service to a unique secret generated with
-`openssl rand -hex 32` and store it in the owner's password manager.
-Never put it in a VITE variable, commit, URL, or chat. Redeploy the API,
-then open /platform. Enter the key to fetch aggregate record counts.
-The browser clears the input and locks the view after five minutes.
-Rotate the key on Render to revoke access. School admin tokens cannot
-access the overview. No setup key or owner key is created automatically.
+Use a unique SMS_OWNER_KEY of at least 12 characters on the API service.
+Generate a random value with `openssl rand -hex 32` for new deployments.
+Never put it in a VITE variable, commit, URL, or chat. After redeploying,
+open /platform and use that value once to set the email and a different
+password. Save the displayed recovery code privately. Remove SMS_OWNER_KEY
+from Render after setup. The existing account disables further setup.
+
+The primary database holds one smsPlatformOwner document with the fixed
+_id super-admin. Keep its backup secure. To correct the email in MongoDB,
+use a trimmed lowercase address and unset sessionHash and expiresAt to
+revoke the session. Never put a plaintext password into passwordHash.
+Use Forgot password with the registered email and saved recovery code.
+A reset issues a new recovery code and invalidates existing sessions.
+Sign-in replaces the previous session and expires after 30 minutes.
+The school role super_admin is displayed as School Owner and grants
+no platform access. View accounts lists active schools' users read-only.
 
 ### Staging validation
 
@@ -172,7 +181,7 @@ target the original database only. Never run a demo seed against production.
 ### Owner-managed registration
 
 Use Register school on /platform to create a separate database and first
-school administrator. Enter the owner key again to confirm each change.
+school administrator. Use the authenticated platform session for changes.
 Keep the temporary password in a password manager and share it privately.
 The administrator must replace it at first sign-in. Tell existing users
 to use STP001 before you create the second school. Codes remain required

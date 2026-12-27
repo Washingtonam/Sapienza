@@ -223,7 +223,7 @@ export function DataManagement() {
                   <h3>Archive &amp; recycle bin</h3>
                   <p>
                     Restore a batch together. Archives have no expiry. Recycle bin entries remain until a
-                    Super Admin permanently deletes them after 30 days.
+                    School Owner permanently deletes them after 30 days.
                   </p>
                   {!data.batches.length && <p>No batches available.</p>}
                   {data.batches.map((b) => (

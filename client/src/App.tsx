@@ -217,7 +217,7 @@ function AuthenticatedLayout({ user, schoolLogo }: { user: SessionUser; schoolLo
     return () => { active = false; window.clearTimeout(timer); };
   }, [admin, canReadAcademics, canReadUsers, searchQuery]);
   const officeLabels: Record<string, string> = {
-    super_admin: 'Super Admin',
+    super_admin: 'School Owner',
     admin: 'Admin',
     bursar: 'Bursar',
     registrar: 'Registrar',
@@ -289,7 +289,7 @@ function AuthenticatedLayout({ user, schoolLogo }: { user: SessionUser; schoolLo
           {admin ? <div className="portal-breadcrumb"><span>{settings.schoolName}</span><strong>ADMINISTRATOR</strong><b>/</b><strong>{pageTitle.toUpperCase()}</strong></div>
             : <small>{user.firstName} {user.lastName}</small>}
           <div className="portal-header-actions">
-            {availableOfficeModes.length > 0 && <label className="portal-view-switch"><span className="portal-view-icon" aria-hidden="true">▦</span><span className="portal-view-copy"><small>WORKSPACE</small><strong>{user.officeMode ? `Previewing ${officeLabel(user.officeMode)}` : roles.includes('super_admin') ? 'Super Admin access' : 'My access'}</strong></span><select aria-label="Switch workspace view" value={user.officeMode ?? ''} onChange={(event) => changeMode(event.target.value)}><option value="">{roles.includes('super_admin') ? 'My access · Super Admin' : 'My access'}</option>{availableOfficeModes.map((mode) => <option key={mode} value={mode}>{officeLabel(mode)} dashboard</option>)}</select><span className="portal-view-chevron" aria-hidden="true">⌄</span></label>}
+            {availableOfficeModes.length > 0 && <label className="portal-view-switch"><span className="portal-view-icon" aria-hidden="true">▦</span><span className="portal-view-copy"><small>WORKSPACE</small><strong>{user.officeMode ? `Previewing ${officeLabel(user.officeMode)}` : roles.includes('super_admin') ? 'School Owner access' : 'My access'}</strong></span><select aria-label="Switch workspace view" value={user.officeMode ?? ''} onChange={(event) => changeMode(event.target.value)}><option value="">{roles.includes('super_admin') ? 'My access · School Owner' : 'My access'}</option>{availableOfficeModes.map((mode) => <option key={mode} value={mode}>{officeLabel(mode)} dashboard</option>)}</select><span className="portal-view-chevron" aria-hidden="true">⌄</span></label>}
             {user.officeMode && <span className="office-preview-status" role="status">Read-only preview</span>}
             {admin && <>{(canReadAcademics || canReadUsers) && <div className="portal-search-wrap" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setSearchOpen(false); }}>
               <label className="portal-search"><span aria-hidden="true">⌕</span><input aria-label="Search students, staff, and classes" aria-controls="admin-search-results" aria-expanded={searchOpen} aria-autocomplete="list" role="combobox" value={searchQuery} placeholder="Search school..." onFocus={() => setSearchOpen(true)} onChange={(event) => { setSearchQuery(event.target.value); setSearchOpen(true); }} onKeyDown={(event) => {

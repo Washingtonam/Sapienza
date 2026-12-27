@@ -87,7 +87,18 @@ describe.skipIf(!process.env.RECORD_TEST_PORT)(
             .set('Authorization', 'Bearer ' + token);
         const admin = await login('STP001', 'pw-STP001').expect(200);
         await overview(admin.body.token).expect(401);
-        const data = await overview(key).expect(200);
+        const data = await overview(
+          (
+            await request(app)
+              .post('/api/platform/access/setup')
+              .send({
+                email: 'owner@example.org',
+                password: 'different-test-password',
+                proof: key,
+              })
+              .expect(200)
+          ).body.token,
+        ).expect(200);
         expect(data.body.schools).toEqual(
           schools().map((s) => ({
             code: s.code,
