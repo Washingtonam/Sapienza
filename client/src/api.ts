@@ -1242,7 +1242,7 @@ export const recordDirectory=()=>request<RecordDirectory>(managementPath)
 export const reviewRecords=(selection:RecordSelection)=>request<RecordPreview>(managementPath,{method:'POST',body:JSON.stringify(selection)})
 export const applyRecords=(selection:RecordSelection,review:string,confirmation:string)=>request<{done:true}>(managementPath,{method:'POST',body:JSON.stringify({...selection,review,confirmation})})
 
-export type SchoolSummary = { code: string; name: string; students: number; staff: number };
+export type SchoolSummary = { managed?:boolean; active?:boolean; code: string; name: string; students: number; staff: number };
 
 export async function platformOverview(key: string): Promise<SchoolSummary[]> {
   const response = await fetch(API_URL + '/platform/overview', {
@@ -1257,4 +1257,13 @@ export async function platformOverview(key: string): Promise<SchoolSummary[]> {
 export async function schoolCodeRequired(): Promise<boolean> {
   const response = await fetch(API_URL + '/platform/config', { cache:'no-store' });
   return (await response.json()).schoolCodeRequired === true;
+}
+
+export async function manageSchool(key:string, action:'schools'|'status', input:object) {
+  const response = await fetch(API_URL + '/platform/' + action, {
+    method:'POST', cache:'no-store', redirect:'error',
+    headers:{ Authorization:'Bearer '+key,'Content-Type':'application/json' },
+    body:JSON.stringify(input)
+  });
+  if (!response.ok) throw new Error((await response.json()).error || 'Unable to save changes');
 }

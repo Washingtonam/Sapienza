@@ -1,3 +1,10 @@
+import {
+  registration,
+  registerSchool,
+  changeStatus,
+  managedSchools,
+} from '../services/directory.js';
+import { z } from 'zod';
 import { timingSafeEqual } from 'node:crypto';
 import { Router } from 'express';
 import { multipleSchools, schools, withSchool } from '../config/school.js';
@@ -9,11 +16,11 @@ const router = Router();
 router.get('/config', (_, res) => {
   res
     .set('Cache-Control', 'no-store')
-    .json({ schoolCodeRequired: multipleSchools() });
+    .json({ schoolCodeRequired: multipleSchools(), directoryVersion: 1 });
 });
 
 // A separate, high-entropy operator credential. Never accept school sessions.
-router.post('/overview', async (req, res, next) => {
+router.use((req, res, next) => {
   res.set('Cache-Control', 'no-store');
   const key = process.env.SMS_OWNER_KEY;
   if (!key || !/^[a-f0-9]{64}$/.test(key)) {
@@ -31,7 +38,47 @@ router.post('/overview', async (req, res, next) => {
     res.status(401).json({ error: 'Owner access required.' });
     return;
   }
+  next();
+});
+router.post('/schools', async (req, res, next) => {
   try {
+    const input = registration.parse(req.body);
+    if (!(await registerSchool(input))) {
+      res
+        .status(409)
+        .json({ error: 'School code already reserved or directory full.' });
+      return;
+    }
+    res.status(201).json({ code: input.code });
+  } catch (error) {
+    next(error);
+  }
+});
+router.post('/status', async (req, res, next) => {
+  try {
+    const { code, active } = z
+      .object({
+        code: z.string().regex(/^[A-Z0-9]{3,16}$/),
+        active: z.boolean(),
+      })
+      .strict()
+      .parse(req.body);
+    if (!(await changeStatus(code, active))) {
+      res
+        .status(409)
+        .json({
+          error: 'School unavailable or its status has already changed.',
+        });
+      return;
+    }
+    res.json({ code, active });
+  } catch (error) {
+    next(error);
+  }
+});
+router.post('/overview', async (_req, res, next) => {
+  try {
+    const managed = managedSchools();
     const rows = await Promise.all(
       schools().map((s) =>
         withSchool(s.id, async () => {
@@ -43,6 +90,9 @@ router.post('/overview', async (req, res, next) => {
             Staff.countDocuments(),
           ]);
           return {
+            ...(managed.some((e) => e.id === s.id)
+              ? { managed: true, active: true }
+              : {}),
             code: s.code,
             name: settings?.schoolName || s.code,
             students,
@@ -51,7 +101,21 @@ router.post('/overview', async (req, res, next) => {
         }),
       ),
     );
-    res.json({ schools: rows });
+    res.json({
+      schools: [
+        ...rows,
+        ...managed
+          .filter((e) => !e.active)
+          .map((e) => ({
+            name: e.name,
+            code: e.code,
+            managed: true,
+            active: false,
+            students: 0,
+            staff: 0,
+          })),
+      ],
+    });
   } catch (error) {
     next(error);
   }

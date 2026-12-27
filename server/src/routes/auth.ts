@@ -95,7 +95,7 @@ router.post('/login', async (request, response, next) => {
 router.put('/password', authenticate, async (request: AuthenticatedRequest, response, next) => {
   try {
     const input = z.object({ currentPassword: z.string().min(1), newPassword: z.string().min(8) }).parse(request.body);
-    const user = await User.findById(request.user!.id).select('+passwordHash authVersion');
+    const user = await User.findById(request.user!.id).select('+passwordHash authVersion status email roleIds');
     if (!user || user.status !== 'active') { response.status(401).json({ error: 'Account unavailable' }); return; }
     if (!await bcrypt.compare(input.currentPassword, user.passwordHash)) {
       response.status(400).json({ error: 'Current password is incorrect' });

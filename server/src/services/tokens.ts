@@ -1,5 +1,6 @@
 import {
   currentSchool,
+  schoolEpoch,
   multipleSchools,
   originalSchool,
   schools,
@@ -10,6 +11,7 @@ import type { AuthenticatedUser } from '../types/auth.js';
 
 type TokenPayload = Pick<AuthenticatedUser, 'id' | 'email'> & {
   schoolId: string;
+  epoch?: number;
   roleIds: string[];
   authVersion: number;
 };
@@ -18,6 +20,7 @@ export function createAccessToken(user: AuthenticatedUser) {
   return jwt.sign(
     {
       schoolId: currentSchool().id,
+      epoch: schoolEpoch(currentSchool()),
       id: user.id,
       email: user.email,
       roleIds: user.roleIds.map(String),
@@ -43,7 +46,11 @@ export function verifySession(token: string): TokenPayload {
     payload.schoolId === undefined && !multipleSchools()
       ? originalSchool.id
       : payload.schoolId;
-  if (!schools().some((s) => s.id === schoolId))
+  if (
+    !schools().some(
+      (s) => s.id === schoolId && schoolEpoch(s) === (payload.epoch ?? 0),
+    )
+  )
     throw new Error('Invalid school');
   return {
     schoolId,

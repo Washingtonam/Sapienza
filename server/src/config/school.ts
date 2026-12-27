@@ -6,7 +6,7 @@ export const originalSchool = Object.freeze({
   id: 'school-0001',
   code: 'STP001',
 });
-type School = Readonly<{ id: string; code: string }>;
+type School = Readonly<{ id: string; code: string; epoch?: number }>;
 type Scope = { school: School; connection: Connection };
 const context = new AsyncLocalStorage<Scope>();
 const primary = { school: originalSchool, connection: mongoose.connection };
@@ -24,6 +24,7 @@ const registry = z
           .regex(/^[A-Z0-9]{3,16}$/),
         database: z.string().regex(/^sms_[a-z0-9_]{1,48}$/),
         active: z.boolean(),
+        epoch: z.number().int().nonnegative().optional(),
       })
       .strict(),
   )
@@ -44,30 +45,41 @@ export function configureSchools(raw: string) {
     if (new Set(values).size !== values.length)
       throw new Error('Duplicate school mapping');
   }
-  const additional = entries
-    .filter((e) => e.active)
-    .map(({ id, code, database }) => {
-      const connection = mongoose.connection.useDb(database, {
-        useCache: true,
-      });
-      for (const model of Object.values(mongoose.models)) {
-        if (!connection.models[model.modelName])
-          connection.model(
-            model.modelName,
-            model.schema,
-            model.collection.name,
-          );
-      }
-      return { school: Object.freeze({ id, code }), connection };
-    });
+  const additional = entries.filter((e) => e.active).map(buildScope);
+  requireCode = entries.length > 0;
   scopes = [primary, ...additional];
 }
 
+let requireCode = false;
+function buildScope({
+  id,
+  code,
+  database,
+  epoch,
+}: School & { database: string }) {
+  const connection = mongoose.connection.useDb(database, {
+    useCache: true,
+  });
+  for (const model of Object.values(mongoose.models)) {
+    if (!connection.models[model.modelName])
+      connection.model(model.modelName, model.schema, model.collection.name);
+  }
+  return { school: Object.freeze({ id, code, epoch }), connection };
+}
+export function provisionScope<T>(
+  entry: School & { database: string },
+  work: () => T,
+) {
+  return context.run(buildScope(entry), work);
+}
+export function schoolEpoch(s: School) {
+  return s.epoch ?? 0;
+}
 export function schools() {
   return scopes.map((s) => s.school);
 }
 export function multipleSchools() {
-  return scopes.length > 1;
+  return requireCode;
 }
 export function resolveSchool(code?: string) {
   const normalized = code?.trim().toUpperCase();

@@ -169,8 +169,24 @@ ID. Import model from config/school in new models. Use schoolConnection()
 for native collections and transactions. Scripts using the default connection
 target the original database only. Never run a demo seed against production.
 
-With two active schools all sign-ins require codes and unscoped legacy
-sessions expire. The registry does not create administrator accounts.
+### Owner-managed registration
+
+Use Register school on /platform to create a separate database and first
+school administrator. Enter the owner key again to confirm each change.
+Keep the temporary password in a password manager and share it privately.
+The administrator must replace it at first sign-in. Tell existing users
+to use STP001 before you create the second school. Codes remain required
+even if all additional schools are suspended. Older unscoped sessions expire.
+
+Dashboard registrations are stored in smsPlatformDirectory in the primary
+database. Back it up with every school database. Never duplicate its
+mappings in SMS_SCHOOLS. Environment entries and STP001 are protected
+from dashboard suspension. Only dashboard registrations create accounts.
+Suspension blocks subsequent requests and invalidates old sessions.
+Reactivation requires a fresh sign-in. A failed setup may leave a partial
+database or pending reservation after a crash. Inspect it before retrying.
+Keep MongoDB permissions scoped to the primary and provisioned databases.
+
 Anonymous school routes remain for the first school. Additional schools
 cannot use its payment or absence webhook credentials. Provision separate
 integrations and public routing before onboarding. Test uploads, exports,
@@ -181,4 +197,4 @@ Run the server suite with RECORD_TEST_PORT pointing to a disposable local
 MongoDB replica set to include isolation and recovery tests. To roll back
 this initial deployment before onboarding, restore the previous builds.
 After adding schools, keep scoped token validation in place and mark
-additional mappings inactive to suspend access.
+dashboard-managed schools suspended through /platform.
