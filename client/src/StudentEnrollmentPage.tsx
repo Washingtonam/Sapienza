@@ -89,7 +89,7 @@ export function StudentEnrollmentPage() {
     enrollmentClasses().then(({ classes: availableClasses }) => {
       if (!active) return;
       setClasses(availableClasses);
-      const preferredClass = availableClasses.find((schoolClass) => schoolClass.schoolYearId.status === 'active') ?? availableClasses[0];
+      const preferredClass = availableClasses.find(c => c._id === searchParams.get("review")) ?? availableClasses.find((schoolClass) => schoolClass.schoolYearId.status === 'active') ?? availableClasses[0];
       setSelectedClassId(preferredClass?._id ?? '');
     }).catch((loadError) => { if (active) setError(loadError instanceof Error ? loadError.message : 'Unable to load class registers'); })
       .finally(() => { if (active) setLoading(false); });
@@ -104,7 +104,9 @@ export function StudentEnrollmentPage() {
     setSelectedProgressionIds([]);
     setProgressionDrafts({});
     setProgressionMessage('');
-    setNextSchoolYearId('');
+    const destination = searchParams.get('destination');
+    const reviewing = selectedClassId && selectedClassId === searchParams.get('review');
+    setNextSchoolYearId(reviewing && nextSchoolYears.some(y => y._id === destination) ? destination! : '');
     setBulkClassId('');
     setBulkDecision('');
     setBulkVisibility('members');
@@ -113,6 +115,10 @@ export function StudentEnrollmentPage() {
     .filter((schoolClass) => schoolClass.schoolYearId.status !== 'closed' && schoolClass.schoolYearId._id !== selectedClass?.schoolYearId._id
       && new Date(schoolClass.schoolYearId.startsAt).getTime() > new Date(selectedClass?.schoolYearId.endsAt ?? 0).getTime())
     .map((schoolClass) => [schoolClass.schoolYearId._id, schoolClass.schoolYearId] as const)).values()];
+  useEffect(() => {
+    if (canManageStudents && selectedClassId && selectedClassId === searchParams.get('review') && loadedRegisterClassId === selectedClassId)
+      document.getElementById('progression')?.scrollIntoView();
+  }, [canManageStudents, selectedClassId, loadedRegisterClassId, searchParams]);
   const nextYearClasses = classes.filter((schoolClass) => schoolClass.schoolYearId._id === nextSchoolYearId);
 
   useEffect(() => {
@@ -541,7 +547,7 @@ export function StudentEnrollmentPage() {
         terms={terms} roster={currentRoster} busy={rolling || progressionSaving} lock={setRolling}
         update={(ids, term) => setEnrollments(old => old.map(e => ids.includes(e.studentId._id) && !belongsToTerm(e, term)
           ? {...e, additionalTerms: [...(e.additionalTerms ?? []), term]} : e))} />}
-      {canManageStudents && selectedClass && <details className="student-progression-disclosure">
+      {canManageStudents && selectedClass && <details id="progression" open={selectedClassId === searchParams.get('review')} className="student-progression-disclosure">
         <summary><span>Year-end progression</span><small>Review promotion, retention, withdrawal, and graduation decisions</small></summary>
         <p>{currentRoster.length} eligible · {enrollments.length-currentRoster.length} no longer active in this class. Review up to 250 at a time.</p>
         <section className="student-progression">

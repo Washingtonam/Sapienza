@@ -336,3 +336,9 @@ Enrollment, fee setup, teacher records and published broadsheets group choices b
 Year-end placement suggestions use the selected destination session and favour matching arms. Primary 5 suggests JSS 1 only when Primary 6 is absent from the choices. Check the next session is fully configured before reviewing suggestions. An administrator must select and confirm placements.
 
 Reports → Attendance report supports a section across sessions or one class in one session. Preview and CSV use the same filters. Both endpoints and the class list require reports:read. Deploy the API before the client. No data migration is required.
+
+### Phase 6H — Prepare the next session
+
+In Academic Setup, select a planned session that starts after the previous session ends. Choose the source session and preview rollover. Apply copies mapped classes and their subject plans, and fills empty plans on matching classes. Existing nonempty plans are preserved. Resolve unmapped classes, conflicting names or arms and missing subjects separately, then preview again.
+
+Preparation requires academics:manage. A transaction verifies the preview and records changed class IDs under classes.carried_forward. It leaves teachers, fees, enrollments and the active session unchanged. Use Review students to open each previous register with the destination selected. Check the destination term and each student decision before submitting. Activation remains a separate action.

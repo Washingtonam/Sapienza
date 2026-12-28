@@ -1355,3 +1355,9 @@ export const planSubjects=(data:{band:string;codes:string[];subjectIds:string[];
 export type SessionDraft = {year:number; weekdays:number[]; terms:CalendarTerm[]};
 export type LevelDraft = {level:string;arms:string[];codes:string[];subjectIds:string[]};
 export const generateSession=(draft:SessionDraft,plans:LevelDraft[])=>request<{schoolYearId:string}>('/academics/calendar/wizard',{method:'POST',body:JSON.stringify({...draft,plans})});
+
+export function prepareSession(source: string, target: string, confirm?: string) {
+  return request<{token:string;rows:Array<{id:string;name:string;action:string;count:number}>}>('/academics/classes/carry-forward', {
+    method:'POST',body:JSON.stringify({ source,target,confirm })
+  });
+}

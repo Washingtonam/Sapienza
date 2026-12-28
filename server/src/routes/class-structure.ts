@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { Subject } from '../models/Subject.js';
 import { Router } from 'express';
 import { z } from 'zod';
 import { schoolConnection } from '../config/school.js';
@@ -38,7 +40,7 @@ const schema = z
     name: z.string().trim().min(1).max(150).optional(),
   })
   .strict();
-export const armInput=schema.shape.arms;
+export const armInput = schema.shape.arms;
 export const normalize = (s: string) => s.replace(/\s/g, '').toLowerCase();
 class Conflict extends Error {}
 const router = Router();
@@ -49,12 +51,10 @@ router.post(
     try {
       const validated = schema.safeParse(req.body);
       if (!validated.success) {
-        res
-          .status(400)
-          .json({
-            error:
-              'Check the session, level and arm names. Use up to 50 arms of 32 characters each.',
-          });
+        res.status(400).json({
+          error:
+            'Check the session, level and arm names. Use up to 50 arms of 32 characters each.',
+        });
         return;
       }
       const input = validated.data;
@@ -67,12 +67,10 @@ router.post(
         (arms.length > 1 && arms.includes('')) ||
         new Set(arms.map(normalize)).size !== arms.length
       ) {
-        res
-          .status(400)
-          .json({
-            error:
-              'Choose a valid level and distinct arms, or leave the arm blank for one class.',
-          });
+        res.status(400).json({
+          error:
+            'Choose a valid level and distinct arms, or leave the arm blank for one class.',
+        });
         return;
       }
       const result = await schoolConnection().transaction(async (session) => {
@@ -143,6 +141,148 @@ router.post(
         return;
       }
       next(error);
+    }
+  },
+);
+const carryInput = z
+  .object({ source: id, target: id, confirm: z.string().length(64).optional() })
+  .strict();
+router.post(
+  '/carry-forward',
+  requirePermission('academics:manage'),
+  async (req: AuthenticatedRequest, res, next) => {
+    const input = carryInput.safeParse(req.body);
+    if (!input.success) {
+      res.status(400).json({ error: 'Choose two school sessions.' });
+      return;
+    }
+    const { source, target, confirm } = input.data;
+    try {
+      const result = await schoolConnection().transaction(async (session) => {
+        const from = await SchoolYear.findById(source).session(session);
+        const to = await SchoolYear.findById(target).session(session);
+        if (
+          !from ||
+          !to ||
+          to.status !== 'planned' ||
+          from.endsAt >= to.startsAt
+        )
+          throw new Conflict(
+            'Choose a planned session after the source session.',
+          );
+        const originals = await SchoolClass.find({ schoolYearId: source })
+          .sort({ name: 1, _id: 1 })
+          .session(session);
+        const existing = await SchoolClass.find({
+          schoolYearId: target,
+        }).session(session);
+        const subjects = new Set(
+          (await Subject.find().select('_id').session(session)).map(
+            (s) => s.id,
+          ),
+        );
+        const rows = originals.map((c) => {
+          const arm = c.arm || '';
+          const key = c.level + '/' + normalize(arm);
+          const matches = existing.filter(
+            (e) =>
+              e.structureKey === key ||
+              normalize(e.name) === normalize(c.name) ||
+              normalize(e.name) === normalize(c.level + arm),
+          );
+          const dest = matches[0];
+          const plan = c.plannedSubjects.map(String);
+          let action = 'Create';
+          if (!c.section || c.structureKey !== key) action = 'Map source class';
+          else if (
+            matches.length > 1 ||
+            (dest && (dest.structureKey !== key || dest.name !== c.name))
+          )
+            action = 'Check destination';
+          else if (plan.some((s) => !subjects.has(s)))
+            action = 'Check subjects';
+          else if (dest)
+            action =
+              dest.plannedSubjects.length || !plan.length
+                ? 'Keep existing'
+                : 'Fill empty plan';
+          return {
+            id: c.id,
+            name: c.name,
+            section: c.section,
+            level: c.level,
+            arm,
+            key,
+            plan,
+            action,
+            destination: dest?.id,
+          };
+        });
+        const token = createHash('sha256')
+          .update(JSON.stringify({ source, target, rows }))
+          .digest('hex');
+        if (confirm) {
+          if (confirm !== token)
+            throw new Conflict('Class details changed. Preview again.');
+          const changed = [];
+          for (const row of rows) {
+            if (row.action === 'Create') {
+              const record = new SchoolClass({
+                schoolYearId: target,
+                name: row.name,
+                section: row.section,
+                level: row.level,
+                arm: row.arm,
+                structureKey: row.key,
+                plannedSubjects: row.plan,
+              });
+              await record.save({ session });
+              changed.push(record.id);
+            } else if (row.action === 'Fill empty plan') {
+              const record = existing.find((c) => c.id === row.destination)!;
+              record.set('plannedSubjects', row.plan);
+              await record.save({ session });
+              changed.push(record.id);
+            }
+          }
+          if (changed.length)
+            await AuditLog.create(
+              [
+                {
+                  actorId: req.user!.id,
+                  action: 'classes.carried_forward',
+                  entityType: 'SchoolYear',
+                  entityId: target,
+                  after: { source, changed },
+                },
+              ],
+              { session },
+            );
+        }
+        return {
+          token,
+          rows: rows.map(({ id, name, action, plan }) => ({
+            id,
+            name,
+            action,
+            count: plan.length,
+          })),
+        };
+      });
+      res.json(result);
+    } catch (e) {
+      if (e instanceof Conflict || (e as { code?: number }).code === 11000) {
+        res
+          .status(409)
+          .json({
+            error:
+              e instanceof Conflict
+                ? e.message
+                : 'Class conflict. Check the destination and preview again.',
+          });
+        return;
+      }
+      next(e);
     }
   },
 );
