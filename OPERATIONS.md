@@ -322,3 +322,9 @@ Review before choosing Create planned session. Back keeps the selections within 
 Choose a session and date, then open a section, level and class arm. Unmapped classes are still available directly. Use the attention list to go straight to a pending or partial register. Search a class by student name or admission number and filter by mark. Guardian follow-up and consecutive absences follow the selected scope. Teachers see only their assigned class registers.
 
 The date defaults to Lagos time. Daily counts reflect current active class placements, not a historical snapshot of enrolment. Marks from a different class do not follow a student after a transfer. A complete register has a recorded mark for every active student. Pending registers have no marks, partial registers have some, and empty classes are excluded from completion totals. The attendance percentage is (present + late) divided by (present + late + absent). Excused and unmarked students are shown separately. A dash means no eligible marks.
+
+### Phase 6F — Attendance trends and follow-up
+
+Expand Attendance trends on Class Attendance to see 7 or 30 calendar days ending on the selected date. The comparison uses the last seven days against the preceding seven. Rates use eligible marks across the selected classes, including late arrivals as attended. Missing marks and excused days are excluded. A term-to-date rate appears when the date falls within a dated term with eligible marks. Historical calculations use current active class placements.
+
+Students needing follow-up lists students with at least three recorded absences or at least three late arrivals in those 30 calendar days. The two counts are evaluated separately. Expand a student to see dates and linked guardian contacts. Select a date to check the original register. This advisory list sends no automatic messages and leaves existing consecutive absence policies unchanged.

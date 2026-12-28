@@ -1,0 +1,107 @@
+.ati {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.ati > details {
+  border: 1px solid #d4e4de;
+  border-radius: 13px;
+  background: white;
+  overflow: hidden;
+}
+.ati summary {
+  padding: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ati summary span {
+  float: right;
+  font-size: 13px;
+  font-weight: 500;
+  color: #24594b;
+  margin-left: 8px;
+}
+.ati summary:after {
+  content: '';
+  display: block;
+  clear: both;
+}
+.ati .ati-alert > summary {
+  background: #fff2d7;
+  color: #784507;
+}
+.ati-body {
+  padding: 0 16px 12px;
+  font-size: 14px;
+}
+.ati-body details {
+  border-top: 1px solid #d4e4de;
+  margin-top: 10px;
+}
+.ati-body summary {
+  padding: 12px 0;
+}
+.ati-line,
+.ati-dates {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 6px 0;
+  justify-content: space-between;
+}
+.ati-dates {
+  justify-content: flex-start;
+}
+.ati-body a {
+  color: #12644c;
+  text-decoration: underline;
+}
+.ati-chart {
+  display: flex;
+  gap: 6px;
+  text-align: center;
+  padding: 12px 0;
+}
+.ati-chart > div {
+  min-width: 0;
+  flex: 1;
+  font-size: 12px;
+}
+.ati-chart > div > div {
+  height: 90px;
+  background: #edf3f0;
+  border-radius: 5px;
+  display: flex;
+  align-items: end;
+  margin: 6px auto;
+  max-width: 46px;
+}
+.ati-chart i {
+  display: block;
+  width: 100%;
+  border-radius: 5px;
+  background: #177862;
+}
+.ati-chart span {
+  display: block;
+  height: 16px;
+}
+.ati-month {
+  gap: 2px;
+}
+@media (max-width: 550px) {
+  .ati summary span {
+    display: block;
+    margin: 6px 0 0;
+    float: none;
+  }
+  .ati-chart > div,
+  .ati-chart small {
+    font-size: 10px;
+  }
+  .ati-chart {
+    gap: 2px;
+  }
+}

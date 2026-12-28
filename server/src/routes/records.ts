@@ -1,3 +1,4 @@
+import { attendanceInsights } from '../services/attendance-insights.js';
 import { SchoolYear } from '../models/SchoolYear.js';
 import { SchoolSettings } from '../models/SchoolSettings.js';
 import { Router } from 'express';
@@ -212,9 +213,14 @@ router.get('/attendance/command', requirePermission('records:read'), async (requ
       .sort({ admissionNumber: 1 })
       .lean();
     const studentIds = students.map((student) => student._id);
+    const analytics=request.query.insights==='1';
+    const periods=analytics ? await Term.find({schoolYearId:{$in:years.map(y=>y._id)},startsAt:{$lte:start},endsAt:{$gte:start}})
+      .select('name schoolYearId startsAt endsAt').lean() : [];
+    const streakStart=start.getTime()-90*86400000;
+    const historyStart=new Date(Math.min(streakStart,...periods.map(t=>t.startsAt?.getTime()??streakStart)));
     const [todayRecords, recentRecords, users] = await Promise.all([
       AttendanceRecord.find({ studentId: { $in: studentIds }, subjectId: null, date: { $gte: start, $lt: end } }).select('studentId classId status').lean(),
-      AttendanceRecord.find({ studentId: { $in: studentIds }, subjectId: null, date: { $gte: new Date(start.getTime() - 90 * 86400000), $lt: end } }).select('studentId classId status date').sort({ date: -1 }).lean(),
+      AttendanceRecord.find({ studentId: { $in: studentIds }, subjectId: null, date: { $gte: historyStart, $lt: end } }).select('studentId classId status date').sort({ date: -1 }).lean(),
       User.find({ _id: { $in: students.map((student) => student.userId) } }).select('firstName lastName').lean()
     ]);
     const placement = new Map(students.map(s=>[String(s._id),String(s.classId)]));
@@ -227,7 +233,10 @@ router.get('/attendance/command', requirePermission('records:read'), async (requ
       const key = String(student.classId);
       studentsByClass.set(key, [...(studentsByClass.get(key) ?? []), student]);
     }
-    const streaks = consecutiveRecordedAbsences(recentRecords.filter(sameClass));
+    const history=recentRecords.filter(sameClass);
+    const streaks = consecutiveRecordedAbsences(history.filter(r=>r.date.getTime()>=streakStart));
+    const analysis=analytics?attendanceInsights(end,history,classes,periods):undefined;
+    const reviewStudents=analysis?students.filter(s=>analysis.flagged.has(String(s._id))):[];
     const classesWithAttendance = classes.map((schoolClass) => {
       const roster = studentsByClass.get(String(schoolClass._id)) ?? [];
       const counts = { present: 0, absent: 0, late: 0, excused: 0, unmarked: 0 };
@@ -240,7 +249,7 @@ router.get('/attendance/command', requirePermission('records:read'), async (requ
     });
     const alertStudents = students.filter((student) => (streaks.get(String(student._id)) ?? 0) >= 2);
     const absentStudents = students.filter((student) => attendanceByStudent.get(String(student._id))?.status === 'absent');
-    const followUpStudents = [...new Map([...alertStudents, ...absentStudents].map((student) => [String(student._id), student])).values()];
+    const followUpStudents = [...new Map([...alertStudents, ...absentStudents, ...reviewStudents].map((student) => [String(student._id), student])).values()];
     const guardianRelationships = followUpStudents.length
       ? await StudentGuardian.find({ studentId: { $in: followUpStudents.map((student) => student._id) } })
         .select('studentId guardianId relationship phoneNumber isPrimaryContact')
@@ -299,7 +308,16 @@ router.get('/attendance/command', requirePermission('records:read'), async (requ
         name:user ? [user.firstName,user.lastName].filter(Boolean).join(' ') : student.admissionNumber,
         status:attendanceByStudent.get(String(student._id))?.status ?? 'unmarked' };
     }) : undefined;
-    response.json({ years, roster, date: parsedDate.data, classes: classesWithAttendance, absenceAlerts, absentStudents: absentStudentFollowUps });
+    const insights=analysis && {
+      daily:analysis.daily, terms:analysis.terms, threshold:analysis.threshold,
+      followUps:reviewStudents.map(s=>{
+        const user=usersById.get(String(s.userId));
+        return {studentId:s._id,classId:s.classId,admissionNumber:s.admissionNumber,
+          name:user?[user.firstName,user.lastName].filter(Boolean).join(' '):s.admissionNumber,
+          ...analysis.flagged.get(String(s._id)),guardianContacts:contactsForStudent(String(s._id))};
+      })
+    };
+    response.json({ insights, years, roster, date: parsedDate.data, classes: classesWithAttendance, absenceAlerts, absentStudents: absentStudentFollowUps });
   } catch (error) { next(error); }
 });
 

@@ -1,3 +1,4 @@
+import {AttendanceInsights} from './AttendanceInsights';
 import { useState, useEffect } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { attendanceCommand, type AttendanceCommand } from './api';
@@ -37,7 +38,7 @@ export function AttendanceCommandWorkspace({
     fail('');
     filter('all');
     find('');
-    attendanceCommand(date, classId)
+    attendanceCommand(date, classId,true)
       .then((d) => {
         if (live) show(d);
       })
@@ -188,6 +189,7 @@ export function AttendanceCommandWorkspace({
                   date.
                 </p>
               </details>
+              {data.insights && <AttendanceInsights key={[year,section,level,classId,date].join('/')} groups={groups} date={date} insights={data.insights} />}
               {!chosen && (
                 <>
                   <div className="ca-heading">

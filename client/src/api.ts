@@ -58,7 +58,14 @@ export type AttendanceRecord = {
   remarks?: string;
 };
 
+export type AttendancePoint = {classId:string;present:number;late:number;absent:number};
 export type AttendanceCommand = {
+  insights?: {
+    threshold:number;
+    daily:Array<AttendancePoint & {date:string}>;
+    terms:Array<AttendancePoint & {name:string;start:string}>;
+    followUps:Array<{studentId:string;classId:string;name:string;admissionNumber:string;absent:string[];late:string[];guardianContacts:AttendanceCommand['absenceAlerts'][number]['guardianContacts']}>;
+  };
   years?:Array<Pick<SchoolYear,'_id'|'name'|'status'>>;
   roster?:Array<{studentId:string;name:string;admissionNumber:string;status:AttendanceRecord['status']|'unmarked'}>;
   date: string;
@@ -672,8 +679,8 @@ export function saveAttendance(input: { studentId: string; classId: string; date
   return request<{ attendance: AttendanceRecord }>('/records/attendance', { method: 'POST', body: JSON.stringify(input) });
 }
 
-export function attendanceCommand(date: string, classId?:string) {
-  return request<AttendanceCommand>(`/records/attendance/command?date=${encodeURIComponent(date)}${classId?"&classId="+encodeURIComponent(classId):""}`);
+export function attendanceCommand(date: string, classId?:string, insights=false) {
+  return request<AttendanceCommand>(`/records/attendance/command?date=${encodeURIComponent(date)}${insights?"&insights=1":""}${classId?"&classId="+encodeURIComponent(classId):""}`);
 }
 
 export function saveAttendanceRollCall(input: { classId: string; date: string; entries: Array<{ studentId: string; status: AttendanceRecord['status']; remarks?: string }> }) {

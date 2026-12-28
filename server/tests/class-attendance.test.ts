@@ -108,6 +108,40 @@ it.skipIf(!process.env.RECORD_TEST_PORT)(
         'unmarked',
         'unmarked',
       ]);
+      expect(result.insights).toBeUndefined();
+      await col('Term').insertOne({
+        schoolYearId: year,
+        name: 'First Term',
+        startsAt: new Date('2026-08-01'),
+        endsAt: new Date('2026-12-01'),
+      });
+      await col('AttendanceRecord').insertMany(
+        [1, 2, 4].flatMap((i) =>
+          ['2026-09-01', '2026-08-10', '2026-08-09'].map((d) => ({
+            studentId: pupils[i]._id,
+            classId: i === 4 ? b : a,
+            status: i === 1 ? 'late' : 'absent',
+            date: new Date(d),
+          })),
+        ),
+      );
+      const report = await request(app)
+        .get('/api/records/attendance/command')
+        .set('Authorization', token)
+        .query({ date: '2026-09-08', insights: '1' })
+        .expect(200);
+      const { daily, terms, followUps } = report.body.insights;
+      expect(daily).toHaveLength(3);
+      expect(terms).toMatchObject([
+        { present: 1, late: 4, absent: 4, name: 'First Term' },
+      ]);
+      expect(followUps).toHaveLength(2);
+      expect(followUps[0].late).toEqual([
+        '2026-09-08',
+        '2026-09-01',
+        '2026-08-10',
+      ]);
+      expect(followUps[1].absent).toHaveLength(3);
       await col('Role').updateOne(
         { _id: role },
         { $set: { permissions: ['records:read', 'records:schoolwide'] } },
