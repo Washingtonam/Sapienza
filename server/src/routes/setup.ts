@@ -197,4 +197,102 @@ router.get('/', async (_, res, next) => {
     next(e);
   }
 });
+router.get('/launch', async (_, res, next) => {
+  try {
+    const years = await SchoolYear.find({ status: 'active' })
+      .select('name')
+      .limit(2)
+      .lean();
+    if (years.length !== 1) {
+      res.json({
+        issue: years.length
+          ? 'Resolve multiple active sessions before reviewing classes.'
+          : 'Activate a session to review classes.',
+        terms: [],
+      });
+      return;
+    }
+    const year = years[0],
+      scope = { schoolYearId: year._id };
+    const [terms, classes, role, fees] = await Promise.all([
+      Term.find(scope)
+        .select('name order startsAt endsAt')
+        .sort({ order: 1 })
+        .lean(),
+      SchoolClass.find(scope)
+        .select('name classTeacherId')
+        .sort({ name: 1 })
+        .lean(),
+      Role.findOne({ name: 'teacher' }).select('_id').lean(),
+      FeeStructure.find(scope).select('classId termId').lean(),
+    ]);
+    const [teachers, students, entries] = await Promise.all([
+      role ? User.distinct('_id', { roleIds: role._id, status: 'active' }) : [],
+      Student.find({ enrollmentStatus: 'active' }).select('classId').lean(),
+      StudentEnrollment.find(scope)
+        .select('classId studentId termId additionalTerms')
+        .lean(),
+    ]);
+    const staff = new Set(
+      (
+        await Staff.distinct('_id', {
+          userId: { $in: teachers },
+          employmentStatus: 'active',
+        })
+      ).map(String),
+    );
+    const placements = new Map(
+      students.map((s) => [String(s._id), String(s.classId)]),
+    );
+    const validClasses = new Set(classes.map((c) => String(c._id)));
+    const scheduled = new Set(
+      fees.map((f) => String(f.termId) + '/' + String(f.classId)),
+    );
+    const now = new Date();
+    res.json({
+      year: year.name,
+      terms: terms.map((t) => {
+        const counts = new Map<string, number>();
+        const seen = new Set<string>();
+        for (const e of entries) {
+          const student = String(e.studentId),
+            group = String(e.classId);
+          if (
+            seen.has(student) ||
+            !validClasses.has(group) ||
+            placements.get(student) !== group
+          )
+            continue;
+          if (
+            String(e.termId) !== String(t._id) &&
+            !e.additionalTerms?.some((id) => String(id) === String(t._id))
+          )
+            continue;
+          seen.add(student);
+          counts.set(group, (counts.get(group) ?? 0) + 1);
+        }
+        return {
+          id: String(t._id),
+          name: t.name,
+          current: !!(
+            t.startsAt &&
+            t.endsAt &&
+            t.startsAt <= now &&
+            now <= t.endsAt
+          ),
+          outside: students.length - seen.size,
+          classes: classes.map((c) => ({
+            id: String(c._id),
+            name: c.name,
+            teacher: staff.has(String(c.classTeacherId)),
+            fees: scheduled.has(String(t._id) + '/' + String(c._id)),
+            students: counts.get(String(c._id)) ?? 0,
+          })),
+        };
+      }),
+    });
+  } catch (e) {
+    next(e);
+  }
+});
 export default router;

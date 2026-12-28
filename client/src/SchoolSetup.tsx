@@ -1,3 +1,4 @@
+import { LaunchReview } from './LaunchReview';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -126,6 +127,7 @@ export function SchoolSetup({
               ? 'Progress updates from saved records. You can leave and resume at any time.'
               : 'All eight steps are complete. You can review them below.'}
           </p>
+          <LaunchReview permissions={permissions} />
           {next && (
             <div className="guide-resume">
               <div>

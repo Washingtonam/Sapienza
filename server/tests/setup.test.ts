@@ -210,10 +210,52 @@ describe.skipIf(!process.env.RECORD_TEST_PORT)('Admin onboarding', () => {
       expect(
         Object.values((await get()).body.done).filter(Boolean),
       ).toHaveLength(8);
+      const launch = (actor: typeof admin) =>
+        request(app)
+          .get('/api/admin/setup/launch')
+          .set('Authorization', auth(actor));
+      await launch(teacher).expect(403);
+      const second = id();
+      await col('Term').insertOne({
+        _id: second,
+        schoolYearId: year,
+        name: 'Second',
+        order: 2,
+      });
+      await col('Class').insertOne({
+        _id: id(),
+        schoolYearId: year,
+        name: 'Year 2',
+      });
+      const review = (await launch(admin).expect(200)).body;
+      expect(review.terms[0]).toMatchObject({
+        outside: 0,
+        classes: [
+          { teacher: true, fees: true, students: 1 },
+          { teacher: false, fees: false, students: 0 },
+        ],
+      });
+      expect(review.terms[1]).toMatchObject({
+        outside: 1,
+        classes: [{ students: 0, fees: false }, { students: 0 }],
+      });
+      await col('StudentEnrollment').updateOne(
+        { studentId },
+        { $set: { additionalTerms: [second] } },
+      );
+      await col('User').updateOne(
+        { _id: teacher },
+        { $set: { status: 'suspended' } },
+      );
+      expect((await launch(admin)).body.terms[1].classes[0]).toMatchObject({
+        teacher: false,
+        students: 1,
+      });
       await col('SchoolYear').updateOne(
         { _id: year },
         { $set: { status: 'closed' } },
       );
+      expect((await launch(admin)).body.terms).toEqual([]);
       expect((await get()).body.done).toMatchObject({
         students: false,
         calendar: false,

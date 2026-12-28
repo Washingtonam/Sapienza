@@ -1,0 +1,103 @@
+.school-guide .launch {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  background: white;
+  color: #183e35;
+  border: 1px solid #cfdfd9;
+  border-radius: 16px;
+  margin: 18px 0;
+  padding: clamp(14px, 3vw, 24px);
+}
+.launch header,
+.launch label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.launch h3,
+.launch p {
+  margin: 0;
+}
+.launch small {
+  letter-spacing: 0.08em;
+  font-weight: 650;
+  color: #45675d;
+}
+.launch button,
+.launch select {
+  font: inherit;
+  font-size: 14px;
+  color: #155548;
+  padding: 9px 12px;
+  border: 1px solid #abc6bb;
+  border-radius: 8px;
+  background: white;
+  max-width: 100%;
+}
+.launch-stats,
+.launch-row {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  font-size: 14px;
+}
+.launch-stats div {
+  background: #eef6f2;
+  padding: 14px;
+  border-radius: 10px;
+}
+.launch-stats b {
+  display: block;
+  font-size: 21px;
+  margin-bottom: 5px;
+}
+.launch .launch-note {
+  padding: 12px;
+  background: #fff4dc;
+  color: #73471b;
+  border-radius: 8px;
+}
+.launch details {
+  border-top: 1px solid #dde7e3;
+  padding-top: 12px;
+}
+.launch summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+.launch details[open] summary {
+  margin-bottom: 12px;
+}
+.launch-row {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: 12px 0;
+  border-bottom: 1px solid #dde7e3;
+}
+.launch a {
+  color: #11604f;
+  text-decoration: underline;
+}
+.launch li {
+  margin-bottom: 8px;
+}
+@media (max-width: 600px) {
+  .launch-stats {
+    grid-template-columns: 1fr;
+  }
+  .launch-stats div {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 10px;
+  }
+  .launch-stats b {
+    font-size: 17px;
+    margin: 0;
+  }
+  .launch-row {
+    grid-template-columns: 1fr 1fr;
+  }
+}

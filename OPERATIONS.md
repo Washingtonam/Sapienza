@@ -280,3 +280,9 @@ Saving a changed role set invalidates prior sessions and records the before and 
 Under Administration, open Audit trail to search recorded events by actor name, action, record type or identifier. Dates are inclusive in the browser's local time zone. Apply filters to search stored history. The newest page refreshes every 30 seconds. Older pages stay in place while reviewing events.
 
 Select View account history in Users & Roles to see changes to that account. Use the name search on the full trail for changes made by the person. Only users with audit:read can view history. Named role and status changes appear when the original event recorded those values. This release does not reconstruct older missing information.
+
+### Phase 5F — School launch review
+
+Open School setup as a school administrator and select the term under Launch review. The eight setup milestones show initial progress. The separate class review checks every class in the active session for an assigned active teacher with an active account and teacher role, a saved term fee structure and active students whose placement matches the term register. Rollover terms count. Review students outside the selected term separately, including any already promoted to another session.
+
+Use Show only gaps to find classes to review. After making corrections, return and select Recheck classes. Before sharing credentials, review test records, verify staff access, reconcile registers and confirm fee amounts and offline payment approvals with the bursar. The review is advisory and read-only. It cannot identify test data or certify financial accuracy.

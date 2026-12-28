@@ -1315,3 +1315,16 @@ export function switchSession(from:string,to:string){
 export function rolloverTerm(input:{from:string;to:string;year:string;classId:string;students:string[]}){
  return request<{added:number;unchanged:number}>('/academics/rollover',{method:'POST',body:JSON.stringify({...input,action:'term',confirm:true})});
 }
+
+export type LaunchReport = {
+  issue?: string;
+  year?: string;
+  terms: Array<{
+    id: string;
+    name: string;
+    current: boolean;
+    outside: number;
+    classes: Array<{ id: string; name: string; teacher: boolean; fees: boolean; students: number }>;
+  }>;
+};
+export const launchReport = () => request<LaunchReport>('/admin/setup/launch');
