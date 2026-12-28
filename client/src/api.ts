@@ -134,7 +134,7 @@ export type SchoolYear = { weekdays?:number[]; _id: string; name: string; starts
 export type SchoolTerm = { events?: CalendarEvent[]; updatedAt?:string; _id: string; schoolYearId: string; name: string; order: number; startsAt?: string; endsAt?: string };
 export type SchoolSubject = { _id: string; name: string; code: string; description?: string };
 export type ClassSection = { name: string; levels: string[] };
-export type SchoolClass = { section?: string; arm?: string; _id: string; name: string; level: string; schoolYearId: string; classTeacherId?: string | { _id: string; userId?: { firstName: string; lastName: string } } | null };
+export type SchoolClass = { plannedSubjects?:string[]; section?: string; arm?: string; _id: string; name: string; level: string; schoolYearId: string; classTeacherId?: string | { _id: string; userId?: { firstName: string; lastName: string } } | null };
 export type TeacherStaff = { _id: string; employeeNumber: string; userId: { firstName: string; lastName: string } };
 export type TeachingAssignmentRecord = {
   _id: string;
@@ -883,7 +883,7 @@ export function schoolTerms(schoolYearId?: string) {
 }
 
 export function schoolSubjects() {
-  return request<{ subjects: SchoolSubject[] }>('/academics/subjects');
+  return request<{ subjects: SchoolSubject[]; library?:SubjectBand[] }>('/academics/subjects');
 }
 
 export function schoolClasses(schoolYearId?: string) {
@@ -1331,3 +1331,7 @@ export type CalendarTerm = {id?:string; updatedAt?:string; start:string; end:str
 export function saveCalendar(input:{sessionId?:string;year:number;weekdays:number[];terms:CalendarTerm[]}) {
   return request<{schoolYearId:string}>('/academics/calendar',{method:'POST',body:JSON.stringify(input)});
 }
+
+export type SubjectBand={name:string;levels:string[];groups:Record<string,Record<string,string>>};
+export const planSubjects=(data:{band:string;codes:string[];subjectIds:string[];classIds:string[];schoolYearId?:string;remove?:boolean})=>
+ request<{created:number;changed:number}>('/academics/subject-library',{method:'POST',body:JSON.stringify(data)});

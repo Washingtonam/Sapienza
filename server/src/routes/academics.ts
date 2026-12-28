@@ -1,3 +1,4 @@
+import subjectLibrary, { library } from "./subject-library.js";
 import calendar from "./calendar.js";
 import classStructure, { sections } from './class-structure.js';
 import rollover from './rollover.js';
@@ -40,6 +41,7 @@ import { ensureInvoicesForEnrollment, type EnrollmentInvoiceResult } from '../se
 
 const router = Router();
 router.use(authenticate);
+router.use('/subject-library',subjectLibrary);
 router.use('/calendar',calendar);
 router.use('/rollover',rollover);
 
@@ -328,7 +330,7 @@ router.get('/subjects', requirePermission('academics:read'), async (request: Aut
       response.json({ subjects: await Subject.find({ _id: { $in: subjectIds } }).sort({ name: 1 }).lean() });
       return;
     }
-    response.json({ subjects: await Subject.find().sort({ name: 1 }).lean() });
+    response.json({ library, subjects: await Subject.find().sort({ name: 1 }).lean() });
   } catch (error) { next(error); }
 });
 

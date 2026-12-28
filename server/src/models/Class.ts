@@ -4,6 +4,7 @@ import { model } from '../config/school.js';
 const classSchema = new Schema({
   name: { type: String, required: true, trim: true },
   section: String,
+  plannedSubjects: [{type: Schema.Types.ObjectId, ref: "Subject"}],
   arm: String,
   structureKey: String,
   level: { type: String, required: true, trim: true },

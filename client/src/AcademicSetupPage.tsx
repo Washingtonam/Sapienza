@@ -1,3 +1,5 @@
+import { SubjectLibrary } from './SubjectLibrary';
+import type { SubjectBand } from './api';
 import { CalendarPlanner } from './CalendarPlanner';
 import { ClassStructure } from './ClassStructure';
 import {SessionSwitch} from './Rollover';
@@ -9,7 +11,7 @@ import './class-assignment.css';
 
 export function AcademicSetupPage() {
   const {hash}=useLocation();
-  useEffect(()=>{if(hash==='#calendar'||hash==='#classes'||hash==='#subjects')document.getElementById(hash.slice(1))?.scrollIntoView({block:'center'})},[hash]);
+  useEffect(()=>{if(hash==='#calendar'||hash==='#classes'||hash==='#subjects')document.getElementById(hash.slice(1))?.scrollIntoView({block:'start'})},[hash]);
   const [subjectName,setSubjectName]=useState('');
   const [subjectCode,setSubjectCode]=useState('');
   const [years, setYears] = useState<SchoolYear[]>([]);
@@ -17,6 +19,7 @@ export function AcademicSetupPage() {
   const [sections,setSections] = useState<ClassSection[]>([]);
   const [classes, setClasses] = useState<SchoolClass[]>([]);
   const [teachers, setTeachers] = useState<TeacherStaff[]>([]);
+  const [library,setLibrary]=useState<SubjectBand[]>([]);
   const [subjects, setSubjects] = useState<SchoolSubject[]>([]);
   const [teachingAssignmentsList, setTeachingAssignmentsList] = useState<TeachingAssignmentRecord[]>([]);
   const [selectedYear, setSelectedYear] = useState('');
@@ -53,6 +56,7 @@ export function AcademicSetupPage() {
       setSections(classData.sections ?? []);
       setTeachers(teacherData.teachers);
       setSubjects(subjectData.subjects);
+      setLibrary(subjectData.library??[]);
       setTeachingAssignmentsList(assignmentData.assignments);
       setSelectedYear((current) => current || yearData.schoolYears.find(y=>y.status==='active')?._id || yearData.schoolYears[0]?._id || '');
     }).catch((loadError) => { if (active) setError(loadError instanceof Error ? loadError.message : 'Unable to load academic setup'); });
@@ -62,6 +66,7 @@ export function AcademicSetupPage() {
   const selectedYearTerms = terms.filter((term) => term.schoolYearId === selectedYear);
   const selectedYearClasses = classes.filter((schoolClass) => schoolClass.schoolYearId === selectedYear);
 
+  const planned = classes.find(c=>c._id===assignmentClassId)?.plannedSubjects ?? [];
   async function submit(event: React.FormEvent, action: () => Promise<unknown>) {
     event.preventDefault();
     setBusy(true);
@@ -150,8 +155,11 @@ export function AcademicSetupPage() {
           assign={changeClassTeacher} remove={id=>removeRecord(()=>deleteSchoolClass(id))}
           reload={()=>setReloadKey(k=>k+1)} />
       </section>
-      <section id="subjects" className="academic-panel">
-        <header><small>04 / SUBJECTS</small><h2>Add a subject</h2></header>
+      <section id="subjects" className="academic-panel academic-panel-wide">
+        <header><small>04 / SUBJECTS</small><h2>Subject library</h2></header>
+        <SubjectLibrary key={selectedYear} library={library} subjects={subjects} year={years.find(y=>y._id===selectedYear)}
+          classes={selectedYearClasses} refresh={()=>setReloadKey(k=>k+1)} />
+        <h3>Add a custom subject</h3>
         <form onSubmit={event=>submit(event,async()=>{
           const code=subjectCode.trim().toUpperCase();
           if(!subjectName.trim()||!code)throw new Error('Enter a subject name and code.');
@@ -174,8 +182,8 @@ export function AcademicSetupPage() {
           await createTeachingAssignment({ staffId: assignmentStaffId, classId: assignmentClassId, subjectId: assignmentSubjectId });
         })}>
           <label>Teacher<select value={assignmentStaffId} onChange={(event) => setAssignmentStaffId(event.target.value)} required><option value="">Select a teacher</option>{teachers.map((teacher) => <option key={teacher._id} value={teacher._id}>{teacher.userId.firstName} {teacher.userId.lastName}</option>)}</select></label>
-          <label>Class<select value={assignmentClassId} onChange={(event) => setAssignmentClassId(event.target.value)} required><option value="">Select a class</option>{classes.map((schoolClass) => <option key={schoolClass._id} value={schoolClass._id}>{schoolClass.name} · {schoolClass.level}</option>)}</select></label>
-          <label>Subject<select value={assignmentSubjectId} onChange={(event) => setAssignmentSubjectId(event.target.value)} required><option value="">Select a subject</option>{subjects.map((subject) => <option key={subject._id} value={subject._id}>{subject.name} · {subject.code}</option>)}</select></label>
+          <label>Class<select value={assignmentClassId} onChange={(event) => {setAssignmentClassId(event.target.value);setAssignmentSubjectId('')}} required><option value="">Select a class</option>{classes.map((schoolClass) => <option key={schoolClass._id} value={schoolClass._id}>{schoolClass.name} · {schoolClass.level}</option>)}</select></label>
+          <label>Subject<select value={assignmentSubjectId} onChange={(event) => setAssignmentSubjectId(event.target.value)} required><option value="">Select a subject</option>{[...subjects].sort((a,b)=>Number(planned.includes(b._id))-Number(planned.includes(a._id))).map((subject) => <option key={subject._id} value={subject._id}>{subject.name} · {subject.code}{planned.includes(subject._id) ? ' · Planned' : ''}</option>)}</select></label>
           <button className="primary" disabled={busy || !teachers.length || !classes.length || !subjects.length}>{busy ? 'Saving...' : 'Assign subject'}</button>
         </form>
         <ul className="academic-record-list">{teachingAssignmentsList.map((assignment) => <li key={assignment._id}>
