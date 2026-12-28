@@ -734,7 +734,7 @@ export function StudentDirectoryWorkspace({ user }: Props) {
             const approvalStatus = invoice.approvalStatus ?? 'approved';
             const invoicePayments = studentPayments.filter((payment) => payment.invoiceId?._id === invoice._id);
             return <article key={invoice._id}>
-              <div><strong>{invoice.feeStructureId.name}</strong><small>Due {dateLabel(invoice.dueDate)}</small></div>
+              <div><strong>{invoice.feeStructureId.name}</strong>{invoice.technologyFee ? <small>Technology fee included: ₦{money(invoice.technologyFee)}</small> : null}<small>Due {dateLabel(invoice.dueDate)}</small></div>
               <span className={`student-invoice-status status-${invoice.status}`}>{invoice.status}</span>
               <span>{money(invoice.amountPaid)} paid</span><strong>{money(invoice.balance)} due</strong>
               <div className="student-invoice-review">

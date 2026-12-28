@@ -8,6 +8,7 @@ export type InvoicePrintData = {
   className?: string;
   feeName: string;
   dueDate: string;
+  technologyFee?: number;
   amount: number;
   amountPaid: number;
   balance: number;
@@ -31,6 +32,10 @@ export function InvoicePrintDocument({ invoice, settings }: { invoice: InvoicePr
       <div><dt>Due date</dt><dd>{new Date(invoice.dueDate).toLocaleDateString()}</dd></div>
     </dl>
     <section className="invoice-print-total">
+      {invoice.technologyFee ? <>
+        <div><span>{invoice.feeName}</span><strong>{money(invoice.amount - invoice.technologyFee)}</strong></div>
+        <div><span>Technology fee</span><strong>{money(invoice.technologyFee)}</strong></div>
+      </> : null}
       <div><span>Invoice total</span><strong>{money(invoice.amount)}</strong></div>
       <div><span>Paid</span><strong>{money(invoice.amountPaid)}</strong></div>
       <div><span>Balance due</span><strong>{money(invoice.balance)}</strong></div>

@@ -309,8 +309,9 @@ export type ClassEnrollment = { _id: string; studentId: { _id: string; admission
 export type FinanceClass = { _id: string; name: string; level: string; schoolYearId: { _id: string; name: string; status: SchoolYear['status'] } };
 export type FinanceStudent = { _id: string; admissionNumber: string; userId: { firstName: string; lastName: string }; classId?: { _id: string; name: string; level: string } };
 export type FeeStructureRecord = { _id: string; name: string; category: string; schoolYearId: { _id: string; name: string; status: SchoolYear['status'] }; termId?: { _id: string; name: string; order: number } | null; classId: { _id: string; name: string; level: string }; items: Array<{ name: string; amount: number }>; totalAmount: number; dueDate: string };
-export type FinanceInvoice = { _id: string; studentId: FinanceStudent; feeStructureId: { _id: string; name: string; totalAmount: number; termId?: string | { _id: string; name: string } }; amount: number; amountPaid: number; balance: number; status: 'unpaid' | 'partial' | 'paid' | 'overdue'; approvalStatus?: 'pending' | 'approved' | 'rejected'; createdBy?: { firstName: string; lastName: string }; reviewedBy?: { firstName: string; lastName: string }; dueDate: string };
-export type StudentInvoice = { _id: string; feeStructureId: { _id: string; name: string; totalAmount: number }; amount: number; amountPaid: number; balance: number; status: 'unpaid' | 'partial' | 'paid' | 'overdue'; dueDate: string };
+export type TechnologyFee = { amount: number; frequency: "term" | "session" };
+export type FinanceInvoice = { technologyFee?: number; _id: string; studentId: FinanceStudent; feeStructureId: { _id: string; name: string; totalAmount: number; termId?: string | { _id: string; name: string } }; amount: number; amountPaid: number; balance: number; status: 'unpaid' | 'partial' | 'paid' | 'overdue'; approvalStatus?: 'pending' | 'approved' | 'rejected'; createdBy?: { firstName: string; lastName: string }; reviewedBy?: { firstName: string; lastName: string }; dueDate: string };
+export type StudentInvoice = { technologyFee?: number; _id: string; feeStructureId: { _id: string; name: string; totalAmount: number }; amount: number; amountPaid: number; balance: number; status: 'unpaid' | 'partial' | 'paid' | 'overdue'; dueDate: string };
 export type PaymentTransaction = { _id: string; studentId: FinanceStudent | null; invoiceId: { _id: string; amount: number; amountPaid: number; balance: number; status: string; dueDate: string; feeStructureId?: { name: string } } | null; amount: number; provider: string; transactionReference: string; status: 'pending' | 'successful' | 'failed' | 'refunded'; approvalStatus?: 'not_required' | 'pending' | 'approved' | 'rejected'; paidAt?: string; createdAt: string };
 export type InvoiceOptionEnrollment = { _id: string; studentId: { _id: string; admissionNumber: string; userId: { firstName: string; lastName: string } }; classId: { _id: string; name: string; level: string }; schoolYearId: { _id: string; name: string; status: SchoolYear['status'] }; termId: { _id: string; name: string; order: number } };
 export type StudentReportCard = {
@@ -757,7 +758,7 @@ export function financePayments(studentId?: string) {
 }
 
 export function financeInvoiceOptions() {
-  return request<{ classes: FinanceClass[]; terms: SchoolTerm[]; feeStructures: FeeStructureRecord[]; enrollments: InvoiceOptionEnrollment[] }>('/finance/invoice-options');
+  return request<{ technologyFee?: TechnologyFee; classes: FinanceClass[]; terms: SchoolTerm[]; feeStructures: FeeStructureRecord[]; enrollments: InvoiceOptionEnrollment[] }>('/finance/invoice-options');
 }
 
 export function myInvoiceSubmissions() {

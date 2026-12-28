@@ -244,7 +244,7 @@ export function AdminInteractiveOverview({ permissions }: { permissions: string[
         const result = await financeInvoices();
         next = result.invoices.filter((invoice) => invoice.approvalStatus === 'pending' || invoice.balance > 0).slice(0, 30).map((invoice) => ({
           id: invoice._id, studentId: invoice.studentId._id, title: `${invoice.studentId.userId.firstName} ${invoice.studentId.userId.lastName}`, subtitle: `${invoice.studentId.admissionNumber} · ${invoice.feeStructureId.name}`,
-          status: `${invoice.approvalStatus ?? 'approved'} · ${invoice.status}`, details: [`Amount ${money(invoice.amount)}`, `Paid ${money(invoice.amountPaid)}`, `Balance ${money(invoice.balance)}`, `Due ${new Date(invoice.dueDate).toLocaleDateString()}`],
+          status: `${invoice.approvalStatus ?? 'approved'} · ${invoice.status}`, details: [`Amount ${money(invoice.amount)}`, ...(invoice.technologyFee ? [`Includes technology fee ₦${money(invoice.technologyFee)}`] : []), `Paid ${money(invoice.amountPaid)}`, `Balance ${money(invoice.balance)}`, `Due ${new Date(invoice.dueDate).toLocaleDateString()}`],
           history: [invoice.createdBy ? `Created by ${getName(invoice.createdBy)}` : '', invoice.reviewedBy ? `Reviewed by ${getName(invoice.reviewedBy)}` : ''].filter(Boolean), action: { kind: 'invoice', invoice }
         }));
       } else if (kind === 'payments') {

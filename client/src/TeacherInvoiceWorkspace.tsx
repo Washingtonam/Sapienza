@@ -5,6 +5,7 @@ import './bursar-finance.css';
 const money = (amount: number) => new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(amount);
 
 export function TeacherInvoiceWorkspace() {
+  const [technology, setTechnology] = useState<import('./api').TechnologyFee>();
   const [fees, setFees] = useState<FeeStructureRecord[]>([]);
   const [enrollments, setEnrollments] = useState<InvoiceOptionEnrollment[]>([]);
   const [invoices, setInvoices] = useState<FinanceInvoice[]>([]);
@@ -20,6 +21,7 @@ export function TeacherInvoiceWorkspace() {
     setError('');
     try {
       const [options, submissions] = await Promise.all([financeInvoiceOptions(), myInvoiceSubmissions()]);
+      setTechnology(options.technologyFee);
       setFees(options.feeStructures.filter((fee) => fee.termId));
       setEnrollments(options.enrollments);
       setInvoices(submissions.invoices);
@@ -71,6 +73,7 @@ export function TeacherInvoiceWorkspace() {
     {loading ? <p className="muted" aria-live="polite">Loading your class fee schedules...</p> : <>
       <form className="bursar-form bursar-invoice-form" onSubmit={(event) => { event.preventDefault(); void createInvoices(false); }}>
         <header><small>TERM BILLING</small><h3>Submit a class invoice</h3></header>
+        {technology && <div className="bursar-context-note"><strong>Technology fee · ₦{money(technology.amount)}</strong><br />Automatically added once per student per {technology.frequency}. Set by Marthington. {selectedFee && <>Total with fee: ₦{money(selectedFee.totalAmount + technology.amount)}. If already billed, only ₦{money(selectedFee.totalAmount)} applies.</>}</div>}
         <label>Fee schedule<select value={feeStructureId} onChange={(event) => { setFeeStructureId(event.target.value); setStudentId(''); }} required><option value="">Select fee schedule</option>{fees.map((fee) => <option key={fee._id} value={fee._id}>{fee.name} · {fee.classId.name} · {fee.termId?.name}</option>)}</select></label>
         <label>Student (optional individual submission)<select value={studentId} onChange={(event) => setStudentId(event.target.value)}><option value="">Select a student</option>{classRoster.map((entry) => <option key={entry.studentId._id} value={entry.studentId._id}>{entry.studentId.userId.firstName} {entry.studentId.userId.lastName} · {entry.studentId.admissionNumber}</option>)}</select></label>
         <div className="invoice-actions">
@@ -78,7 +81,7 @@ export function TeacherInvoiceWorkspace() {
           <button type="submit" disabled={saving || !feeStructureId || !studentId}>Submit one invoice</button>
         </div>
       </form>
-      <div className="bursar-table-wrap"><table className="bursar-table"><thead><tr><th>Student</th><th>Class</th><th>Fee</th><th>Term</th><th>Amount</th><th>Approval</th></tr></thead><tbody>{invoices.map((invoice) => <tr key={invoice._id}><td><strong>{invoice.studentId.userId.firstName} {invoice.studentId.userId.lastName}</strong><small>{invoice.studentId.admissionNumber}</small></td><td>{invoice.studentId.classId?.name ?? 'Unassigned'}</td><td>{invoice.feeStructureId.name}</td><td>{typeof invoice.feeStructureId.termId === 'object' ? invoice.feeStructureId.termId.name : 'Term invoice'}</td><td>{money(invoice.amount)}</td><td>{invoice.approvalStatus ?? 'approved'}</td></tr>)}</tbody></table>{invoices.length === 0 && <p className="muted">You have not submitted any invoices yet.</p>}</div>
+      <div className="bursar-table-wrap"><table className="bursar-table"><thead><tr><th>Student</th><th>Class</th><th>Fee</th><th>Term</th><th>Amount</th><th>Approval</th></tr></thead><tbody>{invoices.map((invoice) => <tr key={invoice._id}><td><strong>{invoice.studentId.userId.firstName} {invoice.studentId.userId.lastName}</strong><small>{invoice.studentId.admissionNumber}</small></td><td>{invoice.studentId.classId?.name ?? 'Unassigned'}</td><td>{invoice.feeStructureId.name}</td><td>{typeof invoice.feeStructureId.termId === 'object' ? invoice.feeStructureId.termId.name : 'Term invoice'}</td><td>{money(invoice.amount)}{invoice.technologyFee ? <small style={{display:'block'}}>Includes ₦{money(invoice.technologyFee)} technology fee</small> : null}</td><td>{invoice.approvalStatus ?? 'approved'}</td></tr>)}</tbody></table>{invoices.length === 0 && <p className="muted">You have not submitted any invoices yet.</p>}</div>
     </>}
   </section>;
 }

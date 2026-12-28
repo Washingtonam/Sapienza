@@ -270,8 +270,7 @@ export function Agreements({
                   <Summary t={record.draft} />
                   <p>
                     This approves the saved terms for {school?.name}. Existing
-                    invoices remain unchanged. No fees are added or collected in
-                    this release.
+                    invoices remain unchanged. New invoices will include the technology fee once per student per {record.draft.frequency}. No payments are collected automatically.
                   </p>
                 </>
               ) : (

@@ -1,3 +1,4 @@
+import { activeFee, submitInvoice } from './technology-fee.js';
 import type { Request } from 'express';
 import { FeeStructure } from '../models/FeeStructure.js';
 import { Invoice } from '../models/Invoice.js';
@@ -42,9 +43,10 @@ export async function ensureInvoicesForEnrollment(input: EnrollmentInvoiceInput)
   let createdCount = 0;
   let existingCount = existingInvoices.length;
 
+  const policy = await activeFee();
   for (const feeStructure of feeStructures) {
     if (existingFeeStructureIds.has(String(feeStructure._id))) continue;
-    const invoice = await Invoice.create({
+    const invoice = await submitInvoice({ ...input, totalAmount: feeStructure.totalAmount }, policy, {
       studentId: input.studentId,
       feeStructureId: feeStructure._id,
       amount: feeStructure.totalAmount,

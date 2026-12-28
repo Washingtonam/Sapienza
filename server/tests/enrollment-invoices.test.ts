@@ -1,3 +1,4 @@
+vi.mock('../src/services/technology-fee.js', async (importOriginal) => ({ ...await importOriginal<typeof import('../src/services/technology-fee.js')>(), activeFee: async () => undefined }));
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../src/models/FeeStructure.js', () => ({ FeeStructure: { find: vi.fn() } }));

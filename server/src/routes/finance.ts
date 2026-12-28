@@ -1,3 +1,4 @@
+import { activeFee, submitInvoice, approvalConflict } from '../services/technology-fee.js';
 import { currentSchool, originalSchool } from '../config/school.js';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { Router } from 'express';
@@ -146,7 +147,8 @@ router.get('/invoice-options', authenticate, requireInvoiceOptionsAccess, async 
         .lean(),
       Term.find({ schoolYearId: { $in: schoolYearIds } }).select('name schoolYearId order startsAt endsAt').sort({ schoolYearId: -1, order: 1 }).lean()
     ]);
-    response.json({ classes, terms, feeStructures: feeStructuresForClasses, enrollments: enrollments.filter((enrollment) => enrollment.studentId) });
+    const fee = await activeFee();
+    response.json({ technologyFee: fee && { amount: fee.amount, frequency: fee.frequency }, classes, terms, feeStructures: feeStructuresForClasses, enrollments: enrollments.filter((enrollment) => enrollment.studentId) });
   } catch (error) { next(error); }
 });
 
@@ -225,6 +227,10 @@ router.get('/students', authenticate, requirePermission(['finance:read', 'financ
 router.post('/fee-structures', authenticate, requirePermission('finance:manage'), async (request: AuthenticatedRequest, response, next) => {
   try {
     const input = feeInput.parse(request.body);
+    if ([input.name, ...input.items.map(item => item.name)].some(name => /^technology\s*fees?$/i.test(name.trim())) && await activeFee()) {
+      response.status(400).json({ error: 'The technology fee is added automatically. Remove it from the school charges.' });
+      return;
+    }
     const [schoolClass, term] = await Promise.all([
       SchoolClass.findById(input.classId).select('schoolYearId'),
       Term.findById(input.termId).select('schoolYearId')
@@ -433,7 +439,7 @@ router.post('/invoices', authenticate, requireInvoiceCreator, async (request: Au
       schoolYearId: feeStructure.schoolYearId
     })) { response.status(400).json({ error: 'The selected student is not active in this class and school year' }); return; }
     if (await Invoice.exists({ studentId: student._id, feeStructureId: feeStructure._id })) { response.status(409).json({ error: 'An invoice already exists for this student and fee structure' }); return; }
-    const invoice = await Invoice.create({
+    const invoice = await submitInvoice(feeStructure, await activeFee(), {
       ...input,
       amount: feeStructure.totalAmount,
       amountPaid: 0,
@@ -443,7 +449,7 @@ router.post('/invoices', authenticate, requireInvoiceCreator, async (request: Au
       createdBy: request.user!.id
     });
     await writeAuditLog({ request, actorId: request.user!.id, action: 'invoice.submitted', entityType: 'Invoice', entityId: invoice.id, after: { studentId: input.studentId, feeStructureId: input.feeStructureId, approvalStatus: invoice.approvalStatus } });
-    response.status(201).json({ invoice });
+    response.status(201).json({ invoice: await Invoice.findById(invoice._id) });
   } catch (error) { next(error); }
 });
 
@@ -466,11 +472,12 @@ router.post('/invoices/bulk', authenticate, requireInvoiceCreator, async (reques
     if (studentIds.length > 1000) { response.status(413).json({ error: 'Bulk invoice generation is limited to 1,000 students at a time' }); return; }
     const existing = await Invoice.find({ feeStructureId: feeStructure._id, studentId: { $in: studentIds } }).select('studentId').lean();
     const existingStudentIds = new Set(existing.map((invoice) => String(invoice.studentId)));
+    const policy = await activeFee();
     let createdCount = 0;
     let skippedCount = 0;
     for (const studentId of studentIds) {
       if (existingStudentIds.has(String(studentId))) { skippedCount += 1; continue; }
-      await Invoice.create({
+      await submitInvoice(feeStructure, policy, {
         studentId,
         feeStructureId: feeStructure._id,
         amount: feeStructure.totalAmount,
@@ -497,9 +504,13 @@ router.post('/invoices/bulk', authenticate, requireInvoiceCreator, async (reques
 router.patch('/invoices/:id/approval', authenticate, requirePermission('finance:invoice:approve'), async (request: AuthenticatedRequest, response, next) => {
   try {
     const input = approvalInput.parse(request.body);
+    if (input.status === 'approved') {
+      const conflict = await approvalConflict(String(request.params.id));
+      if (conflict) { response.status(409).json({ error: conflict }); return; }
+    }
     const invoice = await Invoice.findOneAndUpdate(
       { _id: request.params.id, approvalStatus: 'pending' },
-      { $set: { approvalStatus: input.status, reviewedBy: request.user!.id, reviewedAt: new Date(), reviewNote: input.reviewNote } },
+      { ...(input.status === 'rejected' ? { $unset: { technologyKey: 1 } } : {}), $set: { approvalStatus: input.status, reviewedBy: request.user!.id, reviewedAt: new Date(), reviewNote: input.reviewNote } },
       { new: true, runValidators: true }
     );
     if (!invoice) {

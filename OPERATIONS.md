@@ -214,4 +214,10 @@ Sign in as Super Admin at /platform. Use Receiving bank account to review and co
 
 For each active school choose Financial agreement, edit the proposed terms, save a draft and review the split before activation. A new draft leaves the active version in effect. Discard pending edits before pausing. Concurrent edits require reloading the latest version. The portal shows the last 25 changes.
 
-These settings record terms only. They do not alter invoices, collect money, send statements, impose penalties or enable payment gateways.
+Activation affects future invoices as described below. It does not collect money, send statements, impose penalties or enable payment gateways.
+
+### Phase 4B technology fees
+
+Check existing fee schedules for any manually included technology charges before activation. The first new invoice per student and agreed term or academic year carries the fee. Class batches and enrolment use the same rule. Existing invoices retain their original totals. A session fee covers all terms in that year. Switch billing frequency at an academic year boundary to avoid overlapping periods.
+
+Approve the invoice containing the fee before other schedules for the same period. Rejection releases the fee for another invoice. If a pending invoice needs to carry it instead, approval stops for a fresh review of the revised amount. Refresh before approving. Pausing only affects future submissions.
