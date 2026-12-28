@@ -1,3 +1,4 @@
+import { Agreements } from './Agreements';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -64,6 +65,7 @@ function AccountList({ code, token }: { code: string; token: string }) {
 export function Owner() {
   const [mode, setMode] = useState<Mode>('loading');
   const [session, setSession] = useState<Session>();
+  const [financial, setFinancial] = useState<SchoolSummary | 'bank'>();
   const [accounts, setAccounts] = useState('');
   useEffect(() => {
     ownerRequest<{ mode: Mode }>('access')
@@ -77,6 +79,7 @@ export function Owner() {
   const [edit, setEdit] = useState<SchoolSummary | 'new'>();
   const [message, setMessage] = useState('');
   function lock() {
+    setFinancial(undefined);
     if (session)
       void ownerRequest('logout', {}, session.token).catch(() => undefined);
     setAccounts('');
@@ -313,6 +316,12 @@ export function Owner() {
             )}
           </form>
         </div>
+      ) : financial && session ? (
+        <Agreements
+          token={session.token}
+          school={financial === 'bank' ? undefined : financial}
+          back={() => setFinancial(undefined)}
+        />
       ) : (
         <section className="owner-summary">
           <small>Super Admin · {session?.email}</small>
@@ -337,6 +346,11 @@ export function Owner() {
           </div>
           <div className="owner-toolbar">
             <h2>School directory</h2>
+            {!edit && (
+              <button onClick={() => setFinancial('bank')}>
+                Receiving bank account
+              </button>
+            )}
             {!edit && (
               <button
                 className="sms-action"
@@ -465,6 +479,11 @@ export function Owner() {
                       {accounts === row.code
                         ? 'Hide accounts'
                         : 'View accounts'}
+                    </button>
+                  )}
+                  {row.active !== false && (
+                    <button onClick={() => setFinancial(row)}>
+                      Financial agreement
                     </button>
                   )}
                   {row.managed && (

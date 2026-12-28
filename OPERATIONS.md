@@ -207,3 +207,11 @@ MongoDB replica set to include isolation and recovery tests. To roll back
 this initial deployment before onboarding, restore the previous builds.
 After adding schools, keep scoped token validation in place and mark
 dashboard-managed schools suspended through /platform.
+
+### Phase 4A financial agreements
+
+Sign in as Super Admin at /platform. Use Receiving bank account to review and confirm the platform account. Verify the name and number independently before saving. Restrict database and backup access because the event history retains complete bank details.
+
+For each active school choose Financial agreement, edit the proposed terms, save a draft and review the split before activation. A new draft leaves the active version in effect. Discard pending edits before pausing. Concurrent edits require reloading the latest version. The portal shows the last 25 changes.
+
+These settings record terms only. They do not alter invoices, collect money, send statements, impose penalties or enable payment gateways.

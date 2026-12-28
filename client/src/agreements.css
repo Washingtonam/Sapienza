@@ -1,0 +1,86 @@
+.sms .fa {
+  max-width: 850px;
+  margin: auto;
+  overflow-wrap: anywhere;
+}
+.fa fieldset {
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: none;
+}
+.fa-card {
+  background: white;
+  border: 1px solid #ceded7;
+  border-radius: 16px;
+  padding: clamp(16px, 3vw, 32px);
+  margin: 18px 0;
+}
+.fa-card h3:first-child {
+  margin-top: 0;
+}
+.fa-card label {
+  display: block;
+  font-weight: 600;
+  margin: 12px 0;
+}
+.fa-card input:not([type='checkbox']),
+.fa-card select {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  font: inherit;
+  font-weight: 400;
+  margin-top: 6px;
+  padding: 12px;
+  border: 1px solid #a4beb6;
+  color: #183d35;
+  background: white;
+  border-radius: 8px;
+}
+.fa-fields,
+.fa-split {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 20px;
+}
+.fa-check {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.fa-split {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  background: #edf7f2;
+  color: #15574b;
+  padding: 18px;
+  border-radius: 12px;
+  margin: 14px 0;
+}
+.fa-split strong {
+  display: block;
+  font-size: 1.25rem;
+}
+.fa-card button {
+  margin: 6px 8px 0 0;
+}
+.fa-card summary {
+  cursor: pointer;
+  padding: 12px 0;
+  border-top: 1px solid #d4dfd6;
+}
+.fa-confirm {
+  background: #fff9e9;
+  border-color: #ceab63;
+}
+@media (max-width: 640px) {
+  .fa-fields,
+  .fa-split {
+    grid-template-columns: 1fr;
+  }
+  .fa-split strong {
+    display: inline;
+    margin-left: 8px;
+  }
+}
