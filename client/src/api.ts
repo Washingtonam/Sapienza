@@ -133,7 +133,8 @@ export type GradeRecord = {
 export type SchoolYear = { _id: string; name: string; startsAt: string; endsAt: string; status: 'planned' | 'active' | 'closed' };
 export type SchoolTerm = { _id: string; schoolYearId: string; name: string; order: number; startsAt?: string; endsAt?: string };
 export type SchoolSubject = { _id: string; name: string; code: string; description?: string };
-export type SchoolClass = { _id: string; name: string; level: string; schoolYearId: string; classTeacherId?: string | { _id: string; userId?: { firstName: string; lastName: string } } | null };
+export type ClassSection = { name: string; levels: string[] };
+export type SchoolClass = { section?: string; arm?: string; _id: string; name: string; level: string; schoolYearId: string; classTeacherId?: string | { _id: string; userId?: { firstName: string; lastName: string } } | null };
 export type TeacherStaff = { _id: string; employeeNumber: string; userId: { firstName: string; lastName: string } };
 export type TeachingAssignmentRecord = {
   _id: string;
@@ -887,7 +888,7 @@ export function schoolSubjects() {
 
 export function schoolClasses(schoolYearId?: string) {
   const query = schoolYearId ? `?schoolYearId=${encodeURIComponent(schoolYearId)}` : '';
-  return request<{ classes: SchoolClass[] }>(`/academics/classes${query}`);
+  return request<{ classes: SchoolClass[]; sections?: ClassSection[] }>(`/academics/classes${query}`);
 }
 
 export function schoolTeachers() {
@@ -1028,12 +1029,8 @@ export function deleteSchoolTerm(id: string) {
   return request<{ success: boolean }>(`/academics/terms/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
 
-export function createSchoolClass(input: { name: string; level: string; schoolYearId: string; classTeacherId?: string }) {
-  return request<{ class: SchoolClass }>('/academics/classes', { method: 'POST', body: JSON.stringify(input) });
-}
-
-export function updateSchoolClass(id: string, input: Partial<Pick<SchoolClass, 'name' | 'level' | 'classTeacherId'>>) {
-  return request<{ class: SchoolClass }>(`/academics/classes/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(input) });
+export function saveClassStructure(input: {schoolYearId:string; level:string; arms:string[]; existingId?:string; name?:string}) {
+  return request<{ids:string[]}>('/academics/classes', { method:'POST', body:JSON.stringify(input) });
 }
 
 export function deleteSchoolClass(id: string) {

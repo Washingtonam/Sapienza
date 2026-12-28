@@ -1,8 +1,9 @@
+import { ClassStructure } from './ClassStructure';
 import {SessionSwitch} from './Rollover';
 import { createSchoolSubject } from './api';
 import {useLocation} from 'react-router-dom';
 import { useEffect, useState } from 'react';
-import { assignClassTeacher, createSchoolClass, createSchoolTerm, createSchoolYear, createTeachingAssignment, deleteSchoolClass, deleteSchoolTerm, deleteSchoolYear, deleteTeachingAssignment, schoolClasses, schoolSubjects, schoolTeachers, schoolTerms, schoolYears, teachingAssignments, updateSchoolClass, updateSchoolTerm, updateSchoolYear, type SchoolClass, type SchoolSubject, type SchoolTerm, type SchoolYear, type TeacherStaff, type TeachingAssignmentRecord } from './api';
+import { assignClassTeacher, type ClassSection, createSchoolTerm, createSchoolYear, createTeachingAssignment, deleteSchoolClass, deleteSchoolTerm, deleteSchoolYear, deleteTeachingAssignment, schoolClasses, schoolSubjects, schoolTeachers, schoolTerms, schoolYears, teachingAssignments, updateSchoolTerm, updateSchoolYear, type SchoolClass, type SchoolSubject, type SchoolTerm, type SchoolYear, type TeacherStaff, type TeachingAssignmentRecord } from './api';
 import './class-assignment.css';
 
 export function AcademicSetupPage() {
@@ -12,6 +13,7 @@ export function AcademicSetupPage() {
   const [subjectCode,setSubjectCode]=useState('');
   const [years, setYears] = useState<SchoolYear[]>([]);
   const [terms, setTerms] = useState<SchoolTerm[]>([]);
+  const [sections,setSections] = useState<ClassSection[]>([]);
   const [classes, setClasses] = useState<SchoolClass[]>([]);
   const [teachers, setTeachers] = useState<TeacherStaff[]>([]);
   const [subjects, setSubjects] = useState<SchoolSubject[]>([]);
@@ -23,9 +25,6 @@ export function AcademicSetupPage() {
   const [termName, setTermName] = useState('First Term');
   const [termStart, setTermStart] = useState('');
   const [termEnd, setTermEnd] = useState('');
-  const [className, setClassName] = useState('');
-  const [classLevel, setClassLevel] = useState('');
-  const [classTeacherId, setClassTeacherId] = useState('');
   const [assignmentStaffId, setAssignmentStaffId] = useState('');
   const [assignmentClassId, setAssignmentClassId] = useState('');
   const [assignmentSubjectId, setAssignmentSubjectId] = useState('');
@@ -42,10 +41,6 @@ export function AcademicSetupPage() {
   const [editingTermOrder, setEditingTermOrder] = useState(1);
   const [editingTermStart, setEditingTermStart] = useState('');
   const [editingTermEnd, setEditingTermEnd] = useState('');
-  const [editingClassId, setEditingClassId] = useState('');
-  const [editingClassName, setEditingClassName] = useState('');
-  const [editingClassLevel, setEditingClassLevel] = useState('');
-  const [editingClassTeacher, setEditingClassTeacher] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -54,6 +49,7 @@ export function AcademicSetupPage() {
       setYears(yearData.schoolYears);
       setTerms(termData.terms);
       setClasses(classData.classes);
+      setSections(classData.sections ?? []);
       setTeachers(teacherData.teachers);
       setSubjects(subjectData.subjects);
       setTeachingAssignmentsList(assignmentData.assignments);
@@ -82,7 +78,6 @@ export function AcademicSetupPage() {
     finally { setBusy(false); }
   }
 
-  const yearLabel = (id: string) => years.find((year) => year._id === id)?.name ?? 'School year';
   const dateValue = (date?: string) => date ? new Date(date).toLocaleDateString() : '';
   const dateInputValue = (date?: string) => date ? new Date(date).toISOString().slice(0, 10) : '';
 
@@ -148,29 +143,10 @@ export function AcademicSetupPage() {
       </section>
 
       <section id="classes" className="academic-panel academic-panel-wide">
-        <header><small>03 / CLASS LEVELS</small><h2>Add a class</h2></header>
-        <form className="academic-class-form" onSubmit={(event) => submit(event, async () => {
-          if (!selectedYear) throw new Error('Create or select a school year first');
-          await createSchoolClass({ name: className, level: classLevel, schoolYearId: selectedYear, ...(classTeacherId ? { classTeacherId } : {}) });
-          setClassName(''); setClassLevel(''); setClassTeacherId('');
-        })}>
-          <label>School year<select value={selectedYear} onChange={(event) => setSelectedYear(event.target.value)} required><option value="">Select a school year</option>{years.map((year) => <option key={year._id} value={year._id}>{year.name}</option>)}</select></label>
-          <label>Class name<input placeholder="JSS 1 Blue" value={className} onChange={(event) => setClassName(event.target.value)} required /></label>
-          <label>Level<input placeholder="Junior Secondary" value={classLevel} onChange={(event) => setClassLevel(event.target.value)} required /></label>
-          <label>Class teacher<select value={classTeacherId} onChange={(event) => setClassTeacherId(event.target.value)}><option value="">Assign later</option>{teachers.map((teacher) => <option key={teacher._id} value={teacher._id}>{teacher.userId.firstName} {teacher.userId.lastName}</option>)}</select></label>
-          <button className="primary" disabled={busy || !selectedYear}>{busy ? 'Saving...' : 'Add class'}</button>
-        </form>
-        <ul className="academic-record-list academic-class-list">{selectedYearClasses.map((schoolClass) => {
-          const currentTeacherId = typeof schoolClass.classTeacherId === 'string' ? schoolClass.classTeacherId : schoolClass.classTeacherId?._id ?? '';
-          return <li key={schoolClass._id}>
-            {editingClassId === schoolClass._id ? <form className="academic-edit-form" onSubmit={(event) => submit(event, async () => { await updateSchoolClass(schoolClass._id, { name: editingClassName, level: editingClassLevel, classTeacherId: editingClassTeacher || null }); setEditingClassId(''); })}>
-              <label>Class name<input value={editingClassName} onChange={(event) => setEditingClassName(event.target.value)} required /></label>
-              <label>Level<input value={editingClassLevel} onChange={(event) => setEditingClassLevel(event.target.value)} required /></label>
-              <label>Class teacher<select value={editingClassTeacher} onChange={(event) => setEditingClassTeacher(event.target.value)}><option value="">Unassigned</option>{teachers.map((teacher) => <option key={teacher._id} value={teacher._id}>{teacher.userId.firstName} {teacher.userId.lastName}</option>)}</select></label>
-              <div className="academic-record-actions"><button type="submit" disabled={busy}>Save</button><button type="button" onClick={() => setEditingClassId('')}>Cancel</button></div>
-            </form> : <><span><strong>{schoolClass.name}</strong><small>{schoolClass.level} · {yearLabel(schoolClass.schoolYearId)}</small></span><label className="class-teacher-picker"><span>Class teacher</span><select value={currentTeacherId} onChange={(event) => void changeClassTeacher(schoolClass, event.target.value)} disabled={busy}><option value="">Unassigned</option>{teachers.map((teacher) => <option key={teacher._id} value={teacher._id}>{teacher.userId.firstName} {teacher.userId.lastName}</option>)}</select></label><div className="academic-record-actions"><button type="button" onClick={() => { setEditingClassId(schoolClass._id); setEditingClassName(schoolClass.name); setEditingClassLevel(schoolClass.level); setEditingClassTeacher(currentTeacherId); }}>Edit</button><button type="button" className="danger" disabled={busy} onClick={() => void removeRecord(() => deleteSchoolClass(schoolClass._id))}>Delete</button></div></>}
-          </li>;
-        })}</ul>
+        <ClassStructure key={selectedYear} year={years.find(y=>y._id===selectedYear)}
+          sections={sections} groups={selectedYearClasses} teachers={teachers} busy={busy}
+          assign={changeClassTeacher} remove={id=>removeRecord(()=>deleteSchoolClass(id))}
+          reload={()=>setReloadKey(k=>k+1)} />
       </section>
       <section id="subjects" className="academic-panel">
         <header><small>04 / SUBJECTS</small><h2>Add a subject</h2></header>

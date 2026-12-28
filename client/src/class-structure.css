@@ -1,0 +1,71 @@
+.cs {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cs form {
+  display: grid;
+  gap: 12px;
+  background: #f1f7f4;
+  padding: 16px;
+  border-radius: 12px;
+  color: #173f36;
+}
+.cs p,
+.cs h2 {
+  margin: 0;
+}
+.cs-fields,
+.cs-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr));
+  gap: 14px;
+  align-items: center;
+}
+.cs .cs-row {
+  padding: 12px 0;
+  border-bottom: 1px solid #dbe6df;
+}
+.cs label,
+.cs-row small {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  font-size: 13px;
+}
+.cs select,
+.cs input {
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 10px;
+  border: 1px solid #a7bfb6;
+  border-radius: 7px;
+  background: white;
+  color: #173f36;
+}
+.cs summary {
+  background: #e6f1ed;
+  padding: 12px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-weight: 650;
+  color: #174638;
+}
+.cs h4 {
+  margin: 16px 0 0;
+}
+.cs button {
+  margin: 3px;
+  padding: 9px;
+  border-radius: 7px;
+}
+.cs [role='alert'] {
+  color: #9d3226;
+}
+.cs [role='status'] {
+  color: #155c42;
+  font-weight: 600;
+}

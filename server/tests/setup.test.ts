@@ -251,10 +251,41 @@ describe.skipIf(!process.env.RECORD_TEST_PORT)('Admin onboarding', () => {
         teacher: false,
         students: 1,
       });
+      const structure = (data: object, actor = admin) =>
+        request(app)
+          .post('/api/academics/classes')
+          .set('Authorization', auth(actor))
+          .send({
+            schoolYearId: year,
+            level: 'Primary 1',
+            arms: ['A', 'Blue'],
+            ...data,
+          });
+      await col('User').updateOne({ _id: teacher }, { $set: { status: 'active' } });
+      await structure({}, teacher).expect(403);
+      await structure({ level: 'Primary 7' }).expect(400);
+      await structure({ arms: ['a', 'A'] }).expect(400);
+      await structure({
+        existingId: classId,
+        schoolYearId: id(),
+        arms: [''],
+      }).expect(409);
+      await structure({ existingId: classId, arms: [''] }).expect(200);
+      expect(await col('Class').findOne({ _id: classId })).toMatchObject({
+        name: 'Year 1',
+        section: 'Primary',
+        level: 'Primary 1',
+        classTeacherId: assigned!._id,
+      });
+      await structure({ level: 'Nursery 1' }).expect(201);
+      await structure({ level: 'Nursery 1', arms: ['B', 'blue'] }).expect(409);
+      expect(await col('Class').countDocuments({ name: 'Nursery 1B' })).toBe(0);
+      expect(await col('Class').countDocuments({ section: 'Nursery' })).toBe(2);
       await col('SchoolYear').updateOne(
         { _id: year },
         { $set: { status: 'closed' } },
       );
+      await structure({}).expect(409);
       expect((await launch(admin)).body.terms).toEqual([]);
       expect((await get()).body.done).toMatchObject({
         students: false,

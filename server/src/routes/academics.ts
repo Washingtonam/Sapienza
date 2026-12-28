@@ -1,3 +1,4 @@
+import classStructure, { sections } from './class-structure.js';
 import rollover from './rollover.js';
 import { currentSchool, originalSchool } from '../config/school.js';
 import { Router } from 'express';
@@ -46,8 +47,6 @@ const termInput = z.object({ name: z.string().min(1), schoolYearId: z.string(), 
 const termUpdateInput = z.object({ name: z.string().trim().min(1).optional(), order: z.number().int().min(1).max(3).optional(), startsAt: z.coerce.date().nullable().optional(), endsAt: z.coerce.date().nullable().optional() });
 const subjectInput = z.object({ name: z.string().min(1), code: z.string().min(1), description: z.string().optional() });
 const objectIdInput = z.string().regex(/^[\da-f]{24}$/i, 'Invalid ID');
-const classInput = z.object({ name: z.string().trim().min(1), level: z.string().trim().min(1), schoolYearId: objectIdInput, classTeacherId: objectIdInput.optional() });
-const classUpdateInput = z.object({ name: z.string().trim().min(1).optional(), level: z.string().trim().min(1).optional(), classTeacherId: objectIdInput.nullable().optional() });
 const classTeacherInput = z.object({ classTeacherId: z.string().nullable() });
 const studentInput = z.object({ userId: z.string(), admissionNumber: z.string().min(1), dateOfBirth: z.coerce.date().optional(), gender: z.enum(['female', 'male', 'other', 'undisclosed']).optional(), address: z.string().optional(), classId: z.string().optional(), admissionDate: z.coerce.date() });
 const studentPasswordInput = z.object({ password: z.string().min(8) });
@@ -334,7 +333,7 @@ router.get('/classes', requirePermission('academics:read'), async (request: Auth
       const classIds = [...new Set([...scope.classTeacherClassIds, ...scope.assignments.map((assignment) => assignment.classId)])];
       filter._id = { $in: classIds };
     }
-    response.json({ classes: await SchoolClass.find(filter).populate('classTeacherId').populate({ path: 'classTeacherId', populate: { path: 'userId', select: 'firstName lastName' } }).sort({ level: 1, name: 1 }).lean() });
+    response.json({ sections, classes: await SchoolClass.find(filter).populate('classTeacherId').populate({ path: 'classTeacherId', populate: { path: 'userId', select: 'firstName lastName' } }).sort({ level: 1, name: 1 }).lean() });
   } catch (error) { next(error); }
 });
 
@@ -397,25 +396,7 @@ router.delete('/teaching-assignments/:id', requirePermission('academics:manage')
   } catch (error) { next(error); }
 });
 
-router.post('/classes', requirePermission('academics:manage'), async (request: AuthenticatedRequest, response, next) => {
-  try {
-    const input = classInput.parse(request.body);
-    const schoolYear = await SchoolYear.exists({ _id: input.schoolYearId });
-    if (!schoolYear) { response.status(404).json({ error: 'School year not found' }); return; }
-    const duplicate = await SchoolClass.exists({ name: input.name, schoolYearId: input.schoolYearId });
-    if (duplicate) { response.status(409).json({ error: 'A class with this name already exists for this school year' }); return; }
-    if (input.classTeacherId && !await findActiveTeacherStaff(input.classTeacherId)) { response.status(400).json({ error: 'Select an active teacher account' }); return; }
-    const schoolClass = await SchoolClass.create(input);
-    await writeAuditLog({ request, actorId: request.user!.id, action: 'class.created', entityType: 'Class', entityId: schoolClass.id, after: input });
-    response.status(201).json({ class: schoolClass });
-  } catch (error) {
-    if (typeof error === 'object' && error !== null && 'code' in error && error.code === 11000) {
-      response.status(409).json({ error: 'A class with this name already exists for this school year' });
-      return;
-    }
-    next(error);
-  }
-});
+router.use('/classes', classStructure);
 
 router.patch('/classes/:id/teacher', requirePermission('academics:manage'), async (request: AuthenticatedRequest, response, next) => {
   try {
@@ -428,29 +409,6 @@ router.patch('/classes/:id/teacher', requirePermission('academics:manage'), asyn
     schoolClass.classTeacherId = teacher?._id;
     await schoolClass.save();
     await writeAuditLog({ request, actorId: request.user!.id, action: 'class.teacher_assigned', entityType: 'Class', entityId: schoolClass.id, before: { classTeacherId: previousTeacherId }, after: { classTeacherId: input.classTeacherId } });
-    response.json({ class: schoolClass });
-  } catch (error) { next(error); }
-});
-
-router.patch('/classes/:id', requirePermission('academics:manage'), async (request: AuthenticatedRequest, response, next) => {
-  try {
-    const input = classUpdateInput.parse(request.body);
-    if (!Object.keys(input).length) { response.status(400).json({ error: 'Provide at least one class field to update' }); return; }
-    const schoolClass = await SchoolClass.findById(request.params.id);
-    if (!schoolClass) { response.status(404).json({ error: 'Class not found' }); return; }
-    if (input.name && await SchoolClass.exists({ _id: { $ne: schoolClass._id }, schoolYearId: schoolClass.schoolYearId, name: input.name })) { response.status(409).json({ error: 'A class with this name already exists for this school year' }); return; }
-    let teacher;
-    if (input.classTeacherId) {
-      teacher = await findActiveTeacherStaff(input.classTeacherId);
-      if (!teacher) { response.status(400).json({ error: 'Select an active teacher account' }); return; }
-    }
-    const before = { name: schoolClass.name, level: schoolClass.level, classTeacherId: schoolClass.classTeacherId ? String(schoolClass.classTeacherId) : null };
-    if (input.name !== undefined) schoolClass.name = input.name;
-    if (input.level !== undefined) schoolClass.level = input.level;
-    if (input.classTeacherId !== undefined) schoolClass.classTeacherId = teacher?._id;
-    await schoolClass.save();
-    const after = { name: schoolClass.name, level: schoolClass.level, classTeacherId: schoolClass.classTeacherId ? String(schoolClass.classTeacherId) : null };
-    await writeAuditLog({ request, actorId: request.user!.id, action: 'class.updated', entityType: 'Class', entityId: schoolClass.id, before, after });
     response.json({ class: schoolClass });
   } catch (error) { next(error); }
 });

@@ -290,3 +290,11 @@ Use Show only gaps to find classes to review. After making corrections, return a
 ### Frontend domains and sign-in
 
 The Vercel frontend uses VITE_API_URL=https://sapienza.onrender.com/api at build time. Render accepts a comma-separated CLIENT_ORIGIN allowlist of exact browser origins. Each response allows only the matching origin. The first entry is the payment return origin. To use the custom domain for payment returns while retaining the Vercel site, set CLIENT_ORIGIN=https://sms.marthington.com.ng,https://sapienza-xi.vercel.app and redeploy Render.
+
+### Phase 6A — School sections, levels and arms
+
+Open Academic Setup, select an active or planned session and go to Sections, levels & arms. Choose only levels the school offers. Leave arms empty for one class or enter up to 50 comma-separated names. Check the preview before creating classes. Each arm has its own register and teacher selector. The batch and audit entries save together or roll back together.
+
+For existing classes use Needs mapping. Check suggested matches, choose the correct level and arm, and retain the original display name unless a rename is intended. Mapping updates the original ID in place. Review existing classes before adding new ones, especially if the school uses local names such as Basic 1. Closed sessions are read-only in this editor.
+
+The school-scoped classes GET now includes sections. POST /api/academics/classes accepts schoolYearId, level and arms (use [""] without an arm), plus existingId and optional name for mapping. This replaces free-text creation and the generic class edit PATCH. Assign teachers separately via the existing teacher endpoint. Refresh open setup pages after deployment. MongoDB transactions are required.
