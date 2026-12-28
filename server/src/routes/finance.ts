@@ -139,10 +139,10 @@ router.get('/invoice-options', authenticate, requireInvoiceOptionsAccess, async 
       return [String(typeof schoolYearId === 'object' ? schoolYearId._id : schoolYearId)];
     }))];
     const [feeStructuresForClasses, enrollments, terms] = await Promise.all([
-      FeeStructure.find({ classId: { $in: classIds } }).populate('schoolYearId', 'name status').populate('termId', 'name order').populate('classId', 'name level').sort({ createdAt: -1 }).lean(),
+      FeeStructure.find({ classId: { $in: classIds } }).populate('schoolYearId', 'name status').populate('termId', 'name order').populate('classId', 'name level section arm').sort({ createdAt: -1 }).lean(),
       StudentEnrollment.find({ classId: { $in: classIds } })
         .populate({ path: 'studentId', match: { enrollmentStatus: 'active' }, select: 'admissionNumber userId', populate: { path: 'userId', select: 'firstName lastName' } })
-        .populate('classId', 'name level')
+        .populate('classId', 'name level section arm')
         .populate('schoolYearId', 'name status')
         .populate('termId', 'name order')
         .sort({ createdAt: 1 })
@@ -216,7 +216,7 @@ router.delete('/result-gating/exceptions/:id', authenticate, requirePermission('
 });
 
 router.get('/fee-structures', authenticate, requirePermission(['finance:read', 'finance:manage']), async (_request, response, next) => {
-  try { response.json({ feeStructures: await FeeStructure.find().populate('schoolYearId', 'name status').populate('termId', 'name order').populate('classId', 'name level').sort({ createdAt: -1 }).lean() }); } catch (error) { next(error); }
+  try { response.json({ feeStructures: await FeeStructure.find().populate('schoolYearId', 'name status').populate('termId', 'name order').populate('classId', 'name level section arm').sort({ createdAt: -1 }).lean() }); } catch (error) { next(error); }
 });
 
 router.get('/classes', authenticate, requirePermission(['finance:read', 'finance:manage']), async (_request, response, next) => {
@@ -225,7 +225,7 @@ router.get('/classes', authenticate, requirePermission(['finance:read', 'finance
 
 router.get('/students', authenticate, requirePermission(['finance:read', 'finance:manage']), async (_request, response, next) => {
   try {
-    const students = await Student.find({ enrollmentStatus: 'active' }).select('admissionNumber userId classId').populate('userId', 'firstName lastName').populate('classId', 'name level').sort({ admissionNumber: 1 }).lean();
+    const students = await Student.find({ enrollmentStatus: 'active' }).select('admissionNumber userId classId').populate('userId', 'firstName lastName').populate('classId', 'name level section arm').sort({ admissionNumber: 1 }).lean();
     response.json({ students });
   } catch (error) { next(error); }
 });
@@ -268,7 +268,7 @@ router.get('/invoices', authenticate, requirePermission(['finance:read', 'financ
     }
     const studentIds = intersectStudentIds(scopes);
     if (studentIds) filter.studentId = { $in: studentIds };
-    const invoices = await Invoice.find(filter).populate({ path: 'studentId', select: 'admissionNumber userId classId', populate: [{ path: 'userId', select: 'firstName lastName' }, { path: 'classId', select: 'name level' }] }).populate('feeStructureId', 'name totalAmount termId').populate('createdBy', 'firstName lastName').populate('reviewedBy', 'firstName lastName').sort({ dueDate: 1 }).lean();
+    const invoices = await Invoice.find(filter).populate({ path: 'studentId', select: 'admissionNumber userId classId', populate: [{ path: 'userId', select: 'firstName lastName' }, { path: 'classId', select: 'name level section arm' }] }).populate('feeStructureId', 'name totalAmount termId').populate('createdBy', 'firstName lastName').populate('reviewedBy', 'firstName lastName').sort({ dueDate: 1 }).lean();
     response.json({ invoices });
   } catch (error) { next(error); }
 });
@@ -276,7 +276,7 @@ router.get('/invoices', authenticate, requirePermission(['finance:read', 'financ
 router.get('/payments', authenticate, requirePermission(['finance:read', 'finance:manage']), async (request, response, next) => {
   try {
     const payments = await Payment.find(financePaymentStudentFilter(request.query.studentId))
-      .populate({ path: 'studentId', select: 'admissionNumber userId classId', populate: [{ path: 'userId', select: 'firstName lastName' }, { path: 'classId', select: 'name level' }] })
+      .populate({ path: 'studentId', select: 'admissionNumber userId classId', populate: [{ path: 'userId', select: 'firstName lastName' }, { path: 'classId', select: 'name level section arm' }] })
       .populate({ path: 'invoiceId', select: 'amount amountPaid balance status dueDate feeStructureId', populate: { path: 'feeStructureId', select: 'name' } })
       .sort({ createdAt: -1 })
       .limit(500)
@@ -299,7 +299,7 @@ router.get('/my-invoices', authenticate, async (request: AuthenticatedRequest, r
 router.get('/my-invoice-submissions', authenticate, requirePermission('finance:invoice:submit'), async (request: AuthenticatedRequest, response, next) => {
   try {
     const invoices = await Invoice.find({ createdBy: request.user!.id })
-      .populate({ path: 'studentId', select: 'admissionNumber userId classId', populate: [{ path: 'userId', select: 'firstName lastName' }, { path: 'classId', select: 'name level' }] })
+      .populate({ path: 'studentId', select: 'admissionNumber userId classId', populate: [{ path: 'userId', select: 'firstName lastName' }, { path: 'classId', select: 'name level section arm' }] })
       .populate({ path: 'feeStructureId', select: 'name totalAmount termId', populate: { path: 'termId', select: 'name' } })
       .sort({ createdAt: -1 })
       .lean();

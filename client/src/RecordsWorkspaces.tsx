@@ -1,3 +1,5 @@
+import { attendanceClasses, type FinanceClass } from './api';
+import { ClassOptions } from './ClassOptions';
 import { useEffect, useState } from 'react';
 import { classEnrollments, createRecordAssessment, createRecordAssignment, currentSchoolSettings, downloadOperationsReport, enrollmentClasses, operationsAttendanceReport, publicMedia, recordsAssessments, recordsAssignments, recordsAttendance, recordsGrades, saveAttendanceRollCall, saveRecordGrade, schoolSubjects, schoolYears, schoolTerms, submitRecordAssignment, type AssessmentRecord, type AttendanceReportRow, type AttendanceReportStatus, type AttendanceRecord, type EnrollmentClass, type SchoolSubject } from './api';
 import './records-workspaces.css';
@@ -20,7 +22,7 @@ function messageText(error: unknown, fallback: string) {
 }
 
 function ClassPicker({ classes, value, onChange }: { classes: EnrollmentClass[]; value: string; onChange: (value: string) => void }) {
-  return <label>Class<select required value={value} onChange={(event) => onChange(event.target.value)}><option value="">Select class</option>{classes.map((schoolClass) => <option key={schoolClass._id} value={schoolClass._id}>{schoolClass.name} · {schoolClass.schoolYearId.name}</option>)}</select></label>;
+  return <label>Class<select required value={value} onChange={(event) => onChange(event.target.value)}><option value="">Select class</option><ClassOptions classes={classes} /></select></label>;
 }
 
 export function AttendanceWorkspace() {
@@ -161,7 +163,7 @@ export function AssignmentsWorkspace({ isStudent }: { isStudent: boolean }) {
     {error && <p className="records-message error" role="alert">{error}</p>}{message && <p className="records-message" role="status">{message}</p>}
     {!isStudent && <form className="records-form records-form-wide" onSubmit={createAssignment}>
       <ClassPicker classes={classes} value={classId} onChange={setClassId} />
-      <label>Subject<select required value={subjectId} onChange={(event) => setSubjectId(event.target.value)}><option value="">Select subject</option>{subjects.map((subject) => <option key={subject._id} value={subject._id}>{subject.name} · {subject.code}</option>)}</select></label>
+      <label>Subject<select required value={subjectId} onChange={(event) => setSubjectId(event.target.value)}><option value="">Select subject</option>{subjects.map((subject) => <option key={subject._id} value={subject._id}>{subject.name} · {subject.code}{classes.find(c => c._id === classId)?.plannedSubjects?.includes(subject._id) ? " · Planned" : ""}</option>)}</select></label>
       <label>Title<input value={title} onChange={(event) => setTitle(event.target.value)} required /></label>
       <label>Due date<input type="datetime-local" value={dueAt} onChange={(event) => setDueAt(event.target.value)} required /></label>
       <label className="records-wide">Instructions<textarea rows={4} value={description} onChange={(event) => setDescription(event.target.value)} required /></label>
@@ -258,7 +260,7 @@ export function GradesWorkspace() {
         <h3 className="records-wide">Create assessment</h3>
         <label>Title<input value={title} onChange={(event) => setTitle(event.target.value)} required /></label>
         <label>Type<select value={type} onChange={(event) => setType(event.target.value as AssessmentRecord['type'])}><option value="test">Test</option><option value="exam">Exam</option><option value="project">Project</option><option value="assignment">Assignment</option></select></label>
-        <label>Subject<select required value={subjectId} onChange={(event) => setSubjectId(event.target.value)}><option value="">Select subject</option>{subjects.map((subject) => <option key={subject._id} value={subject._id}>{subject.name} · {subject.code}</option>)}</select></label>
+        <label>Subject<select required value={subjectId} onChange={(event) => setSubjectId(event.target.value)}><option value="">Select subject</option>{subjects.map((subject) => <option key={subject._id} value={subject._id}>{subject.name} · {subject.code}{classes.find(c => c._id === classId)?.plannedSubjects?.includes(subject._id) ? " · Planned" : ""}</option>)}</select></label>
         <label>Term<select required value={term} onChange={(event) => setTerm(event.target.value)}><option value="">Select term</option>{terms.map((item) => <option key={item._id} value={item.name}>{item.name}</option>)}</select></label>
         <label>Maximum score<input type="number" min="1" step="any" value={maxScore} onChange={(event) => setMaxScore(event.target.value)} required /></label>
         <label className="records-check"><input type="checkbox" checked={published} onChange={(event) => setPublished(event.target.checked)} /> Publish to students</label>
@@ -281,6 +283,10 @@ export function GradesWorkspace() {
 export function ReportsWorkspace() {
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
+  const [reportClasses, setReportClasses] = useState<FinanceClass[]>([]);
+  const [section, setSection] = useState('');
+  const [reportClassId, setReportClassId] = useState('');
+  const scope = { ...(section && { section }), ...(reportClassId && { classId: reportClassId }) };
   const [attendanceDate, setAttendanceDate] = useState(localDate());
   const [attendanceStatus, setAttendanceStatus] = useState<AttendanceReportStatus>('absent');
   const [attendanceRows, setAttendanceRows] = useState<AttendanceReportRow[] | null>(null);
@@ -291,6 +297,8 @@ export function ReportsWorkspace() {
 
   useEffect(() => {
     let active = true;
+    attendanceClasses().then(result => { if (active) setReportClasses(result.classes); })
+      .catch(() => { if (active) setError('Could not load report classes.'); });
     Promise.all([currentSchoolSettings(), publicMedia()])
       .then(([settingsResult, mediaResult]) => {
         if (!active) return;
@@ -312,7 +320,7 @@ export function ReportsWorkspace() {
   async function previewAttendance() {
     setBusy('attendance-preview'); setError('');
     try {
-      const result = await operationsAttendanceReport(attendanceDate, attendanceStatus);
+      const result = await operationsAttendanceReport(attendanceDate, attendanceStatus, scope);
       setAttendanceRows(result.records);
       setTruncated(result.truncated);
     } catch (previewError) {
@@ -323,7 +331,7 @@ export function ReportsWorkspace() {
 
   async function downloadAttendanceCsv() {
     setBusy('attendance-csv'); setError('');
-    try { await downloadOperationsReport('attendance', { date: attendanceDate, status: attendanceStatus }); }
+    try { await downloadOperationsReport('attendance', { date: attendanceDate, status: attendanceStatus, ...scope }); }
     catch (downloadError) { setError(messageText(downloadError, 'Unable to download attendance CSV')); }
     finally { setBusy(''); }
   }
@@ -334,15 +342,23 @@ export function ReportsWorkspace() {
     <section className="attendance-report-controls">
       <h3>Attendance report</h3>
       <div className="records-filters">
-        <label>Date<input type="date" value={attendanceDate} onChange={(event) => setAttendanceDate(event.target.value)} /></label>
-        <label>Status<select value={attendanceStatus} onChange={(event) => setAttendanceStatus(event.target.value as AttendanceReportStatus)}><option value="absent">Absent only</option><option value="all">All statuses</option><option value="present">Present</option><option value="late">Late</option><option value="excused">Excused</option></select></label>
+        <label>Section<select disabled={!!busy} value={section} onChange={e => { setAttendanceRows(null); setSection(e.target.value); setReportClassId(''); }}>
+          <option value="">All sections</option>
+          {[...new Set(reportClasses.map(c => c.section).filter(Boolean))].map(name => <option key={name}>{name}</option>)}
+        </select></label>
+        <label>Class and session<select disabled={!!busy} value={reportClassId} onChange={e => { setAttendanceRows(null); setReportClassId(e.target.value); }}>
+          <option value="">All classes</option>
+          <ClassOptions classes={reportClasses.filter(c => !section || c.section === section)} />
+        </select></label>
+        <label>Date<input disabled={!!busy} type="date" value={attendanceDate} onChange={(event) => { setAttendanceRows(null); setAttendanceDate(event.target.value); }} /></label>
+        <label>Status<select disabled={!!busy} value={attendanceStatus} onChange={(event) => { setAttendanceRows(null); setAttendanceStatus(event.target.value as AttendanceReportStatus); }}><option value="absent">Absent only</option><option value="all">All statuses</option><option value="present">Present</option><option value="late">Late</option><option value="excused">Excused</option></select></label>
         <button type="button" onClick={() => void previewAttendance()} disabled={Boolean(busy)}>{busy === 'attendance-preview' ? 'Preparing...' : 'Preview report'}</button>
       </div>
     </section>
     {attendanceRows && <section className="attendance-report-preview">
       <header className="attendance-report-brand">
         {schoolLogo && <img src={schoolLogo} alt={`${schoolName} logo`} />}
-        <div><h2>{schoolName}</h2><p>{tagline}</p><small>Attendance report · {attendanceDate} · {attendanceStatus === 'all' ? 'All statuses' : attendanceStatus}</small></div>
+        <div><h2>{schoolName}</h2><p>{tagline}</p><small>Attendance report · {reportClasses.find(c => c._id === reportClassId)?.name || section || 'All classes'} · {attendanceDate} · {attendanceStatus === 'all' ? 'All statuses' : attendanceStatus}</small></div>
       </header>
       <div className="attendance-report-actions">
         <button type="button" onClick={() => window.print()}>Print / Save as PDF</button>

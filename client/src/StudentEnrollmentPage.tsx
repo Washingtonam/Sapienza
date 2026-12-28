@@ -1,3 +1,4 @@
+import { ClassOptions } from './ClassOptions';
 import {TermRollover, belongsToTerm} from './Rollover';
 import {ReviewTools,RosterReport,skipped,type Outcome} from './RosterReview';
 import {studentRows} from './roster-checks';
@@ -517,7 +518,7 @@ export function StudentEnrollmentPage() {
     <header className="student-register-heading">
       <div><small>STUDENT ENROLMENT</small><h2>Class register</h2></div>
       <div className="student-register-context">
-        <label>Class and session<select value={selectedClassId} onChange={(event) => { setSelectedClassId(event.target.value); setEnrollmentMessage(''); }} disabled={rolling || progressionSaving || saving || loading || classes.length === 0}><option value="">Select a class</option>{classes.map((schoolClass) => <option key={schoolClass._id} value={schoolClass._id}>{schoolClass.name} · {schoolClass.schoolYearId.name}</option>)}</select></label>
+        <label>Class and session<select value={selectedClassId} onChange={(event) => { setSelectedClassId(event.target.value); setEnrollmentMessage(''); }} disabled={rolling || progressionSaving || saving || loading || classes.length === 0}><option value="">Select a class</option><ClassOptions classes={classes} /></select></label>
         {selectedClass && <label>Term<select value={selectedTermId} onChange={(event) => setSelectedTermId(event.target.value)} required disabled={rolling || progressionSaving || saving || termsLoading || !terms.length}><option value="">Select a term</option>{terms.map((term) => <option key={term._id} value={term._id}>{term.name}</option>)}</select></label>}
       </div>
     </header>
@@ -549,7 +550,7 @@ export function StudentEnrollmentPage() {
           <label>Next school year<select value={nextSchoolYearId} onChange={(event) => { setNextSchoolYearId(event.target.value); setSelectedProgressionIds([]); setProgressionDrafts({}); }}><option value="">Select next year</option>{nextSchoolYears.map((year) => <option key={year._id} value={year._id}>{year.name}</option>)}</select></label>
           {nextYearTerms.length > 0 && <label>Next-year term<select value={nextTermId} onChange={(event) => setNextTermId(event.target.value)}><option value="">Select term</option>{nextYearTerms.map((term) => <option key={term._id} value={term._id}>{term.name}</option>)}</select></label>}
           <label>Apply to selected students<select value={bulkDecision} onChange={(event) => setBulkDecision(event.target.value as ProgressionDecision)}><option value="">Choose bulk decision</option><option value="promoted">Promoted</option><option value="retained">Retained</option><option value="withdrawn">Withdrawn</option><option value="graduated">Graduated</option></select></label>
-          {(bulkDecision === 'promoted' || bulkDecision === 'retained') && <label>Bulk next-year class<select value={bulkClassId} onChange={(event) => setBulkClassId(event.target.value)}><option value="">Select class</option>{nextYearClasses.map((schoolClass) => <option key={schoolClass._id} value={schoolClass._id}>{schoolClass.name} · {schoolClass.level}</option>)}</select></label>}
+          {(bulkDecision === 'promoted' || bulkDecision === 'retained') && <label>Bulk next-year class<select value={bulkClassId} onChange={(event) => setBulkClassId(event.target.value)}><option value="">Select class</option><ClassOptions classes={nextYearClasses} source={selectedClass} decision={bulkDecision} /></select></label>}
           {bulkDecision === 'graduated' && <label>Alumni visibility<select value={bulkVisibility} onChange={(event) => setBulkVisibility(event.target.value as 'members' | 'public')}><option value="members">Members only (recommended)</option><option value="public">Public alumni listing</option></select></label>}
           <button type="button" onClick={applyBulkDecision} disabled={!selectedProgressionIds.length || !bulkDecision}>Apply to selected</button>
         </div>
@@ -564,7 +565,7 @@ export function StudentEnrollmentPage() {
             <td><input type="checkbox" aria-label={`Select ${enrollment.studentId.userId.firstName} ${enrollment.studentId.userId.lastName}`} checked={selected} disabled={!selected && selectedProgressionIds.length >= 250} onChange={(event) => setSelectedProgressionIds((current) => event.target.checked ? [...current, studentId] : current.filter((id) => id !== studentId))} /></td>
             <td>{[enrollment.studentId.userId.firstName, enrollment.studentId.userId.middleName, enrollment.studentId.userId.lastName].filter(Boolean).join(' ')}</td>
             <td><select value={draft.decision} onChange={(event) => updateProgressionDraft(studentId, { decision: event.target.value as ProgressionDecision })}><option value="">Choose decision</option><option value="promoted">Promote</option><option value="retained">Retain</option><option value="withdrawn">Withdraw</option><option value="graduated">Graduate</option></select></td>
-            <td>{draft.decision === 'promoted' || draft.decision === 'retained' ? <select value={draft.nextClassId} onChange={(event) => updateProgressionDraft(studentId, { nextClassId: event.target.value })}><option value="">Select next class</option>{nextYearClasses.map((schoolClass) => <option key={schoolClass._id} value={schoolClass._id}>{schoolClass.name} · {schoolClass.level}</option>)}</select> : '—'}</td>
+            <td>{draft.decision === 'promoted' || draft.decision === 'retained' ? <select value={draft.nextClassId} onChange={(event) => updateProgressionDraft(studentId, { nextClassId: event.target.value })}><option value="">Select next class</option><ClassOptions classes={nextYearClasses} source={selectedClass} decision={draft.decision} /></select> : '—'}</td>
             <td>{draft.decision === 'graduated' ? <select value={draft.alumniVisibility} onChange={(event) => updateProgressionDraft(studentId, { alumniVisibility: event.target.value as 'members' | 'public' })}><option value="members">Members only</option><option value="public">Public listing</option></select> : '—'}</td>
           </tr>;
         })}</tbody></table></div>}
@@ -619,7 +620,7 @@ export function StudentEnrollmentPage() {
         </form>}
         {activeAction === 'spreadsheet' && <section className="student-bulk-import">
           <div className="roster-target">
-            <label>Class and session for new students<select disabled={rolling || progressionSaving || saving} value={selectedClassId} onChange={e=>{setStudentImportPreview(null);setSelectedClassId(e.target.value);setSelectedTermId('')}}>{classes.map(c=><option key={c._id} value={c._id}>{c.name} · {c.schoolYearId.name}</option>)}</select></label>
+            <label>Class and session for new students<select disabled={rolling || progressionSaving || saving} value={selectedClassId} onChange={e=>{setStudentImportPreview(null);setSelectedClassId(e.target.value);setSelectedTermId('')}}><ClassOptions classes={classes} /></select></label>
             <label>Enrolment term<select disabled={saving||termsLoading||!terms.length} value={selectedTermId} onChange={e=>{setStudentImportPreview(null);setSelectedTermId(e.target.value)}}>{!terms.length&&<option value="">{termsLoading?'Loading…':'No terms available'}</option>}{terms.map(t=><option key={t._id} value={t._id}>{t.name}</option>)}</select></label>
           </div>
           <p>Upload up to 250 students in an Excel workbook or CSV. Rows with an existing login code update that student; blank login codes create new students. Review row checks before importing.</p>

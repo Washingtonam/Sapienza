@@ -190,7 +190,7 @@ export type GuardianOptionStudent = {
   classId?: { name: string; level: string };
 };
 export type GuardianOptionUser = { _id: string; firstName: string; lastName: string; email: string };
-export type ManagedReportCard = { _id: string; studentId: SchoolStudent; classId?: string | { _id: string; name: string; level: string } | null; classResolution?: 'snapshot' | 'enrollment' | 'unresolved'; schoolYearId: { _id: string; name: string }; term: string; subjects: Array<{ subjectName: string; average: number; grade: string }>; average: number; position?: number; teacherComment?: string; principalComment?: string; publishedAt?: string };
+export type ManagedReportCard = { _id: string; studentId: SchoolStudent; classId?: string | { _id: string; name: string; level: string; section?: string; arm?: string } | null; classResolution?: 'snapshot' | 'enrollment' | 'unresolved'; schoolYearId: { _id: string; name: string }; term: string; subjects: Array<{ subjectName: string; average: number; grade: string }>; average: number; position?: number; teacherComment?: string; principalComment?: string; publishedAt?: string };
 export type ResultGateRule =
   | { scope: 'global'; minimumPaidPercent: number }
   | { scope: 'class'; classId: string; minimumPaidPercent: number }
@@ -318,11 +318,11 @@ export type MyWelfareRecords = {
   healthRecords: Array<Pick<StudentHealthRecord, '_id' | 'studentId' | 'visitedAt' | 'visitReason' | 'medication' | 'allergyNote' | 'guardianSummary'>>;
   conductRecords: Array<Pick<StudentConductRecord, '_id' | 'studentId' | 'recordType' | 'category' | 'occurredAt' | 'guardianSummary'>>;
 };
-export type EnrollmentClass = { _id: string; name: string; level: string; schoolYearId: { _id: string; name: string; startsAt: string; endsAt: string; status: SchoolYear['status'] } };
+export type EnrollmentClass = { _id: string; name: string; level: string; section?: string; arm?: string; plannedSubjects?: string[]; schoolYearId: { _id: string; name: string; startsAt: string; endsAt: string; status: SchoolYear['status'] } };
 export type ClassEnrollment = { _id: string; additionalTerms?:string[]; studentId: { classId?:string; enrollmentStatus?:string; _id: string; admissionNumber: string; userId: { firstName: string; middleName?: string; lastName: string; loginCode: string } }; termId: string };
-export type FinanceClass = { _id: string; name: string; level: string; schoolYearId: { _id: string; name: string; status: SchoolYear['status'] } };
+export type FinanceClass = { _id: string; name: string; level: string; section?: string; arm?: string; schoolYearId: { _id: string; name: string; status: SchoolYear['status'] } };
 export type FinanceStudent = { _id: string; admissionNumber: string; userId: { firstName: string; lastName: string }; classId?: { _id: string; name: string; level: string } };
-export type FeeStructureRecord = { _id: string; name: string; category: string; schoolYearId: { _id: string; name: string; status: SchoolYear['status'] }; termId?: { _id: string; name: string; order: number } | null; classId: { _id: string; name: string; level: string }; items: Array<{ name: string; amount: number }>; totalAmount: number; dueDate: string };
+export type FeeStructureRecord = { _id: string; name: string; category: string; schoolYearId: { _id: string; name: string; status: SchoolYear['status'] }; termId?: { _id: string; name: string; order: number } | null; classId: { _id: string; name: string; level: string; section?: string; arm?: string }; items: Array<{ name: string; amount: number }>; totalAmount: number; dueDate: string };
 export type TechnologyFee = { amount: number; frequency: "term" | "session" };
 export type FinanceInvoice = { technologyFee?: number; _id: string; studentId: FinanceStudent; feeStructureId: { _id: string; name: string; totalAmount: number; termId?: string | { _id: string; name: string } }; amount: number; amountPaid: number; balance: number; status: 'unpaid' | 'partial' | 'paid' | 'overdue'; approvalStatus?: 'pending' | 'approved' | 'rejected'; createdBy?: { firstName: string; lastName: string }; reviewedBy?: { firstName: string; lastName: string }; dueDate: string };
 export type StudentInvoice = { technologyFee?: number; _id: string; feeStructureId: { _id: string; name: string; totalAmount: number }; amount: number; amountPaid: number; balance: number; status: 'unpaid' | 'partial' | 'paid' | 'overdue'; dueDate: string };
@@ -718,14 +718,18 @@ export function saveRecordGrade(input: { assessmentId: string; studentId: string
   return request<{ grade: GradeRecord }>('/records/grades', { method: 'POST', body: JSON.stringify(input) });
 }
 
-export function operationsAttendanceReport(date: string, status: AttendanceReportStatus) {
-  const query = new URLSearchParams({ date, status });
+export function attendanceClasses() {
+  return request<{ classes: FinanceClass[] }>('/operations/attendance-classes');
+}
+
+export function operationsAttendanceReport(date: string, status: AttendanceReportStatus, scope: {section?: string; classId?: string} = {}) {
+  const query = new URLSearchParams({ date, status, ...scope });
   return request<{ filters: { date?: string; status: AttendanceReportStatus }; records: AttendanceReportRow[]; truncated: boolean }>(`/operations/attendance-report?${query}`);
 }
 
 export async function downloadOperationsReport(
   report: 'attendance' | 'invoices' | 'cbt-results',
-  filters?: { date: string; status: AttendanceReportStatus }
+  filters?: { date: string; status: AttendanceReportStatus; section?: string; classId?: string }
 ) {
   const token = localStorage.getItem('sapienza.token');
   const officeMode = localStorage.getItem('sapienza.officeMode');

@@ -328,3 +328,11 @@ The date defaults to Lagos time. Daily counts reflect current active class place
 Expand Attendance trends on Class Attendance to see 7 or 30 calendar days ending on the selected date. The comparison uses the last seven days against the preceding seven. Rates use eligible marks across the selected classes, including late arrivals as attended. Missing marks and excused days are excluded. A term-to-date rate appears when the date falls within a dated term with eligible marks. Historical calculations use current active class placements.
 
 Students needing follow-up lists students with at least three recorded absences or at least three late arrivals in those 30 calendar days. The two counts are evaluated separately. Expand a student to see dates and linked guardian contacts. Select a date to check the original register. This advisory list sends no automatic messages and leaves existing consecutive absence policies unchanged.
+
+### Phase 6G — Class structure across school operations
+
+Enrollment, fee setup, teacher records and published broadsheets group choices by section and level. Classes without a section remain under Other classes. Class IDs still control enrollment, billing and results. Planned subject labels have no effect on permissions.
+
+Year-end placement suggestions use the selected destination session and favour matching arms. Primary 5 suggests JSS 1 only when Primary 6 is absent from the choices. Check the next session is fully configured before reviewing suggestions. An administrator must select and confirm placements.
+
+Reports → Attendance report supports a section across sessions or one class in one session. Preview and CSV use the same filters. Both endpoints and the class list require reports:read. Deploy the API before the client. No data migration is required.

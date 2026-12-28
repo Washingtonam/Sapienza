@@ -2,6 +2,7 @@ import { schoolInsights } from '../services/school-insights.js';
 import { Router } from 'express';
 import { z } from 'zod';
 import { authenticate, requirePermission } from '../middleware/auth.js';
+import { SchoolClass } from '../models/Class.js';
 import { AttendanceRecord } from '../models/AttendanceRecord.js';
 import { CbtAttempt } from '../models/CbtAttempt.js';
 import { Invoice } from '../models/Invoice.js';
@@ -42,6 +43,8 @@ function csvResponse(response: import('express').Response, filename: string, hea
 }
 
 const attendanceReportFilters = z.object({
+  classId: z.string().regex(/^[a-f0-9]{24}$/i).optional(),
+  section: z.string().trim().min(1).max(80).optional(),
   date: z.string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
     .refine((date) => {
@@ -59,7 +62,7 @@ async function loadAttendanceReport(filter: Record<string, unknown>, limit?: num
       select: 'admissionNumber userId',
       populate: { path: 'userId', select: 'firstName middleName lastName' }
     })
-    .populate<{ classId: { name: string; level: string } | null }>('classId', 'name level')
+    .populate<{ classId: { name: string; level: string } | null }>('classId', 'name level section arm')
     .populate<{ subjectId: { name: string; code: string } | null }>('subjectId', 'name code')
     .sort({ date: -1, createdAt: -1 });
   if (limit) query = query.limit(limit);
@@ -67,10 +70,15 @@ async function loadAttendanceReport(filter: Record<string, unknown>, limit?: num
   return records.map(formatAttendanceReportRecord);
 }
 
-function attendanceFilterFromQuery(query: unknown) {
+async function attendanceFilterFromQuery(query: unknown) {
   const parsed = attendanceReportFilters.safeParse(query);
   if (!parsed.success) return parsed;
   const filter: Record<string, unknown> = {};
+  const { section, classId } = parsed.data;
+  if (section) {
+    const classes = await SchoolClass.find({ section, ...(classId ? { _id: classId } : {}) }).select('_id').lean();
+    filter.classId = { $in: classes.map(item => item._id) };
+  } else if (classId) filter.classId = classId;
   if (parsed.data.status !== 'all') filter.status = parsed.data.status;
   if (parsed.data.date) {
     const start = new Date(`${parsed.data.date}T00:00:00.000Z`);
@@ -160,10 +168,18 @@ router.get('/dashboard', requirePermission('reports:read'), async (_request, res
   } catch (error) { next(error); }
 });
 
+router.get('/attendance-classes', requirePermission('reports:read'), async (_request, response, next) => {
+  try {
+    const classes = await SchoolClass.find().select('name section level arm schoolYearId')
+      .populate('schoolYearId', 'name status').lean();
+    response.json({ classes: classes.filter(item => item.schoolYearId) });
+  } catch (error) { next(error); }
+});
+
 router.get('/attendance-report', requirePermission('reports:read'), async (request, response, next) => {
   try {
-    const parsed = attendanceFilterFromQuery(request.query);
-    if (!parsed.success) { response.status(400).json({ error: 'Provide a valid date and attendance status' }); return; }
+    const parsed = await attendanceFilterFromQuery(request.query);
+    if (!parsed.success) { response.status(400).json({ error: 'Check the attendance date, status, section and class' }); return; }
     const records = await loadAttendanceReport(parsed.data.filter, 1001);
     response.json({
       filters: parsed.data.filters,
@@ -175,8 +191,8 @@ router.get('/attendance-report', requirePermission('reports:read'), async (reque
 
 router.get('/exports/attendance.csv', requirePermission('reports:read'), async (request, response, next) => {
   try {
-    const parsed = attendanceFilterFromQuery(request.query);
-    if (!parsed.success) { response.status(400).json({ error: 'Provide a valid date and attendance status' }); return; }
+    const parsed = await attendanceFilterFromQuery(request.query);
+    if (!parsed.success) { response.status(400).json({ error: 'Check the attendance date, status, section and class' }); return; }
     const records = await loadAttendanceReport(parsed.data.filter);
     csvResponse(response, 'attendance.csv', ['Student', 'Admission number', 'Date', 'Recorded at (UTC)', 'Status', 'Class', 'Subject'], records.map((record) => [
       record.studentName,

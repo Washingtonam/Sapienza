@@ -563,7 +563,7 @@ router.get('/my-report-cards', async (request: AuthenticatedRequest, response, n
     const reportCards = await ReportCard.find(filter)
       .populate<{ studentId: { _id: Types.ObjectId; admissionNumber: string; photoUrl?: string; userId: { firstName: string; lastName: string } }; schoolYearId: { _id: Types.ObjectId; name: string } }>('schoolYearId', 'name startsAt endsAt')
       .populate({ path: 'studentId', select: 'admissionNumber userId photoUrl classId', populate: { path: 'userId', select: 'firstName lastName' } })
-      .populate('classId', 'name level')
+      .populate('classId', 'name level section arm')
       .sort({ createdAt: -1 })
       .lean();
     const cardsMissingClass = reportCards.filter((card) => !card.classId);
@@ -580,7 +580,7 @@ router.get('/my-report-cards', async (request: AuthenticatedRequest, response, n
       enrollments.map((enrollment) => ({ studentId: String(enrollment.studentId), schoolYearId: String(enrollment.schoolYearId), classId: String(enrollment.classId) }))
     );
     const classIds = [...new Set([...resolvedClasses.values()].filter((id): id is string => Boolean(id)))];
-    const classes = await SchoolClass.find({ _id: { $in: classIds } }).select('name level').lean();
+    const classes = await SchoolClass.find({ _id: { $in: classIds } }).select('name level section arm').lean();
     const classesById = new Map(classes.map((schoolClass) => [String(schoolClass._id), schoolClass]));
     const historicalCards = reportCards.map((card) => {
       const historicalClassId = resolvedClasses.get(String(card._id));
@@ -631,7 +631,7 @@ router.get('/report-cards', requirePermission('records:manage'), async (request:
     }
     const allowedStudentIds = intersectStudentIds(scopes);
     const filter: Record<string, unknown> = allowedStudentIds ? { studentId: { $in: allowedStudentIds } } : {};
-    const reportCards = await ReportCard.find(filter).populate({ path: 'studentId', select: 'admissionNumber userId classId', populate: [{ path: 'userId', select: 'firstName lastName' }, { path: 'classId', select: 'name level' }] }).populate('classId', 'name level').populate<{ schoolYearId: { _id: Types.ObjectId; name: string } }>('schoolYearId', 'name').sort({ createdAt: -1 }).lean();
+    const reportCards = await ReportCard.find(filter).populate({ path: 'studentId', select: 'admissionNumber userId classId', populate: [{ path: 'userId', select: 'firstName lastName' }, { path: 'classId', select: 'name level section arm' }] }).populate('classId', 'name level section arm').populate<{ schoolYearId: { _id: Types.ObjectId; name: string } }>('schoolYearId', 'name').sort({ createdAt: -1 }).lean();
     const cardsMissingClass = reportCards.filter((card) => !card.classId);
     const historicalEnrollments = cardsMissingClass.length ? await StudentEnrollment.find({
       $or: cardsMissingClass.map((card) => ({ studentId: card.studentId, schoolYearId: card.schoolYearId }))
@@ -650,7 +650,7 @@ router.get('/report-cards', requirePermission('records:manage'), async (request:
       }))
     );
     const missingHistoricalClassIds = [...new Set([...resolvedClasses.values()].filter((classId): classId is string => Boolean(classId)))];
-    const classRecords = await SchoolClass.find({ _id: { $in: missingHistoricalClassIds } }).select('name level').lean();
+    const classRecords = await SchoolClass.find({ _id: { $in: missingHistoricalClassIds } }).select('name level section arm').lean();
     const classesById = new Map(classRecords.map((schoolClass) => [String(schoolClass._id), schoolClass]));
     const resolvedReportCards = reportCards.map((card) => {
       const resolvedClassId = resolvedClasses.get(String(card._id));

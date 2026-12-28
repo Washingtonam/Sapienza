@@ -1,3 +1,5 @@
+import { classContext } from './class-groups';
+import { ClassOptions } from './ClassOptions';
 import { useEffect, useState } from 'react';
 import { currentSchoolSettings, publishReportCard, schoolReportCards, schoolStaff, schoolStudents, schoolTerms, schoolYears, type ManagedReportCard, type SchoolStudent, type SchoolTerm, type SchoolYear, type StaffRecord } from './api';
 import { downloadBroadsheetPdf } from './report-pdf';
@@ -130,13 +132,13 @@ export function RegistrarRecordsPage() {
       </form>
       <section className="broadsheet-controls">
         <header><small>CLASS PERFORMANCE</small><h3>Print class broadsheet</h3><p>Choose a class to preview its published results for the selected school year and term.</p></header>
-        <label>Class<select value={selectedBroadsheetClass?._id ?? ''} onChange={(event) => setBroadsheetClassId(event.target.value)} disabled={!broadsheetClasses.length}><option value="">Select class</option>{broadsheetClasses.map((schoolClass) => <option key={schoolClass._id} value={schoolClass._id}>{schoolClass.name} · {schoolClass.level}</option>)}</select></label>
-        <button type="button" onClick={() => downloadBroadsheetPdf({ schoolName, className: selectedBroadsheetClass?.name ?? '', level: selectedBroadsheetClass?.level ?? '', year: years.find((year) => year._id === schoolYearId)?.name ?? '', term: termName, subjects: broadsheetSubjects, cards: rankedBroadsheetCards })} disabled={!rankedBroadsheetCards.length}>Download PDF</button>
+        <label>Class<select value={selectedBroadsheetClass?._id ?? ''} onChange={(event) => setBroadsheetClassId(event.target.value)} disabled={!broadsheetClasses.length}><option value="">Select class</option><ClassOptions classes={broadsheetClasses} /></select></label>
+        <button type="button" onClick={() => downloadBroadsheetPdf({ schoolName, className: selectedBroadsheetClass?.name ?? '', level: selectedBroadsheetClass ? classContext(selectedBroadsheetClass) : '', year: years.find((year) => year._id === schoolYearId)?.name ?? '', term: termName, subjects: broadsheetSubjects, cards: rankedBroadsheetCards })} disabled={!rankedBroadsheetCards.length}>Download PDF</button>
         <button type="button" onClick={() => window.print()} disabled={!rankedBroadsheetCards.length}>Print</button>
         {!broadsheetClasses.length && <p className="muted">No published class results are available for this school year and term.</p>}
       </section>
       {selectedBroadsheetClass && <section className="broadsheet-print">
-        <header className="broadsheet-heading"><small>ACADEMIC RESULTS</small><h1>Class Broadsheet</h1><p>{selectedBroadsheetClass.name} · {selectedBroadsheetClass.level}</p><p>{years.find((year) => year._id === schoolYearId)?.name} · {termName}</p></header>
+        <header className="broadsheet-heading"><small>ACADEMIC RESULTS</small><h1>Class Broadsheet</h1><p>{selectedBroadsheetClass.name} · {classContext(selectedBroadsheetClass)}</p><p>{years.find((year) => year._id === schoolYearId)?.name} · {termName}</p></header>
         <div className="broadsheet-table-wrap"><table className="broadsheet-table">
           <thead><tr><th>Position</th><th>Admission no.</th><th>Student</th>{broadsheetSubjects.map((subject) => <th key={subject}>{subject}</th>)}<th>Average</th></tr></thead>
           <tbody>{rankedBroadsheetCards.map(({ card, position }) => <tr key={card._id}>

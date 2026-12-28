@@ -7,7 +7,7 @@ export type PopulatedAttendanceRecord = {
     admissionNumber: string;
     userId: { firstName: string; middleName?: string; lastName: string } | null;
   } | null;
-  classId: { name: string; level: string } | null;
+  classId: { name: string; level: string; section?: string; arm?: string } | null;
   subjectId: { name: string; code: string } | null;
 };
 
@@ -21,7 +21,9 @@ export function formatAttendanceReportRecord(record: PopulatedAttendanceRecord) 
     date: record.date.toISOString().slice(0, 10),
     recordedAt: record.createdAt?.toISOString() ?? '',
     status: record.status,
-    className: record.classId?.name ?? 'Unknown class',
+    className: record.classId?.section
+      ? [...new Set([record.classId.section, record.classId.level, record.classId.arm && "Arm " + record.classId.arm, record.classId.name].filter(Boolean))].join(" · ")
+      : record.classId?.name ?? 'Unknown class',
     subjectName: record.subjectId?.name ?? 'Roll call'
   };
 }
