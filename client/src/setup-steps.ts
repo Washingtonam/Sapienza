@@ -1,0 +1,58 @@
+export const steps = [
+  [
+    'account',
+    'School account',
+    'Your school has a unique sign-in code.',
+    '',
+    '',
+  ],
+  [
+    'profile',
+    'School profile',
+    'Confirm your name, motto, school type and contact details.',
+    '',
+    'content:manage',
+  ],
+  [
+    'calendar',
+    'Session and terms',
+    'Add a session, edit its status to Active and add at least one term.',
+    '/admin/academics',
+    'academics:manage',
+  ],
+  [
+    'classes',
+    'Classes and arms',
+    'Select the active session and add a class, such as Primary 1A.',
+    '/admin/academics#classes',
+    'academics:manage',
+  ],
+  [
+    'subjects',
+    'Subjects',
+    'Add a subject with a unique code, such as Mathematics (MTH).',
+    '/admin/academics#subjects',
+    'academics:manage',
+  ],
+  [
+    'staff',
+    'Teachers',
+    'Create a staff account with the Teacher role.',
+    '/admin/users#add-staff',
+    'users:read',
+  ],
+  [
+    'fees',
+    'School fees',
+    'Choose a class and a term in the active session, then save a fee structure.',
+    '/admin/finance/fees',
+    'finance:manage',
+  ],
+  [
+    'students',
+    'Student enrolment',
+    'Enrol your first student in an active session class and term.',
+    '/admin/students',
+    'academics:enroll',
+  ],
+] as const;

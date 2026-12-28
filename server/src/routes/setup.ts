@@ -75,12 +75,10 @@ router.put(
     try {
       const input = profile.safeParse(req.body);
       if (!input.success) {
-        res
-          .status(400)
-          .json({
-            error:
-              'Please check the school name, motto, type and contact details.',
-          });
+        res.status(400).json({
+          error:
+            'Please check the school name, motto, type and contact details.',
+        });
         return;
       }
       const record = await SchoolSettings.findOneAndUpdate(
@@ -103,77 +101,98 @@ router.put(
   },
 );
 
+export async function setupSnapshot() {
+  const [settings, year, subject, teacher] = await Promise.all([
+    SchoolSettings.findOne({ status: 'published' })
+      .select('schoolName tagline schoolType contactEmail contactPhone address')
+      .lean(),
+    SchoolYear.findOne({ status: 'active' })
+      .sort({ startsAt: -1 })
+      .select('name')
+      .lean(),
+    Subject.exists({}),
+    Role.findOne({ name: 'teacher' }).select('_id').lean(),
+  ]);
+  const details = {
+    schoolName:
+      settings?.schoolName === 'School Name'
+        ? ''
+        : (settings?.schoolName ?? ''),
+    tagline: settings?.tagline === 'Tagline' ? '' : (settings?.tagline ?? ''),
+    schoolType: settings?.schoolType ?? '',
+    contactEmail: settings?.contactEmail ?? '',
+    contactPhone: settings?.contactPhone ?? '',
+    address: settings?.address ?? '',
+  };
+  const filter = { schoolYearId: year?._id };
+  const [terms, classes, teachers] = await Promise.all([
+    year ? Term.distinct('_id', filter) : [],
+    year ? SchoolClass.distinct('_id', filter) : [],
+    teacher
+      ? User.distinct('_id', { roleIds: teacher._id, status: 'active' })
+      : [],
+  ]);
+  const scope = { ...filter, classId: { $in: classes } };
+  const [staff, fees, enrolled] = await Promise.all([
+    Staff.exists({ employmentStatus: 'active', userId: { $in: teachers } }),
+    classes.length
+      ? FeeStructure.exists({
+          ...scope,
+          termId: { $in: terms },
+        })
+      : null,
+    classes.length && terms.length
+      ? StudentEnrollment.distinct('studentId', {
+          ...scope,
+          termId: { $in: terms },
+        })
+      : [],
+  ]);
+  const student = enrolled.length
+    ? await Student.exists({
+        _id: { $in: enrolled },
+        enrollmentStatus: 'active',
+      })
+    : null;
+  return {
+    code: currentSchool().code,
+    profile: details,
+    year: year?.name ?? '',
+    done: {
+      account: true,
+      profile: profile.safeParse(details).success,
+      calendar: terms.length > 0,
+      classes: classes.length > 0,
+      subjects: !!subject,
+      staff: !!staff,
+      fees: !!fees,
+      students: !!student,
+    },
+  };
+}
+
+export async function onboardingStatus() {
+  const [snapshot, roles] = await Promise.all([
+    setupSnapshot(),
+    Role.find({ name: { $in: ['super_admin', 'admin'] } })
+      .select('_id')
+      .lean(),
+  ]);
+  const activated = await User.exists({
+    roleIds: { $in: roles.map((r) => r._id) },
+    status: 'active',
+    mustChangePassword: { $ne: true },
+  });
+  return {
+    code: snapshot.code,
+    year: snapshot.year,
+    done: { ...snapshot.done, account: !!activated },
+  };
+}
+
 router.get('/', async (_, res, next) => {
   try {
-    const [settings, year, subject, teacher] = await Promise.all([
-      SchoolSettings.findOne({ status: 'published' })
-        .select(
-          'schoolName tagline schoolType contactEmail contactPhone address',
-        )
-        .lean(),
-      SchoolYear.findOne({ status: 'active' })
-        .sort({ startsAt: -1 })
-        .select('name')
-        .lean(),
-      Subject.exists({}),
-      Role.findOne({ name: 'teacher' }).select('_id').lean(),
-    ]);
-    const details = {
-      schoolName:
-        settings?.schoolName === 'School Name'
-          ? ''
-          : (settings?.schoolName ?? ''),
-      tagline: settings?.tagline === 'Tagline' ? '' : (settings?.tagline ?? ''),
-      schoolType: settings?.schoolType ?? '',
-      contactEmail: settings?.contactEmail ?? '',
-      contactPhone: settings?.contactPhone ?? '',
-      address: settings?.address ?? '',
-    };
-    const filter = { schoolYearId: year?._id };
-    const [terms, classes, teachers] = await Promise.all([
-      year ? Term.distinct('_id', filter) : [],
-      year ? SchoolClass.distinct('_id', filter) : [],
-      teacher
-        ? User.distinct('_id', { roleIds: teacher._id, status: 'active' })
-        : [],
-    ]);
-    const scope = { ...filter, classId: { $in: classes } };
-    const [staff, fees, enrolled] = await Promise.all([
-      Staff.exists({ employmentStatus: 'active', userId: { $in: teachers } }),
-      classes.length
-        ? FeeStructure.exists({
-            ...scope,
-            $or: [{ termId: null }, { termId: { $in: terms } }],
-          })
-        : null,
-      classes.length && terms.length
-        ? StudentEnrollment.distinct('studentId', {
-            ...scope,
-            termId: { $in: terms },
-          })
-        : [],
-    ]);
-    const student = enrolled.length
-      ? await Student.exists({
-          _id: { $in: enrolled },
-          enrollmentStatus: 'active',
-        })
-      : null;
-    res.json({
-      code: currentSchool().code,
-      profile: details,
-      year: year?.name ?? '',
-      done: {
-        account: true,
-        profile: profile.safeParse(details).success,
-        calendar: terms.length > 0,
-        classes: classes.length > 0,
-        subjects: !!subject,
-        staff: !!staff,
-        fees: !!fees,
-        students: !!student,
-      },
-    });
+    res.json(await setupSnapshot());
   } catch (e) {
     next(e);
   }

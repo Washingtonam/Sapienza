@@ -164,7 +164,11 @@ function AuthenticatedLayout({ user, schoolLogo }: { user: SessionUser; schoolLo
   const admissionsLink = permissions.includes('admissions:manage') ? [['Admissions inquiries', admin ? '/admin/admissions' : '/staff/admissions']] : [];
   const guardianLink = permissions.includes('guardians:manage') ? [['Guardian contacts', admin ? '/admin/guardians' : '/staff/guardians']] : [];
   const navigationLinks = [...links, ...registerLink, ...admissionsLink, ...guardianLink, ...(roles.includes('parent') || roles.some((role) => ['teacher', 'bursar', 'registrar', 'secretary', 'head_teacher', 'school_nurse', 'pta_executive'].includes(role)) ? [['Contact details', '/account/contact']] : []), ['Support desk', '/support'], ...(roles.includes('student') ? [['Student welfare', '/student/welfare']] : []), ...(permissions.includes('inventory:read') || permissions.includes('inventory:manage') ? [['Inventory', '/operations/inventory']] : []), ...(permissions.includes('maintenance:submit') || permissions.includes('maintenance:manage') ? [['Maintenance', '/operations/maintenance']] : []), ...(permissions.includes('staff:clock') ? [['My time clock', '/operations/time-clock']] : []), ...(permissions.includes('staff:attendance:read') ? [['Staff clock-in log', '/operations/staff-attendance']] : []), ...(canManageAcademics && !admin && !registrar ? [['Academic setup', '/academic-setup']] : []), ...(canManageSchoolContent ? [['Content & media', '/content-management']] : [])];
-  if (user.mustChangePassword && !passwordChanged) return <PasswordChangeWorkspace onChanged={() => setPasswordChanged(true)} />;
+  if (user.mustChangePassword && !passwordChanged) return <PasswordChangeWorkspace onChanged={() => {
+    if (admin && permissions.includes('users:manage') && !user.officeMode) {
+      window.location.replace('/admin/setup');
+    } else setPasswordChanged(true);
+  }} />;
   const changeMode = (mode: string) => {
     officeModeState.setMode(mode);
     navigate(homeFor({ ...user, officeMode: mode || undefined }));

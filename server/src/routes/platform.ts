@@ -1,3 +1,4 @@
+import { onboardingStatus } from './setup.js';
 import financialSummary from './financial-summary.js';
 import { remittances } from './remittances.js';
 import { allocations } from '../services/allocations.js';
@@ -20,10 +21,18 @@ const router = Router();
 router.get('/config', (_, res) => {
   res
     .set('Cache-Control', 'no-store')
-    .json({ schoolCodeRequired: multipleSchools(), directoryVersion: 1, schoolSetup: true, dashboardVersion: 3, financialAgreements: true, technologyFees: true, paymentAllocations: true, remittances: true, financialDashboard: true });
+    .json({ schoolCodeRequired: multipleSchools(), directoryVersion: 1, schoolSetup: true, dashboardVersion: 3, financialAgreements: true, technologyFees: true, paymentAllocations: true, remittances: true, financialDashboard: true, guidedOnboarding: true });
 });
 
 router.use(ownerAuth);
+router.post('/onboarding', async (req,res,next)=>{
+ try {
+ const {code}=z.object({code:z.string().regex(/^[A-Z0-9]{3,16}$/)}).strict().parse(req.body);
+ const school=schools().find(s=>s.code===code);
+ if(!school){res.status(404).json({error:'School unavailable.'});return;}
+ res.set('Cache-Control','no-store').json(await withSchool(school.id,onboardingStatus));
+ } catch(e){next(e)}
+});
 router.use('/financial-summary',financialSummary);
 router.post('/remittances', remittances(true));
 router.post('/allocations', async (req, res, next) => {

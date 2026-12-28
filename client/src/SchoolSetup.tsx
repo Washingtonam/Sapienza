@@ -8,64 +8,7 @@ import {
 } from './api';
 import './school-setup.css';
 
-const steps = [
-  [
-    'account',
-    'School account',
-    'Your school has a unique sign-in code.',
-    '',
-    '',
-  ],
-  [
-    'profile',
-    'School profile',
-    'Confirm your name, motto, school type and contact details.',
-    '',
-    'content:manage',
-  ],
-  [
-    'calendar',
-    'Session and terms',
-    'Add a session, edit its status to Active and add at least one term.',
-    '/admin/academics',
-    'academics:manage',
-  ],
-  [
-    'classes',
-    'Classes and arms',
-    'Select the active session and add a class, such as Primary 1A.',
-    '/admin/academics#classes',
-    'academics:manage',
-  ],
-  [
-    'subjects',
-    'Subjects',
-    'Add a subject with a unique code, such as Mathematics (MTH).',
-    '/admin/academics#subjects',
-    'academics:manage',
-  ],
-  [
-    'staff',
-    'Teachers',
-    'Create a staff account with the Teacher role.',
-    '/admin/users#add-staff',
-    'users:read',
-  ],
-  [
-    'fees',
-    'School fees',
-    'Set up a fee structure for a class in the active session.',
-    '/admin/finance/fees',
-    'finance:manage',
-  ],
-  [
-    'students',
-    'Student enrolment',
-    'Enrol your first student in an active session class and term.',
-    '/admin/students',
-    'academics:enroll',
-  ],
-] as const;
+import { steps } from './setup-steps';
 const fields = [
   ['schoolName', 'School name', 120],
   ['tagline', 'Motto or tagline', 150],
@@ -90,7 +33,12 @@ export function SchoolSetup({
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [refresh, reload] = useState(0);
-  useEffect(() => { if (!compact && data) document.querySelector('.school-guide')?.scrollIntoView({block:'start'}); }, [compact,data]);
+  useEffect(() => {
+    if (!compact && data)
+      document
+        .querySelector('.school-guide')
+        ?.scrollIntoView({ block: 'start' });
+  }, [compact, data]);
   useEffect(() => {
     let live = true;
     setError('');
@@ -178,6 +126,39 @@ export function SchoolSetup({
               ? 'Progress updates from saved records. You can leave and resume at any time.'
               : 'All eight steps are complete. You can review them below.'}
           </p>
+          {next && (
+            <div className="guide-resume">
+              <div>
+                <small>
+                  STEP {steps.indexOf(next) + 1} OF {steps.length}
+                </small>
+                <strong>{next[1]}</strong>
+                <p>{next[2]}</p>
+              </div>
+              {next[4] && !permissions.includes(next[4]) ? (
+                <small>Ask the school owner</small>
+              ) : next[0] === 'profile' ? (
+                <button
+                  onClick={() => {
+                    setEditing(true);
+                    requestAnimationFrame(() =>
+                      document
+                        .querySelector<HTMLInputElement>(
+                          '.school-guide input[name=schoolName]',
+                        )
+                        ?.focus(),
+                    );
+                  }}
+                >
+                  Set up profile
+                </button>
+              ) : next[3] ? (
+                <Link state={{ setup: true }} to={next[3]}>
+                  Start this step →
+                </Link>
+              ) : null}
+            </div>
+          )}
           {steps.map(([id, label, hint, path, permission], index) => {
             const done = data.done[id];
             const action = done

@@ -1,0 +1,97 @@
+.onboard {
+  max-width: 800px;
+  margin: auto;
+  overflow-wrap: anywhere;
+}
+.onboard .school-editor[hidden] {
+  display: none;
+}
+.onboard .school-editor input,
+.onboard textarea {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+}
+.onboard input[name='code'] {
+  text-transform: uppercase;
+}
+.onboard h2 {
+  margin: 24px 0 6px;
+  font-size: clamp(1.5rem, 4vw, 2.25rem);
+}
+.on-card {
+  border: 1px solid #cfdfd9;
+  border-radius: 16px;
+  padding: clamp(16px, 3vw, 30px);
+  background: white;
+  margin-top: 18px;
+}
+.on-card h3,
+.on-card p:last-child {
+  margin: 0;
+}
+.on-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+form > .on-actions {
+  margin-top: 20px;
+}
+.on-actions h3 {
+  margin-right: auto;
+}
+.on-card progress {
+  width: 100%;
+  accent-color: #155848;
+}
+.on-card ol {
+  padding-left: 22px;
+  margin-bottom: 0;
+}
+.on-card li {
+  padding: 12px 0;
+  border-bottom: 1px solid #dee8e3;
+}
+.on-card li span {
+  float: right;
+  font-size: 0.87rem;
+  color: #5b6c66;
+}
+.on-card li .on-complete {
+  font-weight: 700;
+  color: #12654d;
+}
+.on-next,
+.guide-resume {
+  padding: 18px;
+  border-radius: 12px;
+  background: #e9f6f0;
+  color: #14483d;
+  margin: 14px 0;
+}
+.guide-resume {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.guide-resume strong {
+  display: block;
+  margin-top: 4px;
+}
+.guide-resume p {
+  margin-bottom: 0;
+}
+.school-guide .guide-resume :is(a, button) {
+  background: #145746;
+  color: white;
+  border: 0;
+  border-radius: 9px;
+  padding: 12px 16px;
+  cursor: pointer;
+  font-weight: 700;
+  text-decoration: none;
+}

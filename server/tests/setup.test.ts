@@ -118,6 +118,7 @@ describe.skipIf(!process.env.RECORD_TEST_PORT)('Admin onboarding', () => {
         hireDate: new Date(),
       });
       await col('FeeStructure').insertOne({ classId, schoolYearId: id() });
+      await col('FeeStructure').insertOne({ classId, schoolYearId: year });
       expect((await get()).body.done.fees).toBe(false);
       const fee = id();
       await col('FeeStructure').insertOne({

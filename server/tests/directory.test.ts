@@ -65,6 +65,12 @@ describe.skipIf(!process.env.RECORD_TEST_PORT)(
           .send({ ...data, password: 'short' })
           .expect(400);
         await owner('schools').send(data).expect(201);
+        const onboarding = () => owner('onboarding').send({ code: data.code });
+        const initial = (await onboarding().expect(200)).body;
+        expect(initial.code).toBe(data.code);
+        expect(Object.values(initial.done).filter(Boolean)).toHaveLength(0);
+        expect(Object.keys(initial).sort()).toEqual(['code', 'done', 'year']);
+        await owner('onboarding').send({ code: 'UNKNOWN' }).expect(404);
         created = withSchool(schools()[1].id, schoolConnection);
         await owner('schools').send(data).expect(409);
         await startDirectory();
@@ -86,12 +92,40 @@ describe.skipIf(!process.env.RECORD_TEST_PORT)(
         expect((await me(token).expect(200)).body.user.mustChangePassword).toBe(
           false,
         );
+        await request(app)
+          .post('/api/platform/onboarding')
+          .set('Authorization', 'Bearer ' + token)
+          .send({ code: data.code })
+          .expect(401);
+        const guide = await request(app)
+          .get('/api/admin/setup')
+          .set('Authorization', 'Bearer ' + token)
+          .expect(200);
+        expect(guide.body.profile.schoolName).toBe(data.name);
+        expect(guide.body.done.account).toBe(true);
+        expect((await onboarding().expect(200)).body.done).toEqual(
+          guide.body.done,
+        );
+        await request(app)
+          .put('/api/admin/setup/profile')
+          .set('Authorization', 'Bearer ' + token)
+          .send({
+            schoolName: data.name,
+            tagline: 'Discover',
+            schoolType: 'Primary',
+            contactEmail: 'office@example.org',
+            contactPhone: '08012345678',
+            address: 'Lagos',
+          })
+          .expect(200);
+        expect((await onboarding().expect(200)).body.done.profile).toBe(true);
         const status = (active: boolean) =>
           owner('status').send({ code: data.code, active }).expect(200);
         await owner('status')
           .send({ code: 'STP001', active: false })
           .expect(409);
         await status(false);
+        await onboarding().expect(404);
         await login().expect(401);
         await me(token).expect(401);
         expect(

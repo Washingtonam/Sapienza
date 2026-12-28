@@ -1,3 +1,4 @@
+import { Onboarding, Registration, type Handoff } from './Onboarding';
 import { FinancialDashboard } from './FinancialDashboard';
 import { Agreements } from './Agreements';
 import { useEffect, useState } from 'react';
@@ -78,9 +79,11 @@ export function Owner() {
   const [rows, setRows] = useState<SchoolSummary[]>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [edit, setEdit] = useState<SchoolSummary | 'new'>();
+  const [edit, setEdit] = useState<SchoolSummary>();
+  const [onboarding, guide] = useState<Handoff | 'new'>();
   const [message, setMessage] = useState('');
   function lock() {
+    guide(undefined);
     setDashboard(false);
     setFinancial(undefined);
     if (session)
@@ -97,29 +100,18 @@ export function Owner() {
     event.preventDefault();
     if (!edit || busy) return;
     const form = event.currentTarget;
-    const fields = new FormData(form);
     if (!session) return;
     const key = session.token;
-    const create = edit === 'new';
-    const code = create ? String(fields.get('code')).toUpperCase() : edit.code;
+    const code = edit.code;
     setBusy(true);
     setError('');
     setMessage('');
     try {
-      await manageSchool(
-        key,
-        create ? 'schools' : 'status',
-        create ? Object.fromEntries(fields) : { code, active: !edit.active },
-      );
+      await manageSchool(key, 'status', { code, active: !edit.active });
       if (!form.isConnected) return;
       form.reset();
       setEdit(undefined);
-      setMessage(
-        create
-          ? code +
-              ' is ready. Share the school code, email and temporary password privately. All schools now need a code to sign in.'
-          : code + (edit.active ? ' suspended.' : ' reactivated.'),
-      );
+      setMessage(code + (edit.active ? ' suspended.' : ' reactivated.'));
       try {
         const updated = await platformOverview(key);
         setRows((current) => (current ? updated : undefined));
@@ -319,8 +311,44 @@ export function Owner() {
             )}
           </form>
         </div>
+      ) : onboarding && session ? (
+        onboarding === 'new' ? (
+          <Registration
+            token={session.token}
+            taken={rows.map((r) => r.code)}
+            back={() => guide(undefined)}
+            created={(school) => {
+              guide(school);
+              setRows((prev) =>
+                prev && !prev.some((r) => r.code === school.code)
+                  ? [
+                      ...prev,
+                      {
+                        code: school.code,
+                        name: school.name,
+                        managed: true,
+                        active: true,
+                        students: 0,
+                        staff: 0,
+                      },
+                    ]
+                  : prev,
+              );
+            }}
+          />
+        ) : (
+          <Onboarding
+            token={session.token}
+            school={onboarding}
+            back={() => guide(undefined)}
+          />
+        )
       ) : dashboard && session ? (
-        <FinancialDashboard token={session.token} schools={rows} back={() => setDashboard(false)} />
+        <FinancialDashboard
+          token={session.token}
+          schools={rows}
+          back={() => setDashboard(false)}
+        />
       ) : financial && session ? (
         <Agreements
           token={session.token}
@@ -332,7 +360,11 @@ export function Owner() {
           <small>Super Admin · {session?.email}</small>
           <div className="owner-toolbar">
             <h1>School overview</h1>
-            {!edit && <button className="sms-action" onClick={() => setDashboard(true)}>Financial dashboard</button>}
+            {!edit && (
+              <button className="sms-action" onClick={() => setDashboard(true)}>
+                Financial dashboard
+              </button>
+            )}
           </div>
           <div className="sms-features">
             <div>
@@ -363,7 +395,7 @@ export function Owner() {
               <button
                 className="sms-action"
                 onClick={() => {
-                  setEdit('new');
+                  guide('new');
                   setMessage('');
                   setError('');
                 }}
@@ -376,77 +408,22 @@ export function Owner() {
           {error && <p role="alert">{error}</p>}
           {edit ? (
             <form className="school-editor" onSubmit={save}>
-              {edit === 'new' ? (
-                <>
-                  <h3>Register a school</h3>
-                  <label>
-                    School name
-                    <input name="name" minLength={2} maxLength={120} required />
-                  </label>
-                  <label>
-                    School code
-                    <input
-                      name="code"
-                      placeholder="e.g. GREEN01"
-                      pattern="[A-Za-z0-9]{3,16}"
-                      title="3 to 16 letters or numbers"
-                      required
-                    />
-                  </label>
-                  <h3>First school administrator</h3>
-                  <label>
-                    First name
-                    <input name="firstName" maxLength={60} required />
-                  </label>
-                  <label>
-                    Last name
-                    <input name="lastName" maxLength={60} required />
-                  </label>
-                  <label>
-                    Email
-                    <input name="email" type="email" required />
-                  </label>
-                  <label>
-                    Temporary password
-                    <input
-                      type="password"
-                      name="password"
-                      autoComplete="new-password"
-                      minLength={12}
-                      maxLength={72}
-                      placeholder="At least 12 characters"
-                      required
-                    />
-                  </label>
-                  <p>
-                    Save the temporary password securely. The administrator must
-                    change it on first sign-in. Once a second school is
-                    registered, everyone must enter a school code, including
-                    STP001 for the original school.
-                  </p>
-                </>
-              ) : (
-                <>
-                  <h3>
-                    {edit.active ? 'Suspend' : 'Reactivate'} {edit.name} (
-                    {edit.code})?
-                  </h3>
-                  <p>
-                    {edit.active
-                      ? 'This signs everyone out and blocks access. School records are preserved.'
-                      : 'Staff and students can sign in again with their existing credentials.'}
-                  </p>
-                </>
-              )}
+              <h3>
+                {edit.active ? 'Suspend' : 'Reactivate'} {edit.name} (
+                {edit.code})?
+              </h3>
+              <p>
+                {edit.active
+                  ? 'This signs everyone out and blocks access. School records are preserved.'
+                  : 'Staff and students can sign in again with their existing credentials.'}
+              </p>
               <div>
                 <button className="sms-action" disabled={busy}>
                   {busy
                     ? 'Saving…'
-                    : edit === 'new'
-                      ? 'Create school and administrator'
-                      : edit.active
-                        ? 'Confirm suspension'
-                        : 'Confirm reactivation'}
+                    : edit.active
+                      ? 'Confirm suspension'
+                      : 'Confirm reactivation'}
                 </button>
                 <button
                   type="button"
@@ -487,6 +464,13 @@ export function Owner() {
                       {accounts === row.code
                         ? 'Hide accounts'
                         : 'View accounts'}
+                    </button>
+                  )}
+                  {row.active !== false && (
+                    <button
+                      onClick={() => guide({ code: row.code, name: row.name })}
+                    >
+                      Onboarding
                     </button>
                   )}
                   {row.active !== false && (
