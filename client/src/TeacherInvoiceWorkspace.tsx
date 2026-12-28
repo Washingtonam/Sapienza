@@ -40,6 +40,7 @@ export function TeacherInvoiceWorkspace() {
     ? enrollments.filter((entry) =>
       entry.classId._id === selectedFee.classId._id
       && entry.schoolYearId._id === selectedFee.schoolYearId._id
+      && entry.termId?._id === selectedFee.termId?._id
     )
     : [];
 

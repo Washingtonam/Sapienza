@@ -1,3 +1,4 @@
+import {SessionSwitch} from './Rollover';
 import { createSchoolSubject } from './api';
 import {useLocation} from 'react-router-dom';
 import { useEffect, useState } from 'react';
@@ -98,6 +99,7 @@ export function AcademicSetupPage() {
     <p className="muted">Configure the school calendar structure used by classes and results.</p>
     {error && <p className="form-error" role="alert">{error}</p>}
     <div className="academic-year-picker"><label htmlFor="academic-year">School year</label><select id="academic-year" value={selectedYear} onChange={(event) => setSelectedYear(event.target.value)}><option value="">Select a school year</option>{years.map((year) => <option key={year._id} value={year._id}>{year.name}</option>)}</select></div>
+    <SessionSwitch key={selectedYear} years={years} selected={selectedYear} terms={selectedYearTerms.length} classes={selectedYearClasses.length} refresh={()=>{setEditingYearId('');setReloadKey(k=>k+1)}}/>
     <div className="academic-setup-grid">
       <section className="academic-panel">
         <header><small>01 / SCHOOL YEARS</small><h2>Add a session</h2></header>

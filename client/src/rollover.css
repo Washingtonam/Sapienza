@@ -1,0 +1,66 @@
+.roll-panel {
+  background: #f2f8f4;
+  color: #153f34;
+  border: 1px solid #cee0d6;
+  border-radius: 14px;
+  padding: clamp(14px, 2vw, 24px);
+  margin: 14px 0;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  grid-column: 1/-1;
+}
+.roll-panel h3 {
+  margin: 5px 0;
+  font-size: 1.15rem;
+}
+.roll-panel p {
+  font-size: 0.92rem;
+  margin: 10px 0;
+}
+.roll-panel a {
+  color: #145443;
+  font-weight: 700;
+}
+.roll-panel [role='alert'] {
+  color: #93281c;
+}
+.roll-panel [role='status'] {
+  font-weight: bold;
+}
+.roll-line {
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.roll-panel label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 9px 0;
+}
+.roll-panel input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  accent-color: #125948;
+}
+.roll-panel select {
+  max-width: 100%;
+  background: white;
+  padding: 10px;
+  border-radius: 8px;
+  border: 1px solid #abcabb;
+  color: #163e33;
+}
+.roll-list {
+  max-height: 300px;
+  overflow: auto;
+  padding: 0 14px;
+  background: white;
+  border-radius: 10px;
+}
+.roll-list label {
+  border-bottom: 1px solid #d7e4dc;
+}

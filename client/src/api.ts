@@ -305,7 +305,7 @@ export type MyWelfareRecords = {
   conductRecords: Array<Pick<StudentConductRecord, '_id' | 'studentId' | 'recordType' | 'category' | 'occurredAt' | 'guardianSummary'>>;
 };
 export type EnrollmentClass = { _id: string; name: string; level: string; schoolYearId: { _id: string; name: string; startsAt: string; endsAt: string; status: SchoolYear['status'] } };
-export type ClassEnrollment = { _id: string; studentId: { _id: string; admissionNumber: string; userId: { firstName: string; middleName?: string; lastName: string; loginCode: string } }; termId: string };
+export type ClassEnrollment = { _id: string; additionalTerms?:string[]; studentId: { classId?:string; enrollmentStatus?:string; _id: string; admissionNumber: string; userId: { firstName: string; middleName?: string; lastName: string; loginCode: string } }; termId: string };
 export type FinanceClass = { _id: string; name: string; level: string; schoolYearId: { _id: string; name: string; status: SchoolYear['status'] } };
 export type FinanceStudent = { _id: string; admissionNumber: string; userId: { firstName: string; lastName: string }; classId?: { _id: string; name: string; level: string } };
 export type FeeStructureRecord = { _id: string; name: string; category: string; schoolYearId: { _id: string; name: string; status: SchoolYear['status'] }; termId?: { _id: string; name: string; order: number } | null; classId: { _id: string; name: string; level: string }; items: Array<{ name: string; amount: number }>; totalAmount: number; dueDate: string };
@@ -1306,4 +1306,11 @@ export function schoolRemittances<T>(body:object) {
 
 export function checkStudentCodes(codes: string[]) {
   return request<{codes:string[]}>('/academics/students/check-codes', {method:'POST',body:JSON.stringify({codes})});
+}
+
+export function switchSession(from:string,to:string){
+ return request<{active:string;closed:string}>('/academics/rollover',{method:'POST',body:JSON.stringify({action:'session',from,to,confirm:true})});
+}
+export function rolloverTerm(input:{from:string;to:string;year:string;classId:string;students:string[]}){
+ return request<{added:number;unchanged:number}>('/academics/rollover',{method:'POST',body:JSON.stringify({...input,action:'term',confirm:true})});
 }

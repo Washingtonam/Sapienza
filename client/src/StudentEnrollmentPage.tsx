@@ -1,3 +1,4 @@
+import {TermRollover, belongsToTerm} from './Rollover';
 import {ReviewTools,RosterReport,skipped,type Outcome} from './RosterReview';
 import {studentRows} from './roster-checks';
 import {checkStudentCodes} from './api';
@@ -96,8 +97,19 @@ export function StudentEnrollmentPage() {
   }, []);
 
   const selectedClass = classes.find((schoolClass) => schoolClass._id === selectedClassId);
+  const currentRoster = enrollments.filter(e => e.studentId?.userId && e.studentId.enrollmentStatus === 'active' && e.studentId.classId === selectedClassId);
+  const [rolling, setRolling] = useState(false);
+  useEffect(() => {
+    setSelectedProgressionIds([]);
+    setProgressionDrafts({});
+    setProgressionMessage('');
+    setNextSchoolYearId('');
+    setBulkClassId('');
+    setBulkDecision('');
+    setBulkVisibility('members');
+  }, [selectedClassId]);
   const nextSchoolYears = [...new Map(classes
-    .filter((schoolClass) => schoolClass.schoolYearId._id !== selectedClass?.schoolYearId._id
+    .filter((schoolClass) => schoolClass.schoolYearId.status !== 'closed' && schoolClass.schoolYearId._id !== selectedClass?.schoolYearId._id
       && new Date(schoolClass.schoolYearId.startsAt).getTime() > new Date(selectedClass?.schoolYearId.endsAt ?? 0).getTime())
     .map((schoolClass) => [schoolClass.schoolYearId._id, schoolClass.schoolYearId] as const)).values()];
   const nextYearClasses = classes.filter((schoolClass) => schoolClass.schoolYearId._id === nextSchoolYearId);
@@ -149,11 +161,10 @@ export function StudentEnrollmentPage() {
   }, [activeAction]);
 
   useEffect(() => {
-    if (!nextSchoolYearId) {
-      setNextYearTerms([]);
-      setNextTermId('');
-      return;
-    }
+    setBulkClassId('');
+    setNextTermId('');
+    setNextYearTerms([]);
+    if (!nextSchoolYearId) return;
     let active = true;
     schoolTerms(nextSchoolYearId).then(({ terms: availableTerms }) => {
       if (!active) return;
@@ -506,8 +517,8 @@ export function StudentEnrollmentPage() {
     <header className="student-register-heading">
       <div><small>STUDENT ENROLMENT</small><h2>Class register</h2></div>
       <div className="student-register-context">
-        <label>Class and session<select value={selectedClassId} onChange={(event) => { setSelectedClassId(event.target.value); setEnrollmentMessage(''); }} disabled={saving || loading || classes.length === 0}><option value="">Select a class</option>{classes.map((schoolClass) => <option key={schoolClass._id} value={schoolClass._id}>{schoolClass.name} · {schoolClass.schoolYearId.name}</option>)}</select></label>
-        {selectedClass && <label>Term<select value={selectedTermId} onChange={(event) => setSelectedTermId(event.target.value)} required disabled={saving || termsLoading || !terms.length}><option value="">Select a term</option>{terms.map((term) => <option key={term._id} value={term._id}>{term.name}</option>)}</select></label>}
+        <label>Class and session<select value={selectedClassId} onChange={(event) => { setSelectedClassId(event.target.value); setEnrollmentMessage(''); }} disabled={rolling || progressionSaving || saving || loading || classes.length === 0}><option value="">Select a class</option>{classes.map((schoolClass) => <option key={schoolClass._id} value={schoolClass._id}>{schoolClass.name} · {schoolClass.schoolYearId.name}</option>)}</select></label>
+        {selectedClass && <label>Term<select value={selectedTermId} onChange={(event) => setSelectedTermId(event.target.value)} required disabled={rolling || progressionSaving || saving || termsLoading || !terms.length}><option value="">Select a term</option>{terms.map((term) => <option key={term._id} value={term._id}>{term.name}</option>)}</select></label>}
       </div>
     </header>
     {error && !activeAction && <p className="form-error" role="alert">{error}</p>}
@@ -522,11 +533,16 @@ export function StudentEnrollmentPage() {
       </div>
       <section className="student-register-roster" aria-label="Enrolled students">
         <header><div><small>{selectedClass?.schoolYearId.name ?? 'SCHOOL YEAR'}</small><h3>{selectedClass?.name ?? 'Class roster'}</h3></div><span>{enrollments.length} {enrollments.length === 1 ? 'student' : 'students'}</span></header>
-        {enrollments.length ? <div className="results-table-wrap"><table className="results-table"><thead><tr><th>Student</th><th>Student login code</th>{canManageStudents && <th>Account</th>}</tr></thead><tbody>{enrollments.map((enrollment) => <tr key={enrollment._id}><td>{[enrollment.studentId.userId.firstName, enrollment.studentId.userId.middleName, enrollment.studentId.userId.lastName].filter(Boolean).join(' ')}</td><td><strong>{enrollment.studentId.userId.loginCode || enrollment.studentId.admissionNumber}</strong></td>{canManageStudents && <td>{editingPasswordId === enrollment.studentId._id ? <form className="student-password-reset" onSubmit={(event) => void submitStudentPassword(event, enrollment.studentId._id)}><input aria-label="New student password" type="password" minLength={8} autoComplete="new-password" value={newStudentPassword} onChange={(event) => setNewStudentPassword(event.target.value)} required /><button type="submit" disabled={saving}>Save</button><button type="button" onClick={() => { setEditingPasswordId(''); setNewStudentPassword(''); }}>Cancel</button></form> : <button type="button" className="student-password-reset-button" onClick={() => { setEditingPasswordId(enrollment.studentId._id); setNewStudentPassword(''); }}>Reset password</button>}</td>}</tr>)}</tbody></table></div> : <p className="muted">No students are registered in this class yet.</p>}
+        {enrollments.length ? <div className="results-table-wrap"><table className="results-table"><thead><tr><th>Student</th><th>Student login code</th><th>Terms</th>{canManageStudents && <th>Account</th>}</tr></thead><tbody>{enrollments.map((enrollment) => <tr key={enrollment._id}><td>{[enrollment.studentId.userId.firstName, enrollment.studentId.userId.middleName, enrollment.studentId.userId.lastName].filter(Boolean).join(' ')}</td><td><strong>{enrollment.studentId.userId.loginCode || enrollment.studentId.admissionNumber}</strong></td><td>{terms.filter(t => belongsToTerm(enrollment, t._id)).map(t => t.name).join(', ') || '—'}</td>{canManageStudents && <td>{editingPasswordId === enrollment.studentId._id ? <form className="student-password-reset" onSubmit={(event) => void submitStudentPassword(event, enrollment.studentId._id)}><input aria-label="New student password" type="password" minLength={8} autoComplete="new-password" value={newStudentPassword} onChange={(event) => setNewStudentPassword(event.target.value)} required /><button type="submit" disabled={saving}>Save</button><button type="button" onClick={() => { setEditingPasswordId(''); setNewStudentPassword(''); }}>Cancel</button></form> : <button type="button" className="student-password-reset-button" onClick={() => { setEditingPasswordId(enrollment.studentId._id); setNewStudentPassword(''); }}>Reset password</button>}</td>}</tr>)}</tbody></table></div> : <p className="muted">No students are registered in this class yet.</p>}
         {passwordMessage && <p className="student-login-code" role="status">{passwordMessage}</p>}
       </section>
+      {canManageStudents && selectedClass && <TermRollover key={selectedClass._id} group={selectedClass}
+        terms={terms} roster={currentRoster} busy={rolling || progressionSaving} lock={setRolling}
+        update={(ids, term) => setEnrollments(old => old.map(e => ids.includes(e.studentId._id) && !belongsToTerm(e, term)
+          ? {...e, additionalTerms: [...(e.additionalTerms ?? []), term]} : e))} />}
       {canManageStudents && selectedClass && <details className="student-progression-disclosure">
         <summary><span>Year-end progression</span><small>Review promotion, retention, withdrawal, and graduation decisions</small></summary>
+        <p>{currentRoster.length} eligible · {enrollments.length-currentRoster.length} no longer active in this class. Review up to 250 at a time.</p>
         <section className="student-progression">
         <header><div><small>END-OF-YEAR REVIEW</small><h3>Individual student decisions</h3></div><p>Choose each student's outcome. Historical enrollments stay unchanged.</p></header>
         <div className="student-progression-controls">
@@ -538,14 +554,14 @@ export function StudentEnrollmentPage() {
           <button type="button" onClick={applyBulkDecision} disabled={!selectedProgressionIds.length || !bulkDecision}>Apply to selected</button>
         </div>
         {nextSchoolYears.length === 0 && <p className="muted">No later school year is configured. You can record withdrawal or graduation now; create a later year and classes to promote or retain students.</p>}
-        {enrollments.length === 0 ? <p className="muted">There are no enrolled students to review in this class.</p> : <div className="student-progression-table-wrap"><table className="student-progression-table"><thead><tr>
-          <th><input type="checkbox" aria-label="Select all students" checked={enrollments.length > 0 && selectedProgressionIds.length === enrollments.length} onChange={(event) => setSelectedProgressionIds(event.target.checked ? enrollments.map((entry) => entry.studentId._id) : [])} /></th><th>Student</th><th>Decision</th><th>Next class</th><th>Alumni visibility</th>
-        </tr></thead><tbody>{enrollments.map((enrollment) => {
+        {currentRoster.length === 0 ? <p className="muted">There are no enrolled students to review in this class.</p> : <div className="student-progression-table-wrap"><table className="student-progression-table"><thead><tr>
+          <th><input type="checkbox" aria-label="Select all students" checked={currentRoster.length > 0 && selectedProgressionIds.length === Math.min(250, currentRoster.length)} onChange={(event) => setSelectedProgressionIds(event.target.checked ? currentRoster.slice(0,250).map((entry) => entry.studentId._id) : [])} /></th><th>Student</th><th>Decision</th><th>Next class</th><th>Alumni visibility</th>
+        </tr></thead><tbody>{currentRoster.map((enrollment) => {
           const studentId = enrollment.studentId._id;
           const draft = progressionDrafts[studentId] ?? { decision: '', nextClassId: '', alumniVisibility: 'members' as const };
           const selected = selectedProgressionIds.includes(studentId);
           return <tr key={enrollment._id}>
-            <td><input type="checkbox" aria-label={`Select ${enrollment.studentId.userId.firstName} ${enrollment.studentId.userId.lastName}`} checked={selected} onChange={(event) => setSelectedProgressionIds((current) => event.target.checked ? [...current, studentId] : current.filter((id) => id !== studentId))} /></td>
+            <td><input type="checkbox" aria-label={`Select ${enrollment.studentId.userId.firstName} ${enrollment.studentId.userId.lastName}`} checked={selected} disabled={!selected && selectedProgressionIds.length >= 250} onChange={(event) => setSelectedProgressionIds((current) => event.target.checked ? [...current, studentId] : current.filter((id) => id !== studentId))} /></td>
             <td>{[enrollment.studentId.userId.firstName, enrollment.studentId.userId.middleName, enrollment.studentId.userId.lastName].filter(Boolean).join(' ')}</td>
             <td><select value={draft.decision} onChange={(event) => updateProgressionDraft(studentId, { decision: event.target.value as ProgressionDecision })}><option value="">Choose decision</option><option value="promoted">Promote</option><option value="retained">Retain</option><option value="withdrawn">Withdraw</option><option value="graduated">Graduate</option></select></td>
             <td>{draft.decision === 'promoted' || draft.decision === 'retained' ? <select value={draft.nextClassId} onChange={(event) => updateProgressionDraft(studentId, { nextClassId: event.target.value })}><option value="">Select next class</option>{nextYearClasses.map((schoolClass) => <option key={schoolClass._id} value={schoolClass._id}>{schoolClass.name} · {schoolClass.level}</option>)}</select> : '—'}</td>
@@ -553,7 +569,7 @@ export function StudentEnrollmentPage() {
           </tr>;
         })}</tbody></table></div>}
         {progressionMessage && <p className="student-login-code" role="status">{progressionMessage}</p>}
-        <button type="button" className="student-progression-submit" onClick={() => void submitProgressionDecisions()} disabled={!selectedProgressionIds.length || progressionSaving}>{progressionSaving ? 'Applying decisions…' : `Confirm decisions for ${selectedProgressionIds.length} selected`}</button>
+        <button type="button" className="student-progression-submit" onClick={() => void submitProgressionDecisions()} disabled={!selectedProgressionIds.length || progressionSaving || rolling}>{progressionSaving ? 'Applying decisions…' : `Confirm decisions for ${selectedProgressionIds.length} selected`}</button>
         </section>
       </details>}
     </>}
@@ -603,12 +619,12 @@ export function StudentEnrollmentPage() {
         </form>}
         {activeAction === 'spreadsheet' && <section className="student-bulk-import">
           <div className="roster-target">
-            <label>Class and session for new students<select disabled={saving} value={selectedClassId} onChange={e=>{setStudentImportPreview(null);setSelectedClassId(e.target.value);setSelectedTermId('')}}>{classes.map(c=><option key={c._id} value={c._id}>{c.name} · {c.schoolYearId.name}</option>)}</select></label>
+            <label>Class and session for new students<select disabled={rolling || progressionSaving || saving} value={selectedClassId} onChange={e=>{setStudentImportPreview(null);setSelectedClassId(e.target.value);setSelectedTermId('')}}>{classes.map(c=><option key={c._id} value={c._id}>{c.name} · {c.schoolYearId.name}</option>)}</select></label>
             <label>Enrolment term<select disabled={saving||termsLoading||!terms.length} value={selectedTermId} onChange={e=>{setStudentImportPreview(null);setSelectedTermId(e.target.value)}}>{!terms.length&&<option value="">{termsLoading?'Loading…':'No terms available'}</option>}{terms.map(t=><option key={t._id} value={t._id}>{t.name}</option>)}</select></label>
           </div>
           <p>Upload up to 250 students in an Excel workbook or CSV. Rows with an existing login code update that student; blank login codes create new students. Review row checks before importing.</p>
           <button type="button" className="student-template-button" onClick={() => void downloadRosterWorkbook('students').catch((downloadError) => setError(downloadError instanceof Error ? downloadError.message : 'Unable to prepare the student workbook'))}>Download formatted Excel template</button>
-          <label className="student-file-picker">Choose completed CSV or Excel file<input type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={(event) => void importStudents(event)} disabled={saving || termsLoading || !selectedTermId || loadedRegisterClassId!==selectedClassId} /></label>
+          <label className="student-file-picker">Choose completed CSV or Excel file<input type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={(event) => void importStudents(event)} disabled={rolling || progressionSaving || saving || termsLoading || !selectedTermId || loadedRegisterClassId!==selectedClassId} /></label>
           {studentImportPreview && <section className="student-import-preview" aria-label="Student import preview">
             <header><div><small>IMPORT PREVIEW</small><h3>{validStudentImportCount} ready · {studentImportPreview.length - validStudentImportCount} need attention</h3></div><p>Rows with errors will be skipped. New account credentials will be downloaded separately.</p></header>
             <div className="roster-plan">{studentImportPreview.filter(r=>!r.issues.length&&!r.student.logincode).length} new · {studentImportPreview.filter(r=>!r.issues.length&&r.student.logincode).length} profile updates · {selectedClass?.name} · {selectedClass?.schoolYearId.name} · {terms.find(t=>t._id===selectedTermId)?.name}</div>

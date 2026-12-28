@@ -1,3 +1,4 @@
+import rollover from './rollover.js';
 import { currentSchool, originalSchool } from '../config/school.js';
 import { Router } from 'express';
 import { createHash, randomBytes } from 'node:crypto';
@@ -37,6 +38,7 @@ import { ensureInvoicesForEnrollment, type EnrollmentInvoiceResult } from '../se
 
 const router = Router();
 router.use(authenticate);
+router.use('/rollover',rollover);
 
 const schoolYearInput = z.object({ name: z.string().min(1), startsAt: z.coerce.date(), endsAt: z.coerce.date(), status: z.enum(['planned', 'active', 'closed']).optional() });
 const schoolYearUpdateInput = schoolYearInput.partial();
@@ -205,6 +207,7 @@ router.post('/school-years', requirePermission('academics:manage'), async (reque
   try {
     const input = schoolYearInput.parse(request.body);
     if (input.endsAt <= input.startsAt) { response.status(400).json({ error: 'The school year must end after it starts' }); return; }
+    if (input.status === 'active' && await SchoolYear.exists({status:'active'})) {response.status(409).json({error:'Create a planned session and use Switch session.'}); return;}
     const schoolYear = await SchoolYear.create(input);
     await writeAuditLog({ request, actorId: request.user!.id, action: 'school_year.created', entityType: 'SchoolYear', entityId: schoolYear.id, after: input });
     response.status(201).json({ schoolYear });
@@ -223,6 +226,7 @@ router.patch('/school-years/:id', requirePermission('academics:manage'), async (
     const linkedTerms = await Term.find({ schoolYearId: schoolYear._id }).select('startsAt endsAt').lean();
     if (linkedTerms.some((term) => (term.startsAt && (term.startsAt < updated.startsAt || term.startsAt > updated.endsAt)) || (term.endsAt && (term.endsAt < updated.startsAt || term.endsAt > updated.endsAt)))) { response.status(400).json({ error: 'School year dates cannot exclude existing term dates' }); return; }
     if (input.name && await SchoolYear.exists({ _id: { $ne: schoolYear._id }, name: input.name })) { response.status(409).json({ error: 'A school year with this name already exists' }); return; }
+    if (input.status === 'active' && schoolYear.status !== 'active' && await SchoolYear.exists({status:'active'})) { response.status(409).json({error:'Use Switch session to close the active session and activate the next one together.'});return; }
     Object.assign(schoolYear, input);
     await schoolYear.save();
     await writeAuditLog({ request, actorId: request.user!.id, action: 'school_year.updated', entityType: 'SchoolYear', entityId: schoolYear.id, before, after: updated });
@@ -294,7 +298,7 @@ router.delete('/terms/:id', requirePermission('academics:manage'), async (reques
   try {
     const term = await Term.findById(request.params.id);
     if (!term) { response.status(404).json({ error: 'Term not found' }); return; }
-    if (await StudentEnrollment.exists({ termId: term._id })) { response.status(409).json({ error: 'This term has student enrollments and cannot be deleted' }); return; }
+    if (await StudentEnrollment.exists({ $or:[{termId:term._id},{additionalTerms:term._id}] })) { response.status(409).json({ error: 'This term has student enrollments and cannot be deleted' }); return; }
     await term.deleteOne();
     await writeAuditLog({ request, actorId: request.user!.id, action: 'term.deleted', entityType: 'Term', entityId: term.id, before: { name: term.name, schoolYearId: term.schoolYearId } });
     response.json({ success: true });
@@ -856,10 +860,10 @@ router.post('/students/progression', requirePermission('academics:manage'), asyn
       SchoolYear.findById(input.sourceSchoolYearId).select('_id name startsAt endsAt')
     ]);
     const nextYear = input.nextSchoolYearId
-      ? await SchoolYear.findById(input.nextSchoolYearId).select('_id name startsAt endsAt')
+      ? await SchoolYear.findById(input.nextSchoolYearId).select('_id name startsAt endsAt status')
       : null;
     if (!sourceClass || !sourceYear) { response.status(400).json({ error: 'The source class does not belong to the selected school year' }); return; }
-    if (input.nextSchoolYearId && (!nextYear || String(input.nextSchoolYearId) === String(sourceYear._id) || nextYear.startsAt <= sourceYear.endsAt)) {
+    if (input.nextSchoolYearId && (!nextYear || nextYear.status === 'closed' || String(input.nextSchoolYearId) === String(sourceYear._id) || nextYear.startsAt <= sourceYear.endsAt)) {
       response.status(400).json({ error: 'Choose a later school year that starts after the source year ends' });
       return;
     }
@@ -892,6 +896,12 @@ router.post('/students/progression', requirePermission('academics:manage'), asyn
     const nextByStudent = new Map(nextEnrollments.map((enrollment) => [String(enrollment.studentId), enrollment]));
     for (const decision of input.decisions) {
       const student = studentsById.get(decision.studentId)!;
+      const continuing = decision.decision === 'promoted' || decision.decision === 'retained';
+      const repeat = continuing && nextByStudent.has(decision.studentId) && String(student.classId) === decision.nextClassId;
+      if ((student.enrollmentStatus === 'active' && String(student.classId) !== input.sourceClassId && !repeat)
+          || (student.enrollmentStatus === 'withdrawn' && decision.decision !== 'withdrawn')) {
+        response.status(409).json({error:'A selected student has already left this class. Refresh the register before continuing.'});return;
+      }
       if (student.enrollmentStatus === 'graduated' && decision.decision !== 'graduated') {
         response.status(409).json({ error: `Student ${decision.studentId} is already graduated and cannot be re-enrolled through year-end progression` });
         return;

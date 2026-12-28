@@ -149,8 +149,12 @@ router.get('/invoice-options', authenticate, requireInvoiceOptionsAccess, async 
         .lean(),
       Term.find({ schoolYearId: { $in: schoolYearIds } }).select('name schoolYearId order startsAt endsAt').sort({ schoolYearId: -1, order: 1 }).lean()
     ]);
+    const byId = new Map(terms.map(t=>[String(t._id), t]));
+    const roster = enrollments.filter(e=>e.studentId).flatMap(e=>[
+      e, ...(e.additionalTerms??[]).flatMap(id=>{const term=byId.get(String(id));return term?[{...e,termId:term}]:[];})
+    ]);
     const fee = await activeFee();
-    response.json({ technologyFee: fee && { amount: fee.amount, frequency: fee.frequency }, classes, terms, feeStructures: feeStructuresForClasses, enrollments: enrollments.filter((enrollment) => enrollment.studentId) });
+    response.json({ technologyFee: fee && { amount: fee.amount, frequency: fee.frequency }, classes, terms, feeStructures: feeStructuresForClasses, enrollments: roster });
   } catch (error) { next(error); }
 });
 
@@ -438,7 +442,8 @@ router.post('/invoices', authenticate, requireInvoiceCreator, async (request: Au
     if (student.enrollmentStatus !== 'active' || !await StudentEnrollment.exists({
       studentId: student._id,
       classId: feeStructure.classId,
-      schoolYearId: feeStructure.schoolYearId
+      schoolYearId: feeStructure.schoolYearId,
+      $or:[{termId:feeStructure.termId},{additionalTerms:feeStructure.termId}]
     })) { response.status(400).json({ error: 'The selected student is not active in this class and school year' }); return; }
     if (await Invoice.exists({ studentId: student._id, feeStructureId: feeStructure._id })) { response.status(409).json({ error: 'An invoice already exists for this student and fee structure' }); return; }
     const invoice = await submitInvoice(feeStructure, await activeFee(), {
@@ -468,7 +473,7 @@ router.post('/invoices/bulk', authenticate, requireInvoiceCreator, async (reques
     const enrollments = await StudentEnrollment.find({
       classId: feeStructure.classId,
       schoolYearId: feeStructure.schoolYearId,
-      termId: feeStructure.termId
+      $or:[{termId:feeStructure.termId},{additionalTerms:feeStructure.termId}]
     }).populate({ path: 'studentId', match: { enrollmentStatus: 'active' }, select: '_id' }).lean();
     const studentIds = enrollments.flatMap((enrollment) => enrollment.studentId ? [enrollment.studentId._id] : []);
     if (studentIds.length > 1000) { response.status(413).json({ error: 'Bulk invoice generation is limited to 1,000 students at a time' }); return; }
