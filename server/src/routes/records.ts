@@ -1,3 +1,4 @@
+import { SchoolYear } from '../models/SchoolYear.js';
 import { SchoolSettings } from '../models/SchoolSettings.js';
 import { Router } from 'express';
 import { Types } from 'mongoose';
@@ -186,6 +187,9 @@ router.get('/attendance/command', requirePermission('records:read'), async (requ
     const parsedDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).safeParse(request.query.date);
     if (!parsedDate.success) { response.status(400).json({ error: 'Provide an attendance date in YYYY-MM-DD format' }); return; }
     const start = new Date(`${parsedDate.data}T00:00:00.000Z`);
+    if (!Number.isFinite(start.valueOf()) || start.toISOString().slice(0,10)!==parsedDate.data) {
+      response.status(400).json({error:'Choose a valid attendance date.'}); return;
+    }
     const end = new Date(start.getTime() + 86400000);
     const schoolwide = await hasSchoolwideRecordAccess(request.user!.roleIds);
     const teacherRole = await Role.exists({ _id: { $in: request.user!.roleIds }, name: 'teacher' });
@@ -195,26 +199,35 @@ router.get('/attendance/command', requirePermission('records:read'), async (requ
     }
     const scope = teacherRole && !schoolwide ? await getTeacherScope(request.user!.id) : null;
     const classFilter = scope ? { _id: { $in: scope.classTeacherClassIds } } : {};
-    const classes = await SchoolClass.find(classFilter).select('_id name level').sort({ level: 1, name: 1 }).lean();
+    const classes = await SchoolClass.find(classFilter).select('_id name level section arm schoolYearId').sort({ level: 1, name: 1 }).lean();
     const classIds = classes.map((schoolClass) => schoolClass._id);
+    const selected = request.query.classId;
+    if (selected !== undefined && !classes.some(c=>String(c._id)===selected)) {
+      response.status(404).json({error:'This class is unavailable.'}); return;
+    }
+    const years = await SchoolYear.find({_id:{$in:classes.map(c=>c.schoolYearId).filter(Boolean)}})
+      .select('name status').sort({startsAt:-1}).lean();
     const students = await Student.find({ classId: { $in: classIds }, enrollmentStatus: 'active' })
       .select('_id admissionNumber userId classId')
       .sort({ admissionNumber: 1 })
       .lean();
     const studentIds = students.map((student) => student._id);
     const [todayRecords, recentRecords, users] = await Promise.all([
-      AttendanceRecord.find({ studentId: { $in: studentIds }, subjectId: null, date: { $gte: start, $lt: end } }).select('studentId status remarks').lean(),
-      AttendanceRecord.find({ studentId: { $in: studentIds }, subjectId: null, date: { $gte: new Date(start.getTime() - 90 * 86400000), $lt: end } }).select('studentId status date').sort({ date: -1 }).lean(),
+      AttendanceRecord.find({ studentId: { $in: studentIds }, subjectId: null, date: { $gte: start, $lt: end } }).select('studentId classId status').lean(),
+      AttendanceRecord.find({ studentId: { $in: studentIds }, subjectId: null, date: { $gte: new Date(start.getTime() - 90 * 86400000), $lt: end } }).select('studentId classId status date').sort({ date: -1 }).lean(),
       User.find({ _id: { $in: students.map((student) => student.userId) } }).select('firstName lastName').lean()
     ]);
-    const attendanceByStudent = new Map(todayRecords.map((record) => [String(record.studentId), record]));
+    const placement = new Map(students.map(s=>[String(s._id),String(s.classId)]));
+    const sameClass = (record:{studentId:unknown;classId:unknown}) =>
+      placement.get(String(record.studentId))===String(record.classId);
+    const attendanceByStudent = new Map(todayRecords.filter(sameClass).map((record) => [String(record.studentId), record]));
     const usersById = new Map(users.map((user) => [String(user._id), user]));
     const studentsByClass = new Map<string, typeof students>();
     for (const student of students) {
       const key = String(student.classId);
       studentsByClass.set(key, [...(studentsByClass.get(key) ?? []), student]);
     }
-    const streaks = consecutiveRecordedAbsences(recentRecords);
+    const streaks = consecutiveRecordedAbsences(recentRecords.filter(sameClass));
     const classesWithAttendance = classes.map((schoolClass) => {
       const roster = studentsByClass.get(String(schoolClass._id)) ?? [];
       const counts = { present: 0, absent: 0, late: 0, excused: 0, unmarked: 0 };
@@ -223,7 +236,7 @@ router.get('/attendance/command', requirePermission('records:read'), async (requ
         if (status) counts[status]++;
         else counts.unmarked++;
       }
-      return { _id: schoolClass._id, name: schoolClass.name, level: schoolClass.level, enrolled: roster.length, counts };
+      return { ...schoolClass, enrolled: roster.length, counts };
     });
     const alertStudents = students.filter((student) => (streaks.get(String(student._id)) ?? 0) >= 2);
     const absentStudents = students.filter((student) => attendanceByStudent.get(String(student._id))?.status === 'absent');
@@ -280,7 +293,13 @@ router.get('/attendance/command', requirePermission('records:read'), async (requ
         guardianContacts
       }];
     });
-    response.json({ date: parsedDate.data, classes: classesWithAttendance, absenceAlerts, absentStudents: absentStudentFollowUps });
+    const roster = selected ? (studentsByClass.get(String(selected)) ?? []).map(student=>{
+      const user=usersById.get(String(student.userId));
+      return { studentId:student._id, admissionNumber:student.admissionNumber,
+        name:user ? [user.firstName,user.lastName].filter(Boolean).join(' ') : student.admissionNumber,
+        status:attendanceByStudent.get(String(student._id))?.status ?? 'unmarked' };
+    }) : undefined;
+    response.json({ years, roster, date: parsedDate.data, classes: classesWithAttendance, absenceAlerts, absentStudents: absentStudentFollowUps });
   } catch (error) { next(error); }
 });
 

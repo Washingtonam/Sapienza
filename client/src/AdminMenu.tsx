@@ -7,7 +7,7 @@ type Props = { groups: [string, Item[]][]; expanded: boolean; setExpanded: (open
 const icons: Record<string, string> = {
   'School setup':'M4 4h16v16H4z M8 12l3 3 6-7',
   Dashboard: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
-  'Attendance pulse': 'M9 4H5v17h14V4h-4 M9 2h6v4H9z M8 13l3 3 5-6',
+  'Class Attendance': 'M9 4H5v17h14V4h-4 M9 2h6v4H9z M8 13l3 3 5-6',
   Finance: 'M3 7h18v13H3z M3 7V5l14-3v5 M21 11h-6v5h6 M17 13.5h.1',
   Reports: 'M4 3v18h17 M9 16v-5 M14 16V5 M19 16V8',
   'Students & families': 'M2 9l10-5 10 5-10 5z M6 11v6q6 5 12 0v-6 M22 9v7',

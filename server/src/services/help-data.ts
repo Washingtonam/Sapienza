@@ -76,8 +76,8 @@ export async function answerSchoolDataQuestion(input: {
     const absent = statusCounts.find((item) => item._id === 'absent')?.count ?? 0;
     const verb = absent === 1 ? 'was' : 'were';
     const source = isAdmin
-      ? { title: 'Attendance pulse', href: '/admin/attendance' }
-      : { title: 'Attendance pulse', href: '/staff/attendance-command' };
+      ? { title: 'Class Attendance', href: '/admin/attendance' }
+      : { title: 'Class Attendance', href: '/staff/attendance-command' };
     return {
       answer: `${absent} student${absent === 1 ? '' : 's'} ${verb} marked absent on ${date} UTC. This count is limited to your authorized attendance scope.`,
       source

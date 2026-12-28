@@ -59,11 +59,16 @@ export type AttendanceRecord = {
 };
 
 export type AttendanceCommand = {
+  years?:Array<Pick<SchoolYear,'_id'|'name'|'status'>>;
+  roster?:Array<{studentId:string;name:string;admissionNumber:string;status:AttendanceRecord['status']|'unmarked'}>;
   date: string;
   classes: Array<{
     _id: string;
     name: string;
     level: string;
+    section?:string;
+    arm?:string;
+    schoolYearId?:string;
     enrolled: number;
     counts: { present: number; absent: number; late: number; excused: number; unmarked: number };
   }>;
@@ -667,8 +672,8 @@ export function saveAttendance(input: { studentId: string; classId: string; date
   return request<{ attendance: AttendanceRecord }>('/records/attendance', { method: 'POST', body: JSON.stringify(input) });
 }
 
-export function attendanceCommand(date: string) {
-  return request<AttendanceCommand>(`/records/attendance/command?date=${encodeURIComponent(date)}`);
+export function attendanceCommand(date: string, classId?:string) {
+  return request<AttendanceCommand>(`/records/attendance/command?date=${encodeURIComponent(date)}${classId?"&classId="+encodeURIComponent(classId):""}`);
 }
 
 export function saveAttendanceRollCall(input: { classId: string; date: string; entries: Array<{ studentId: string; status: AttendanceRecord['status']; remarks?: string }> }) {

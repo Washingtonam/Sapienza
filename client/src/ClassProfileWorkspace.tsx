@@ -179,13 +179,13 @@ export function ClassProfileWorkspace({ user }: Props) {
   if (loading) return <section className="class-profile-workspace"><p className="muted" role="status">Loading class profile...</p></section>;
 
   return <section className="class-profile-workspace">
-    <Link className="class-profile-back-link" to={backHref}>{searchParams.get('from') === 'attendance' ? '← Attendance pulse' : '← Classes &amp; student profiles'}</Link>
+    <Link className="class-profile-back-link" to={backHref}>{searchParams.get('from') === 'attendance' ? '← Class Attendance' : '← Classes &amp; student profiles'}</Link>
     {error && <p className="class-profile-message class-profile-error" role="alert">{error}</p>}
     {notice && <p className="class-profile-message class-profile-notice" role="status">{notice}</p>}
     {!schoolClass ? <div className="class-profile-not-found"><h2>Class not found</h2><p>It may have been removed or is no longer available in your access scope.</p></div> : <>
       <header className="class-profile-page-heading">
         <div><small>CLASS PROFILE</small><h2>{schoolClass.name}</h2><p>{schoolClass.level}</p></div>
-        <Link to={`/admin/attendance?classId=${encodeURIComponent(schoolClass._id)}&date=${encodeURIComponent(date)}`}>Attendance pulse →</Link>
+        <Link to={`/admin/attendance?classId=${encodeURIComponent(schoolClass._id)}&date=${encodeURIComponent(date)}`}>Class Attendance →</Link>
       </header>
       <div className="class-profile-page-stats">
         <article><span>Students</span><strong>{students.length}</strong></article>

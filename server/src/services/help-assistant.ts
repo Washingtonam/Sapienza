@@ -93,16 +93,16 @@ export const helpArticles: HelpArticle[] = [
   },
   {
     id: 'attendance-pulse',
-    title: 'Reviewing the attendance pulse',
-    summary: 'Attendance pulse summarizes class roll calls for a selected date and class.',
+    title: 'Reviewing class attendance',
+    summary: 'Class Attendance summarizes class roll calls for a selected date and class.',
     keywords: ['attendance pulse', 'attendance overview', 'review class attendance', 'daily attendance totals'],
     roles: ['teacher', 'head_teacher', 'admin', 'super_admin'],
     permissions: ['records:read'],
     prerequisites: ['Your account only sees the attendance scope allowed by its role and permissions.'],
     steps: [
-      'Open Attendance pulse from your portal navigation.',
-      'Choose a date and, if needed, a class.',
-      'Review the enrolled, present, absent, and unmarked totals.',
+      'Open Class Attendance from your portal navigation.',
+      'Choose a date and session, then open a section, level and class arm.',
+      'Review register progress and filter students by attendance status.',
       'Use the absent-student and consecutive-absence sections for follow-up within your authorized scope.'
     ],
     hrefByRole: {
