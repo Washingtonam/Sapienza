@@ -325,7 +325,7 @@ router.post('/payments/initialize', authenticate, async (request: AuthenticatedR
       return;
     }
     const reference = `SAPZ-${String(invoice._id)}-${Date.now()}`;
-    const callbackUrl = new URL('/student/fees', env.CLIENT_ORIGIN).toString();
+    const callbackUrl = new URL('/student/fees', env.CLIENT_ORIGIN[0]).toString();
     const payment = await Payment.create({
       invoiceId: invoice._id,
       studentId: invoice.studentId,

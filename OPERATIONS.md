@@ -286,3 +286,7 @@ Select View account history in Users & Roles to see changes to that account. Use
 Open School setup as a school administrator and select the term under Launch review. The eight setup milestones show initial progress. The separate class review checks every class in the active session for an assigned active teacher with an active account and teacher role, a saved term fee structure and active students whose placement matches the term register. Rollover terms count. Review students outside the selected term separately, including any already promoted to another session.
 
 Use Show only gaps to find classes to review. After making corrections, return and select Recheck classes. Before sharing credentials, review test records, verify staff access, reconcile registers and confirm fee amounts and offline payment approvals with the bursar. The review is advisory and read-only. It cannot identify test data or certify financial accuracy.
+
+### Frontend domains and sign-in
+
+The Vercel frontend uses VITE_API_URL=https://sapienza.onrender.com/api at build time. Render accepts a comma-separated CLIENT_ORIGIN allowlist of exact browser origins. Each response allows only the matching origin. The first entry is the payment return origin. To use the custom domain for payment returns while retaining the Vercel site, set CLIENT_ORIGIN=https://sms.marthington.com.ng,https://sapienza-xi.vercel.app and redeploy Render.

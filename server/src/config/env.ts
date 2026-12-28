@@ -1,6 +1,16 @@
 import 'dotenv/config';
 import { z } from 'zod';
 
+export const clientOrigins = z.string()
+  .transform(value => value.split(',').map(item => item.trim()))
+  .pipe(z.array(z.string().url().refine(value => {
+    let url: URL;
+    try { url = new URL(value); } catch { return false; }
+    return ['https:', 'http:'].includes(url.protocol) &&
+      !url.username && !url.password && url.pathname === '/' &&
+      !url.search && !url.hash;
+  }, 'Expected an HTTP or HTTPS origin without a path').transform(value => new URL(value).origin)).nonempty());
+
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().default(4000),
@@ -8,7 +18,7 @@ const envSchema = z.object({
   JWT_SECRET: z.string().min(32),
   JWT_EXPIRES_IN: z.string().default('7d'),
   INITIAL_ADMIN_SETUP_KEY: z.string().min(32).optional(),
-  CLIENT_ORIGIN: z.string().url().default('http://localhost:5173'),
+  CLIENT_ORIGIN: z.string().default('http://localhost:5173').pipe(clientOrigins),
   PAYMENT_WEBHOOK_SECRET: z.string().min(32),
   PAYSTACK_SECRET_KEY: z.string().optional(),
   PAYSTACK_PUBLIC_KEY: z.string().optional(),
