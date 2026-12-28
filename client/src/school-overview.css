@@ -182,3 +182,86 @@
 :root[data-school-theme] .school-overview header.so-line h2 {
   color: white !important;
 }
+
+:root[data-school-theme] .school-overview header.so-line {
+  background: var(--color-primary);
+  color: white;
+  height: auto;
+  border-bottom: none;
+}
+.school-overview header.so-line small {
+  color: inherit;
+  opacity: 0.94;
+}
+.so-session {
+  font-size: 13px;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.school-overview .so-session strong {
+  font-size: 16px;
+  letter-spacing: 0;
+  color: inherit;
+}
+.so-access {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  padding-top: 14px;
+  margin-top: 4px;
+  border-top: 1px solid #ffffff40;
+  font-size: 13px;
+}
+.so-access b {
+  letter-spacing: 0.08em;
+  margin: 0 10px 0 5px;
+  user-select: all;
+}
+.school-overview .so-access button {
+  color: white;
+  background: transparent;
+  border: 1px solid #ffffff8a;
+  border-radius: 8px;
+  font: 600 13px system-ui;
+  letter-spacing: 0;
+  padding: 8px 12px;
+  cursor: pointer;
+  text-transform: none;
+}
+.school-overview .so-access button:hover,
+.school-overview .so-access button:focus-visible {
+  background: white;
+  color: var(--color-primary);
+}
+.so-access input {
+  width: 100%;
+  min-width: 0;
+  background: white;
+  color: #172c28;
+}
+.school-overview .so-stats a {
+  border-top-color: var(--color-primary);
+}
+.school-overview .so-bars i {
+  background: var(--color-primary);
+}
+.school-overview .so-panel progress {
+  accent-color: var(--color-primary);
+}
+.school-overview .so-fees .so-line select {
+  padding: 7px;
+  font-size: 13px;
+}
+@media (max-width: 760px) {
+  .so-session {
+    text-align: left;
+  }
+  .so-access > div {
+    width: 100%;
+  }
+  .so-access button {
+    min-height: 42px;
+  }
+}

@@ -1,3 +1,5 @@
+import { currentSchool } from '../config/school.js';
+import { FeeStructure } from '../models/FeeStructure.js';
 import { Staff } from '../models/Staff.js';
 import { Role } from '../models/Role.js';
 import { Term } from '../models/Term.js';
@@ -18,16 +20,23 @@ export async function schoolInsights(user: AuthenticatedUser) {
     .select('permissions')
     .lean();
   const can = (p: Permission) =>
-    roles.some((r) => hasEffectivePermission(r.permissions, p, user.permissionCeiling));
+    roles.some((r) =>
+      hasEffectivePermission(r.permissions, p, user.permissionCeiling),
+    );
   const now = new Date();
-  const day = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Africa/Lagos' }).format(now);
+  const day = new Intl.DateTimeFormat('sv-SE', {
+    timeZone: 'Africa/Lagos',
+  }).format(now);
   const midnight = new Date(day + 'T00:00:00+01:00');
   const date = new Date(day);
   const since = new Date(+midnight - 365 * 86400000);
   const finance = can('finance:read');
   const records = can('records:schoolwide') && can('records:read');
   const approved = {
-    $or: [{ approvalStatus: 'approved' }, { approvalStatus: { $exists: false } }],
+    $or: [
+      { approvalStatus: 'approved' },
+      { approvalStatus: { $exists: false } },
+    ],
     balance: { $gt: 0 },
   };
   const [
@@ -41,10 +50,16 @@ export async function schoolInsights(user: AuthenticatedUser) {
     deadlines,
     receipts,
     enrolments,
+    hires,
     attendance,
   ] = await Promise.all([
-    SchoolYear.findOne({ status: 'active' }).select('name').lean(),
-    can('users:read') ? Staff.countDocuments({ employmentStatus: 'active' }) : undefined,
+    SchoolYear.findOne({ status: 'active' })
+      .sort({ startsAt: -1 })
+      .select('name')
+      .lean(),
+    can('users:read')
+      ? Staff.countDocuments({ employmentStatus: 'active' })
+      : undefined,
     can('content:manage')
       ? Notice.find({ status: 'published', publishAt: { $gt: now } })
           .sort({ publishAt: 1 })
@@ -53,7 +68,11 @@ export async function schoolInsights(user: AuthenticatedUser) {
           .lean()
       : undefined,
     can('audit:read')
-      ? AuditLog.find().sort({ createdAt: -1 }).limit(5).select('action createdAt').lean()
+      ? AuditLog.find()
+          .sort({ createdAt: -1 })
+          .limit(5)
+          .select('action createdAt')
+          .lean()
       : undefined,
     finance && can('finance:invoice:approve')
       ? Invoice.countDocuments({ approvalStatus: 'pending' })
@@ -79,7 +98,13 @@ export async function schoolInsights(user: AuthenticatedUser) {
           { $match: { ...approved, dueDate: { $gte: midnight } } },
           {
             $group: {
-              _id: { $dateToString: { date: '$dueDate', format: '%Y-%m-%d', timezone: 'Africa/Lagos' } },
+              _id: {
+                $dateToString: {
+                  date: '$dueDate',
+                  format: '%Y-%m-%d',
+                  timezone: 'Africa/Lagos',
+                },
+              },
               count: { $sum: 1 },
             },
           },
@@ -89,10 +114,21 @@ export async function schoolInsights(user: AuthenticatedUser) {
       : undefined,
     finance
       ? Payment.aggregate([
-          { $match: { status: 'successful', paidAt: { $gte: since, $lte: now } } },
+          {
+            $match: {
+              status: 'successful',
+              paidAt: { $gte: since, $lte: now },
+            },
+          },
           {
             $group: {
-              _id: { $dateToString: { date: '$paidAt', format: '%Y-%m-%d', timezone: 'Africa/Lagos' } },
+              _id: {
+                $dateToString: {
+                  date: '$paidAt',
+                  format: '%Y-%m-%d',
+                  timezone: 'Africa/Lagos',
+                },
+              },
               value: { $sum: '$amount' },
             },
           },
@@ -103,7 +139,30 @@ export async function schoolInsights(user: AuthenticatedUser) {
           { $match: { admissionDate: { $gte: since, $lte: now } } },
           {
             $group: {
-              _id: { $dateToString: { date: '$admissionDate', format: '%Y-%m-%d' } },
+              _id: {
+                $dateToString: {
+                  date: '$admissionDate',
+                  format: '%Y-%m-%d',
+                  timezone: 'Africa/Lagos',
+                },
+              },
+              value: { $sum: 1 },
+            },
+          },
+        ])
+      : undefined,
+    can('users:read')
+      ? Staff.aggregate([
+          { $match: { hireDate: { $gte: since, $lte: now } } },
+          {
+            $group: {
+              _id: {
+                $dateToString: {
+                  date: '$hireDate',
+                  format: '%Y-%m-%d',
+                  timezone: 'Africa/Lagos',
+                },
+              },
               value: { $sum: 1 },
             },
           },
@@ -114,23 +173,74 @@ export async function schoolInsights(user: AuthenticatedUser) {
           {
             $match: {
               subjectId: null,
-              date: { $gte: new Date(+date - 365 * 86400000), $lt: new Date(+date + 86400000) },
+              date: {
+                $gte: new Date(+date - 365 * 86400000),
+                $lt: new Date(+date + 86400000),
+              },
             },
           },
           {
             $group: {
               _id: { $dateToString: { date: '$date', format: '%Y-%m-%d' } },
               total: { $sum: 1 },
-              value: { $sum: { $cond: [{ $in: ['$status', ['present', 'late']] }, 1, 0] } },
+              value: {
+                $sum: {
+                  $cond: [{ $in: ['$status', ['present', 'late']] }, 1, 0],
+                },
+              },
             },
           },
         ])
       : undefined,
   ]);
   const terms = year
-    ? await Term.find({ schoolYearId: year._id }).sort({ order: 1 }).select('name startsAt endsAt').lean()
+    ? await Term.find({ schoolYearId: year._id })
+        .sort({ order: 1 })
+        .select('name startsAt endsAt')
+        .lean()
     : [];
-  const term = terms.find((t) => t.startsAt && t.endsAt && t.startsAt <= now && t.endsAt >= midnight);
+  const term = terms.find(
+    (t) => t.startsAt && t.endsAt && t.startsAt <= now && t.endsAt >= midnight,
+  );
+  const [unassigned, termFees] = await Promise.all([
+    year && can('academics:manage')
+      ? SchoolClass.countDocuments({
+          schoolYearId: year._id,
+          classTeacherId: null,
+        })
+      : undefined,
+    year && term && finance
+      ? FeeStructure.aggregate([
+          { $match: { schoolYearId: year._id, termId: term._id } },
+          {
+            $lookup: {
+              from: Invoice.collection.name,
+              localField: '_id',
+              foreignField: 'feeStructureId',
+              as: 'bill',
+            },
+          },
+          { $unwind: '$bill' },
+          {
+            $match: {
+              $or: [
+                { 'bill.approvalStatus': 'approved' },
+                { 'bill.approvalStatus': { $exists: false } },
+              ],
+            },
+          },
+          {
+            $group: {
+              _id: null,
+              billed: { $sum: '$bill.amount' },
+              collected: { $sum: '$bill.amountPaid' },
+              outstanding: { $sum: '$bill.balance' },
+            },
+          },
+          { $project: { _id: 0 } },
+        ])
+      : undefined,
+  ]);
   const performance =
     records && can('records:publish') && year && term
       ? await ReportCard.aggregate([
@@ -163,7 +273,13 @@ export async function schoolInsights(user: AuthenticatedUser) {
       : undefined;
   return {
     day,
+    code: currentSchool().code,
     year: year?.name,
+    unassigned,
+    termFees: termFees
+      ? (termFees[0] ?? { billed: 0, collected: 0, outstanding: 0 })
+      : undefined,
+    hires,
     term,
     terms,
     staff,

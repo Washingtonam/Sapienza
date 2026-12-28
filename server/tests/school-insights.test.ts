@@ -6,16 +6,29 @@ import { Payment } from '../src/models/Payment.js';
 import { schoolInsights } from '../src/services/school-insights.js';
 import type { AuthenticatedUser } from '../src/types/auth.js';
 
-const user: AuthenticatedUser = { id: 'test', email: 'test@example.org', roleIds: [] };
+const user: AuthenticatedUser = {
+  id: 'test',
+  email: 'test@example.org',
+  roleIds: [],
+};
 function setup() {
   vi.spyOn(Role, 'find').mockReturnValue({
     select: () => ({
       lean: async () => [
-        { permissions: ['reports:read', 'finance:read', 'finance:payment:approve', 'records:read'] },
+        {
+          permissions: [
+            'reports:read',
+            'finance:read',
+            'finance:payment:approve',
+            'records:read',
+          ],
+        },
       ],
     }),
   } as never);
-  vi.spyOn(SchoolYear, 'findOne').mockReturnValue({ select: () => ({ lean: async () => null }) } as never);
+  vi.spyOn(SchoolYear, 'findOne').mockReturnValue({
+    sort: () => ({ select: () => ({ lean: async () => null }) }),
+  } as never);
 }
 afterEach(() => {
   vi.restoreAllMocks();
@@ -24,8 +37,15 @@ afterEach(() => {
 describe('school insights', () => {
   it('respects office permission ceilings and schoolwide scope', async () => {
     setup();
-    const r = await schoolInsights({ ...user, permissionCeiling: ['reports:read', 'records:read'] });
-    expect(JSON.parse(JSON.stringify(r))).toEqual({ day: expect.any(String), terms: [] });
+    const r = await schoolInsights({
+      ...user,
+      permissionCeiling: ['reports:read', 'records:read'],
+    });
+    expect(JSON.parse(JSON.stringify(r))).toEqual({
+      day: expect.any(String),
+      code: 'STP001',
+      terms: [],
+    });
   });
   it('uses Lagos midnight, approved balances and separate payment approvals', async () => {
     setup();
@@ -41,7 +61,10 @@ describe('school insights', () => {
       $match: {
         balance: { $gt: 0 },
         dueDate: { $lt: new Date('2026-02-10T23:00:00Z') },
-        $or: [{ approvalStatus: 'approved' }, { approvalStatus: { $exists: false } }],
+        $or: [
+          { approvalStatus: 'approved' },
+          { approvalStatus: { $exists: false } },
+        ],
       },
     });
   });

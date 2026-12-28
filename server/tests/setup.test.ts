@@ -41,7 +41,15 @@ describe.skipIf(!process.env.RECORD_TEST_PORT)('Admin onboarding', () => {
         {
           _id: role,
           name: 'admin',
-          permissions: ['users:manage', 'content:manage', 'academics:manage'],
+          permissions: [
+            'users:manage',
+            'content:manage',
+            'academics:manage',
+            'reports:read',
+            'finance:read',
+            'users:read',
+            'academics:read',
+          ],
         },
         { _id: teacherRole, name: 'teacher', permissions: [] },
       ]);
@@ -90,6 +98,8 @@ describe.skipIf(!process.env.RECORD_TEST_PORT)('Admin onboarding', () => {
         _id: term,
         schoolYearId: year,
         name: 'First',
+        startsAt: new Date(Date.now() - 86400000),
+        endsAt: new Date(Date.now() + 86400000),
         order: 1,
       });
       await col('Class').insertOne({
@@ -105,13 +115,44 @@ describe.skipIf(!process.env.RECORD_TEST_PORT)('Admin onboarding', () => {
       await col('Staff').insertOne({
         userId: teacher,
         employmentStatus: 'active',
+        hireDate: new Date(),
       });
       await col('FeeStructure').insertOne({ classId, schoolYearId: id() });
       expect((await get()).body.done.fees).toBe(false);
+      const fee = id();
       await col('FeeStructure').insertOne({
+        _id: fee,
         classId,
         schoolYearId: year,
         termId: term,
+      });
+      await col('Invoice').insertMany(
+        ['approved', 'pending', 'rejected'].map((approvalStatus) => ({
+          studentId: id(),
+          feeStructureId: fee,
+          amount: 100,
+          amountPaid: 30,
+          balance: 70,
+          approvalStatus,
+        })),
+      );
+      await col('Invoice').insertOne({
+        studentId: id(),
+        feeStructureId: id(),
+        amount: 500,
+        approvalStatus: 'approved',
+      });
+      const insights = await request(app)
+        .get('/api/operations/school-insights')
+        .set('Authorization', auth(admin))
+        .expect(200);
+      expect(insights.body).toMatchObject({
+        code: 'STP001',
+        year: '2026',
+        term: { name: 'First' },
+        unassigned: 1,
+        hires: [{ value: 1 }],
+        termFees: { billed: 100, collected: 30, outstanding: 70 },
       });
       await col('Student').insertOne({
         _id: studentId,

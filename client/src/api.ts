@@ -1213,6 +1213,10 @@ export function cbtExamResults(examId: string) {
 type InsightPoint = { _id: string; value: number; total?: number };
 type InsightTerm = { name: string; startsAt?: string; endsAt?: string };
 export type SchoolInsights = {
+  code?: string;
+  hires?: InsightPoint[];
+  unassigned?: number;
+  termFees?: {billed:number;collected:number;outstanding:number};
   day: string;
   year?: string;
   term?: InsightTerm;
