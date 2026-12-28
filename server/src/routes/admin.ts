@@ -29,21 +29,52 @@ async function isSuperAdminActor(roleIds: unknown[]) {
 
 router.get('/audit-logs', requirePermission('audit:read'), async (request, response, next) => {
   try {
-    const filterInput = z.object({
+    const f = z.object({
       entityType: z.string().trim().min(1).max(100).optional(),
-      entityId: z.string().trim().min(1).max(100).optional()
+      entityId: z.string().trim().min(1).max(100).optional(),
+      action: z.string().trim().min(1).max(100).optional(),
+      search: z.string().trim().max(100).optional(),
+      from: z.string().datetime().optional(),
+      until: z.string().datetime().optional(),
+      cursor: z.string().regex(/^\d{13}_[a-f0-9]{24}$/).optional()
     }).parse(request.query);
-    const filter = {
-      ...(filterInput.entityType ? { entityType: filterInput.entityType } : {}),
-      ...(filterInput.entityId ? { entityId: filterInput.entityId } : {})
+    if (f.from && f.until && Date.parse(f.from) >= Date.parse(f.until)) {
+      response.status(400).json({error:'Check the date range.'}); return;
+    }
+    const filter: Record<string,unknown> = {};
+    for(const key of ['entityType','entityId','action'] as const) if(f[key]) filter[key]=f[key];
+    if(f.from || f.until) filter.createdAt = {
+      ...(f.from && {$gte:new Date(f.from)}), ...(f.until && {$lt:new Date(f.until)})
     };
-    const logs = await AuditLog.find()
-      .where(filter)
-      .populate('actorId', 'firstName lastName')
-      .sort({ createdAt: -1 })
-      .limit(filterInput.entityId ? 50 : 100)
-      .lean();
-    response.json({ logs });
+    if(f.search) {
+      const pattern = new RegExp(escapeSearchTerm(f.search),'i');
+      const actors = await User.find({$expr:{$regexMatch:{
+        input:{$concat:[{$ifNull:['$firstName','']},' ',{$ifNull:['$lastName','']}]},regex:pattern
+      }}}).distinct('_id');
+      filter.$or = [{action:pattern},{entityType:pattern},{entityId:pattern},{actorId:{$in:actors}},
+        ...('system'.includes(f.search.toLowerCase())?[{actorId:null}]:[])];
+    }
+    if(f.cursor) {
+      const [time,id]=f.cursor.split('_');
+      const date=new Date(Number(time));
+      filter.$and=[{$or:[{createdAt:{$lt:date}},{createdAt:date,_id:{$lt:id}}]}];
+    }
+    const limit=f.entityId?50:100;
+    const rows = await AuditLog.find(filter)
+      .select('actorId action entityType entityId createdAt before.roles after.roles before.status after.status')
+      .populate({path:'actorId',select:'firstName lastName',transform:(doc,id)=>doc??id})
+      .sort({createdAt:-1,_id:-1}).limit(limit+1).lean();
+    const logs=rows.slice(0,limit).map(({before,after,...log})=>{
+      const describe=(value:unknown)=>{
+        const data=value as {roles?:unknown,status?:unknown}|undefined;
+        if(log.action==='user.roles_updated' && Array.isArray(data?.roles))
+          return data.roles.filter(v=>typeof v==='string').map(v=>v==='super_admin'?'School Owner':v.replace(/_/g,' ')).join(', ');
+        if(log.action==='user.status_updated' && typeof data?.status==='string') return data.status;
+      };
+      return {...log, previous:describe(before), current:describe(after)};
+    });
+    const last=logs[logs.length-1];
+    response.json({logs,nextCursor:rows.length>limit?last.createdAt.getTime()+'_'+last._id:null});
   } catch (error) { next(error); }
 });
 

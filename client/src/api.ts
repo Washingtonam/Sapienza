@@ -28,6 +28,7 @@ export type ManagedUser = {
 
 export type ManagedRole = { _id: string; name: string; permissions: string[] };
 export type AuditLogRecord = {
+  previous?: string; current?: string;
   _id: string;
   actorId?: { _id: string; firstName: string; lastName: string } | string | null;
   action: string;
@@ -856,9 +857,9 @@ export function managedRoles() {
   return request<{ roles: ManagedRole[] }>('/admin/roles');
 }
 
-export function auditLogs(filter: { entityType?: string; entityId?: string } = {}) {
+export function auditLogs(filter: { search?: string; action?: string; from?: string; until?: string; cursor?: string; entityType?: string; entityId?: string } = {}) {
   const query = new URLSearchParams(Object.entries(filter).filter((entry): entry is [string, string] => Boolean(entry[1])));
-  return request<{ logs: AuditLogRecord[] }>(`/admin/audit-logs${query.toString() ? `?${query}` : ''}`);
+  return request<{ logs: AuditLogRecord[]; nextCursor?: string | null }>(`/admin/audit-logs${query.toString() ? `?${query}` : ''}`);
 }
 
 export type StaffRoleName = 'teacher' | 'bursar' | 'registrar' | 'secretary' | 'head_teacher' | 'school_nurse' | 'pta_executive';

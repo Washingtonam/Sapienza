@@ -15,4 +15,5 @@ const auditLogSchema = new Schema({
 auditLogSchema.index({ actorId: 1, createdAt: -1 });
 auditLogSchema.index({ entityType: 1, entityId: 1, createdAt: -1 });
 
+auditLogSchema.index({ createdAt: -1, _id: -1 });
 export const AuditLog = model('AuditLog', auditLogSchema);

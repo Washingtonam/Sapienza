@@ -139,6 +139,7 @@ export function UserAccountDetails({ user: actor, canManage }: { user: SessionUs
       </form>
       <section className="staff-account-section">
         <header><small>ACCESS LEVEL</small><h3>Assigned roles</h3></header>
+        {actor.roles?.some(r => r.permissions.includes("audit:read")) && <Link to={"/admin/audit-logs?account=" + account._id}>View account history</Link>}
         {actor.id !== account._id && canEditAccount && actor.roles?.some(r => r.permissions.includes('roles:manage'))
           && (actorIsSuperAdmin || !account.roleIds.some(r => r.name === 'admin')) ?
           <RoleReview roles={roles.filter(r => actorIsSuperAdmin || !['admin','super_admin'].includes(r.name))}

@@ -274,3 +274,9 @@ Download checks to see original row numbers and issues. The flagged filter chang
 Open Users & Roles and select an account. Check the combined permissions and proposed changes before saving. Role changes require both users:manage and roles:manage. Only a School Owner may edit administrator or owner roles. Nobody can change their own roles here. School roles never grant platform ownership.
 
 Saving a changed role set invalidates prior sessions and records the before and after roles in the school audit log. If another administrator saved first, reload the account and review the new roles. API clients must send the original role IDs as expectedRoleIds alongside roleIds.
+
+### Phase 5E — School audit history
+
+Under Administration, open Audit trail to search recorded events by actor name, action, record type or identifier. Dates are inclusive in the browser's local time zone. Apply filters to search stored history. The newest page refreshes every 30 seconds. Older pages stay in place while reviewing events.
+
+Select View account history in Users & Roles to see changes to that account. Use the name search on the full trail for changes made by the person. Only users with audit:read can view history. Named role and status changes appear when the original event recorded those values. This release does not reconstruct older missing information.
