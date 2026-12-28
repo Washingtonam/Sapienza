@@ -342,3 +342,11 @@ Reports → Attendance report supports a section across sessions or one class in
 In Academic Setup, select a planned session that starts after the previous session ends. Choose the source session and preview rollover. Apply copies mapped classes and their subject plans, and fills empty plans on matching classes. Existing nonempty plans are preserved. Resolve unmapped classes, conflicting names or arms and missing subjects separately, then preview again.
 
 Preparation requires academics:manage. A transaction verifies the preview and records changed class IDs under classes.carried_forward. It leaves teachers, fees, enrollments and the active session unchanged. Use Review students to open each previous register with the destination selected. Check the destination term and each student decision before submitting. Activation remains a separate action.
+
+### Phase 6I — Academic readiness
+
+Select a planned or active session in Academic Setup. Section filters apply to class checks. Fee coverage defaults to all configured terms, with missing term numbers flagged separately. A schedule must match the class, session and term. This checks presence only. Subject plans must be nonempty and reference existing subjects. Each planned subject needs an assignment to an active teacher. The school decides which subjects belong in the plan.
+
+Promotion review covers the latest prior active or closed session ending before the selected session. It counts active students whose current class matches that session’s register. It stays school-wide when filtering classes. Refresh checks after making changes elsewhere.
+
+The read-only endpoint requires academics:manage. Finance checks require finance:read or finance:manage. Promotion counts require academics:enroll. The checks do not prevent activation or change records.

@@ -1361,3 +1361,12 @@ export function prepareSession(source: string, target: string, confirm?: string)
     method:'POST',body:JSON.stringify({ source,target,confirm })
   });
 }
+
+export function academicReadiness(year: string) {
+  return request<{
+    rows: Array<{id:string;name:string;section:string;teacher:boolean;planned:boolean;unassigned:string[];missing:string[]|null}>;
+    terms: Array<{_id:string;name:string;order:number}>;
+    feesAllowed:boolean;
+    review: {source:string|null;groups:Array<{id:string;name:string;count:number}>}|null;
+  }>('/academics/readiness/' + encodeURIComponent(year));
+}

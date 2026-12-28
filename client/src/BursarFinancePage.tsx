@@ -60,10 +60,13 @@ export function BursarFinancePage({ view, canManageFinance, canCreateInvoices, c
       setPayments(paymentData.payments);
       setSchoolSettings(settingsData.settings);
       setHasLoaded(true);
-      const activeClass = optionData.classes.find((item) => item.schoolYearId.status === 'active') ?? optionData.classes[0];
+      const query = new URLSearchParams(window.location.search);
+      const requested = view === 'fees' && optionData.classes.find(c=>c._id===query.get('group'));
+      const requestedTerm = requested && optionData.terms.find(t=>t.schoolYearId===requested.schoolYearId._id && t._id===query.get('term'));
+      const activeClass = requested || optionData.classes.find((item) => item.schoolYearId.status === 'active') || optionData.classes[0];
       setSchoolYearId((current) => current || activeClass?.schoolYearId._id || '');
       setClassId((current) => current || activeClass?._id || '');
-      setTermId((current) => current || optionData.terms.find((term) => term.schoolYearId === (activeClass?.schoolYearId._id ?? ''))?._id || '');
+      setTermId((current) => current || (requestedTerm && requestedTerm._id) || optionData.terms.find((term) => term.schoolYearId === (activeClass?.schoolYearId._id ?? ''))?._id || '');
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : 'Unable to load finance records');
     } finally {

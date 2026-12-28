@@ -1,3 +1,4 @@
+import { AcademicReadiness } from './AcademicReadiness';
 import { SessionPreparation } from './SessionPreparation';
 import { AcademicWizard } from './AcademicWizard';
 import { SubjectLibrary } from './SubjectLibrary';
@@ -103,6 +104,7 @@ export function AcademicSetupPage() {
     {error && <p className="form-error" role="alert">{error}</p>}
     <AcademicWizard sections={sections} library={library} years={years} subjects={subjects} saved={id=>{setSelectedYear(id);setEditingTermId('');setEditingYearId('');setReloadKey(k=>k+1)}}/>
     <div className="academic-year-picker"><label htmlFor="academic-year">School year</label><select id="academic-year" value={selectedYear} onChange={(event) => setSelectedYear(event.target.value)}><option value="">Select a school year</option>{years.map((year) => <option key={year._id} value={year._id}>{year.name}</option>)}</select></div>
+    {years.filter(y=>y._id===selectedYear && y.status!=='closed').map(year=><AcademicReadiness key={year._id+reloadKey} year={year} />)}
     <CalendarPlanner key={selectedYear + ':' + reloadKey} selected={years.find(y=>y._id===selectedYear)} terms={selectedYearTerms} saved={id=>{setSelectedYear(id);setEditingTermId('');setEditingYearId('');setReloadKey(k=>k+1)}} />
     {years.filter(y=>y._id===selectedYear).map(target=><SessionPreparation key={target._id} years={years} target={target} refresh={()=>setReloadKey(k=>k+1)} />)}
     <SessionSwitch key={selectedYear} years={years} selected={selectedYear} terms={selectedYearTerms.length} classes={selectedYearClasses.length} refresh={()=>{setEditingYearId('');setReloadKey(k=>k+1)}}/>
@@ -129,7 +131,7 @@ export function AcademicSetupPage() {
         </li>)}</ul>
       </section>
 
-      <section className="academic-panel">
+      <section id="setup-terms" className="academic-panel">
         <header><small>02 / TERMS</small><h2>Add a term</h2></header>
         <form onSubmit={(event) => submit(event, async () => {
           if (!selectedYear) throw new Error('Create or select a school year first');
@@ -178,7 +180,7 @@ export function AcademicSetupPage() {
         </form>
         <details><summary>Saved subjects ({subjects.length})</summary><ul>{subjects.map(s=><li key={s._id}>{s.name} · {s.code}</li>)}</ul></details>
       </section>
-      <section className="academic-panel academic-panel-wide">
+      <section id="teaching" className="academic-panel academic-panel-wide">
         <header><small>05 / TEACHING ACCESS</small><h2>Assign class subjects</h2></header>
         <p className="muted">Teachers can access records and assessments only for the class and subject assignments listed here. Class teachers retain class-register access for their assigned class.</p>
         <form className="academic-class-form" onSubmit={(event) => submit(event, async () => {

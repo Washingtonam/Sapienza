@@ -1,3 +1,4 @@
+import { readiness } from './readiness.js';
 import subjectLibrary, { library } from "./subject-library.js";
 import calendar from "./calendar.js";
 import classStructure, { sections } from './class-structure.js';
@@ -41,6 +42,7 @@ import { ensureInvoicesForEnrollment, type EnrollmentInvoiceResult } from '../se
 
 const router = Router();
 router.use(authenticate);
+router.get('/readiness/:year', requirePermission('academics:manage'), readiness);
 router.use('/subject-library',subjectLibrary);
 router.use('/calendar',calendar);
 router.use('/rollover',rollover);
