@@ -5,6 +5,7 @@ const termSchema = new Schema({
   name: { type: String, required: true, trim: true },
   schoolYearId: { type: Schema.Types.ObjectId, ref: 'SchoolYear', required: true },
   order: { type: Number, required: true, min: 1, max: 3 },
+  events: { type: [new Schema({ kind: String, start: String, end: String, label: String }, { _id: false })], default: undefined },
   startsAt: Date,
   endsAt: Date
 }, { timestamps: true });

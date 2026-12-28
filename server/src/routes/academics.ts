@@ -1,3 +1,4 @@
+import calendar from "./calendar.js";
 import classStructure, { sections } from './class-structure.js';
 import rollover from './rollover.js';
 import { currentSchool, originalSchool } from '../config/school.js';
@@ -39,6 +40,7 @@ import { ensureInvoicesForEnrollment, type EnrollmentInvoiceResult } from '../se
 
 const router = Router();
 router.use(authenticate);
+router.use('/calendar',calendar);
 router.use('/rollover',rollover);
 
 const schoolYearInput = z.object({ name: z.string().min(1), startsAt: z.coerce.date(), endsAt: z.coerce.date(), status: z.enum(['planned', 'active', 'closed']).optional() });
@@ -255,6 +257,11 @@ router.get('/terms', requirePermission('academics:read'), async (request, respon
   } catch (error) { next(error); }
 });
 
+async function termConflict(schoolYearId:string,order:number,start?:Date|null,end?:Date|null,id?:string) {
+  const others = await Term.find({schoolYearId,...(id ? {_id:{$ne:id}} : {})}).lean();
+  return others.some(t => t.order < order ? start && t.endsAt && t.endsAt >= start : end && t.startsAt && t.startsAt <= end);
+}
+
 router.post('/terms', requirePermission('academics:manage'), async (request: AuthenticatedRequest, response, next) => {
   try {
     const input = termInput.parse(request.body);
@@ -262,6 +269,9 @@ router.post('/terms', requirePermission('academics:manage'), async (request: Aut
     const schoolYear = await SchoolYear.findById(input.schoolYearId).select('startsAt endsAt');
     if (!schoolYear) { response.status(404).json({ error: 'School year not found' }); return; }
     if ((input.startsAt && (input.startsAt < schoolYear.startsAt || input.startsAt > schoolYear.endsAt)) || (input.endsAt && (input.endsAt < schoolYear.startsAt || input.endsAt > schoolYear.endsAt))) { response.status(400).json({ error: 'Term dates must fall within the school year' }); return; }
+    if (await termConflict(input.schoolYearId, input.order, input.startsAt, input.endsAt)) {
+      response.status(409).json({error:'Term dates must follow the term order without overlap.'}); return;
+    }
     const term = await Term.create(input);
     await writeAuditLog({ request, actorId: request.user!.id, action: 'term.created', entityType: 'Term', entityId: term.id, after: input });
     response.status(201).json({ term });
@@ -282,6 +292,12 @@ router.patch('/terms/:id', requirePermission('academics:manage'), async (request
     if ((startsAt && (startsAt < schoolYear.startsAt || startsAt > schoolYear.endsAt)) || (endsAt && (endsAt < schoolYear.startsAt || endsAt > schoolYear.endsAt))) { response.status(400).json({ error: 'Term dates must fall within the school year' }); return; }
     if (input.name && await Term.exists({ _id: { $ne: term._id }, schoolYearId: term.schoolYearId, name: input.name })) { response.status(409).json({ error: 'A term with this name already exists for this school year' }); return; }
     if (input.order && await Term.exists({ _id: { $ne: term._id }, schoolYearId: term.schoolYearId, order: input.order })) { response.status(409).json({ error: 'Another term already uses this order in the school year' }); return; }
+    if (term.events?.length && (!startsAt || !endsAt || term.events.some(e => !e.start || !e.end || new Date(e.start)<startsAt || new Date(e.end)>endsAt))) {
+      response.status(409).json({error:'Review breaks and exams in the calendar before changing these dates.'}); return;
+    }
+    if (await termConflict(String(term.schoolYearId), input.order ?? term.order, startsAt, endsAt, term.id)) {
+      response.status(409).json({error:'Term dates must follow the term order without overlap.'}); return;
+    }
     const before = { name: term.name, order: term.order, startsAt: term.startsAt, endsAt: term.endsAt };
     if (input.name !== undefined) term.name = input.name;
     if (input.order !== undefined) term.order = input.order;

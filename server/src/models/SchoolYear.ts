@@ -2,6 +2,7 @@ import { Schema } from 'mongoose';
 import { model } from '../config/school.js';
 
 const schoolYearSchema = new Schema({
+  weekdays: { type: [Number], default: undefined },
   name: { type: String, required: true, unique: true, trim: true },
   startsAt: { type: Date, required: true },
   endsAt: { type: Date, required: true },

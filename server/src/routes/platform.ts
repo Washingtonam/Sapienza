@@ -21,7 +21,7 @@ const router = Router();
 router.get('/config', (_, res) => {
   res
     .set('Cache-Control', 'no-store')
-    .json({ schoolCodeRequired: multipleSchools(), directoryVersion: 1, schoolSetup: true, dashboardVersion: 3, financialAgreements: true, technologyFees: true, paymentAllocations: true, remittances: true, financialDashboard: true, guidedOnboarding: true, rosterChecks: true, termRollover: true, roleReview: true, auditHistory: true, launchReview: true, classStructure: true });
+    .json({ schoolCodeRequired: multipleSchools(), directoryVersion: 1, schoolSetup: true, dashboardVersion: 3, financialAgreements: true, technologyFees: true, paymentAllocations: true, remittances: true, financialDashboard: true, guidedOnboarding: true, rosterChecks: true, termRollover: true, roleReview: true, auditHistory: true, launchReview: true, classStructure: true, calendarTemplate: true });
 });
 
 router.use(ownerAuth);

@@ -1,0 +1,101 @@
+import { it, expect } from 'vitest';
+import mongoose, { Types } from 'mongoose';
+import request from 'supertest';
+import { app } from '../src/app.js';
+import { createAccessToken } from '../src/services/tokens.js';
+it.skipIf(!process.env.RECORD_TEST_PORT)(
+  'creates a planned calendar atomically and preserves term IDs when reviewed',
+  async () => {
+    const id = () => new Types.ObjectId();
+    await mongoose.connect(
+      'mongodb://127.0.0.1:' +
+        Number(process.env.RECORD_TEST_PORT) +
+        '/calendar_' +
+        id() +
+        '?directConnection=true',
+    );
+    try {
+      const col = (name: string) => mongoose.model(name).collection;
+      const actor = id(),
+        role = id();
+      await col('User').insertOne({
+        _id: actor,
+        status: 'active',
+        roleIds: [role],
+      });
+      await col('Role').insertOne({
+        _id: role,
+        name: 'admin',
+        permissions: [],
+      });
+      const token =
+        'Bearer ' +
+        createAccessToken({
+          id: String(actor),
+          email: 'test@example.org',
+          roleIds: [],
+        });
+      const terms = [
+        {
+          start: '2026-09-07',
+          end: '2026-12-18',
+          events: [
+            {
+              kind: 'Holiday',
+              label: 'Independence Day',
+              start: '2026-10-01',
+              end: '2026-10-01',
+            },
+          ],
+        },
+        { start: '2027-01-11', end: '2027-03-26', events: [] },
+        { start: '2027-04-19', end: '2027-07-23', events: [] },
+      ];
+      const post = (overrides = {}) =>
+        request(app)
+          .post('/api/academics/calendar')
+          .set('Authorization', token)
+          .send({ year: 2026, weekdays: [1, 2, 3, 4, 5], terms, ...overrides });
+      await post().expect(403);
+      await col('Role').updateOne(
+        { _id: role },
+        { $set: { permissions: ['academics:manage'] } },
+      );
+      await post({ weekdays: [] }).expect(400);
+      await post({
+        terms: [terms[0], { ...terms[1], start: terms[0].end }, terms[2]],
+      }).expect(400);
+      await post({
+        terms: [{ ...terms[0], start: '2026-11-01' }, ...terms.slice(1)],
+      }).expect(400);
+      const sessionId = (await post().expect(201)).body.schoolYearId;
+      await post().expect(409);
+      expect(await col('SchoolYear').findOne({})).toMatchObject({
+        name: '2026/2027',
+        status: 'planned',
+        weekdays: [1, 2, 3, 4, 5],
+      });
+      const saved = await col('Term').find().sort({ order: 1 }).toArray();
+      expect(saved.map((t) => t.name)).toEqual([
+        'First Term',
+        'Second Term',
+        'Third Term',
+      ]);
+      const revised = terms.map((t, i) => ({
+        ...t,
+        id: String(saved[i]._id),
+        updatedAt: saved[i].updatedAt,
+      }));
+      revised[1].start = '2027-01-18';
+      await post({ sessionId, terms: revised }).expect(200);
+      expect(
+        (await col('Term').findOne({ _id: saved[1]._id }))?.startsAt,
+      ).toEqual(new Date('2027-01-18'));
+      await post({ sessionId, terms: revised }).expect(409);
+      expect(await col('Term').countDocuments()).toBe(3);
+    } finally {
+      await mongoose.connection.dropDatabase();
+      await mongoose.disconnect();
+    }
+  },
+);

@@ -130,8 +130,8 @@ export type GradeRecord = {
   createdAt?: string;
 };
 
-export type SchoolYear = { _id: string; name: string; startsAt: string; endsAt: string; status: 'planned' | 'active' | 'closed' };
-export type SchoolTerm = { _id: string; schoolYearId: string; name: string; order: number; startsAt?: string; endsAt?: string };
+export type SchoolYear = { weekdays?:number[]; _id: string; name: string; startsAt: string; endsAt: string; status: 'planned' | 'active' | 'closed' };
+export type SchoolTerm = { events?: CalendarEvent[]; updatedAt?:string; _id: string; schoolYearId: string; name: string; order: number; startsAt?: string; endsAt?: string };
 export type SchoolSubject = { _id: string; name: string; code: string; description?: string };
 export type ClassSection = { name: string; levels: string[] };
 export type SchoolClass = { section?: string; arm?: string; _id: string; name: string; level: string; schoolYearId: string; classTeacherId?: string | { _id: string; userId?: { firstName: string; lastName: string } } | null };
@@ -1325,3 +1325,9 @@ export type LaunchReport = {
   }>;
 };
 export const launchReport = () => request<LaunchReport>('/admin/setup/launch');
+
+export type CalendarEvent = {kind:'Midterm break'|'Exams'|'Holiday'; label:string; start:string; end:string};
+export type CalendarTerm = {id?:string; updatedAt?:string; start:string; end:string; events:CalendarEvent[]};
+export function saveCalendar(input:{sessionId?:string;year:number;weekdays:number[];terms:CalendarTerm[]}) {
+  return request<{schoolYearId:string}>('/academics/calendar',{method:'POST',body:JSON.stringify(input)});
+}

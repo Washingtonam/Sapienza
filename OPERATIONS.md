@@ -298,3 +298,9 @@ Open Academic Setup, select an active or planned session and go to Sections, lev
 For existing classes use Needs mapping. Check suggested matches, choose the correct level and arm, and retain the original display name unless a rename is intended. Mapping updates the original ID in place. Review existing classes before adding new ones, especially if the school uses local names such as Basic 1. Closed sessions are read-only in this editor.
 
 The school-scoped classes GET now includes sections. POST /api/academics/classes accepts schoolYearId, level and arms (use [""] without an arm), plus existingId and optional name for mapping. This replaces free-text creation and the generic class edit PATCH. Assign teachers separately via the existing teacher endpoint. Refresh open setup pages after deployment. MongoDB transactions are required.
+
+### Phase 6B — Nigerian academic calendar
+
+In Academic Setup, choose Plan new session. Select the session and check the suggested September–July dates against your school and state calendar. Expand each term to adjust breaks, exams and holidays. The sample holidays are incomplete. Add the applicable local, observed and movable holidays. Planned attendance counts include selected weekdays during exams and exclude holidays and midterm breaks. These estimates do not restrict attendance entry.
+
+Creating a calendar saves the session as planned and all three terms in one transaction. Activate it separately when the school is ready. Use Review on an active or planned two-year session to adjust its calendar within its existing boundaries. Review fills missing term slots and dates with suggestions and retains existing term IDs and names. Save only after checking all three terms. The existing individual session and term forms remain available for custom calendars.
