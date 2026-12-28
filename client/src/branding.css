@@ -1,0 +1,225 @@
+.brand-work {
+  max-width: 1180px;
+  margin: auto;
+  font: 15px/1.5 system-ui;
+  color: #172b38;
+  overflow-wrap: anywhere;
+}
+.brand-work :is(h2, h3, p) {
+  margin: 0 0 10px;
+}
+.brand-work p {
+  font-size: 14px;
+  color: #536674;
+}
+.brand-work [role='alert'] {
+  color: #ad2823;
+}
+.brand-work [role='status'] {
+  color: #116542;
+  font-weight: bold;
+}
+.brand-heading,
+.brand-colours,
+.brand-tabs,
+.brand-marks {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.brand-heading {
+  margin-bottom: 18px;
+}
+.brand-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+.brand-columns fieldset {
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+.brand-columns section {
+  margin-bottom: 16px;
+  border: 1px solid #dbe3e5;
+  padding: clamp(14px, 2vw, 24px);
+  background: white;
+  border-radius: 16px;
+}
+.brand-work button {
+  font: 600 14px system-ui;
+  border: 1px solid #d8e1e4;
+  border-radius: 9px;
+  padding: 10px 14px;
+  background: white;
+  color: #253e48;
+  cursor: pointer;
+  margin: 3px;
+}
+.brand-work button:hover,
+.brand-work button[aria-pressed='true'] {
+  border-color: var(--color-primary);
+  background: #edf3f5;
+}
+.brand-work button.brand-save {
+  background: var(--color-primary);
+  color: white;
+}
+.brand-work button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.brand-work label {
+  display: grid;
+  gap: 5px;
+  font: 600 14px system-ui;
+  margin: 12px 0;
+  min-width: 0;
+}
+.brand-work input {
+  min-width: 0;
+  width: 100%;
+  border: 1px solid #cdd8de;
+  border-radius: 8px;
+  padding: 11px;
+  background: #fff;
+  color: #243a43;
+  font: 400 15px system-ui;
+}
+.brand-work input[type='file'] {
+  padding: 5px;
+  font-size: 12px;
+}
+.brand-work input[type='color'] {
+  width: 44px;
+  height: 34px;
+  padding: 2px;
+  cursor: pointer;
+}
+.brand-colours label span,
+.brand-asset,
+.brand-presets button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.brand-asset {
+  flex-wrap: wrap;
+}
+.brand-asset label {
+  flex: 1;
+  min-width: 130px;
+}
+.brand-asset img,
+.brand-asset > span {
+  width: 54px;
+  height: 54px;
+  object-fit: contain;
+  border-radius: 10px;
+  background: #eff4f7;
+  display: grid;
+  place-items: center;
+}
+.brand-presets button {
+  width: 100%;
+  margin: 6px 0;
+  text-align: left;
+}
+.brand-presets i {
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  flex: none;
+}
+.brand-work a {
+  color: var(--color-primary);
+  font-weight: 600;
+  font-size: 14px;
+  display: block;
+  margin: 10px 0;
+}
+.brand-tabs button {
+  flex: 1;
+}
+.brand-preview {
+  padding: 22px 12px;
+  margin-top: 10px;
+  border: 1px solid #e2e9ed;
+  border-radius: 10px;
+}
+.brand-preview > div {
+  margin: auto;
+  max-width: 340px;
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 10px;
+  background: white;
+  border-radius: 12px;
+  padding: 22px 14px;
+  box-shadow: 0 8px 18px #1b374115;
+}
+.brand-preview img,
+.sms-brand-login img {
+  width: 62px;
+  height: 62px;
+  object-fit: contain;
+}
+.brand-preview b {
+  color: white;
+  border-radius: 12px;
+  padding: 12px 18px;
+  font-size: 20px;
+}
+.brand-preview strong {
+  font-size: 19px;
+  line-height: 1.2;
+}
+.brand-preview > div > span {
+  width: 100%;
+  padding: 9px;
+  font-size: 13px;
+  border: 1px solid #e2e9ed;
+  border-radius: 6px;
+  color: #546675;
+}
+.brand-sample {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  width: 100%;
+  text-align: left;
+  font-size: 13px;
+  gap: 10px;
+  border-block: 1px solid #ccc;
+  padding: 10px;
+}
+.brand-right {
+  position: sticky;
+  top: 10px;
+}
+.sms .sms-brand-login {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.sms .sms-brand-login h2 {
+  margin: 0;
+  font-size: 25px;
+  line-height: 1.2;
+}
+@media (max-width: 1000px) {
+  .brand-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .brand-right {
+    position: static;
+  }
+}

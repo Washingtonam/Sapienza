@@ -79,6 +79,7 @@ const paletteSchema = new Schema({
 }, { _id: false });
 
 const schoolSettingsSchema = new Schema({
+  brandLogo:{type:String,select:false}, reportSignature:{type:String,select:false}, reportStamp:{type:String,select:false},
   schoolType:String,contactEmail:String,contactPhone:String,address:String,
   themePreset: { type: String, enum: Object.keys(themePresets), default: defaultSchoolSettings.themePreset },
   schoolName: { type: String, default: defaultSchoolSettings.schoolName, trim: true },

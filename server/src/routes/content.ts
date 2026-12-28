@@ -125,7 +125,12 @@ router.post('/media/upload-signature', authenticate, requirePermission('media:ma
 });
 
 router.get('/media', async (_request, response, next) => {
-  try { response.json({ media: await MediaAsset.find({ isActive: true }).sort({ key: 1, version: -1 }).lean() }); } catch (error) { next(error); }
+  try {
+    const [media,settings]=await Promise.all([MediaAsset.find({isActive:true}).sort({key:1,version:-1}).lean(),SchoolSettings.findOne({status:'published'}).select('brandLogo schoolName').lean()]);
+    if(settings?.brandLogo===undefined){response.json({media});return}
+    const logo=settings.brandLogo?[{key:'school.logo',url:settings.brandLogo,altText:settings.schoolName+' logo'}]:[];
+    response.json({media:[...logo,...media.filter(item=>item.key!=='school.logo')]});
+  }catch(error){next(error)}
 });
 
 router.get('/alumni/posts', async (_request, response, next) => {

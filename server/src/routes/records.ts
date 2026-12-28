@@ -1,3 +1,4 @@
+import { SchoolSettings } from '../models/SchoolSettings.js';
 import { Router } from 'express';
 import { Types } from 'mongoose';
 import { z } from 'zod';
@@ -553,7 +554,9 @@ router.get('/my-report-cards', async (request: AuthenticatedRequest, response, n
       reportCard: historicalCardsById.get(String(reportCard._id))!,
       gate: await resultGateStatus({ studentId: String(reportCard.studentId._id), schoolYearId: String(reportCard.schoolYearId._id), term: reportCard.term })
     })));
+    const marks=gateResults.some(item=>item.gate.allowed)?await SchoolSettings.findOne({status:'published'}).select('reportSignature reportStamp').lean():null;
     response.json({
+      marks: {signature:marks?.reportSignature, stamp:marks?.reportStamp},
       reportCards: gateResults.filter((item) => item.gate.allowed).map((item) => item.reportCard),
       blockedReportCards: gateResults.filter((item) => !item.gate.allowed).map((item) => ({
         studentId: item.reportCard.studentId._id,

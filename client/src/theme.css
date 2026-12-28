@@ -1732,3 +1732,11 @@ body {
     padding: 13px;
   }
 }
+@media (max-width: 700px) {
+  :root[data-school-theme] .portal-content header.portal-page-header,
+  :root[data-school-theme] .portal-header-top {
+    height: auto;
+    min-height: 44px;
+  }
+  :root[data-school-theme] .portal-header-top { row-gap: 8px; }
+}

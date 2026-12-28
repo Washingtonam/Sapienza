@@ -54,3 +54,11 @@ describe('print-ready result PDFs', () => {
     expect(pdf.match(/\(1\) Tj/g)).toHaveLength(2);
   });
 });
+
+it('embeds branding and paginates a long list of subjects',async()=>{
+ const asset=()=>({width:1,height:1,hex:'FFD8FFD9'});
+ const pdf=await createReportCardPdf({...reportCard,subjects:Array(32).fill(reportCard.subjects[0])},'School',asset(),{crest:asset(),signature:asset(),stamp:asset(),primary:'#123456'}).text();
+ expect(pdf).toContain('/Count 2');
+ expect(pdf).toContain('/Im4 Do');
+ expect(pdf.match(/Administrator/g)).toHaveLength(1);
+});

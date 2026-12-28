@@ -1044,7 +1044,7 @@ export function assignClassTeacher(classId: string, classTeacherId: string | nul
 
 export function myReportCards(filters: { schoolYearId?: string; term?: string; studentId?: string } = {}) {
   const query = new URLSearchParams(Object.entries(filters).filter((entry): entry is [string, string] => Boolean(entry[1]))).toString();
-  return request<{ reportCards: StudentReportCard[]; blockedReportCards: BlockedReportCard[] }>(`/records/my-report-cards${query ? `?${query}` : ''}`);
+  return request<{ marks?:{signature?:string;stamp?:string}; reportCards: StudentReportCard[]; blockedReportCards: BlockedReportCard[] }>(`/records/my-report-cards${query ? `?${query}` : ''}`);
 }
 
 export type AlumniProfileRecord = {
@@ -1284,3 +1284,13 @@ export type SetupProgress = {code:string;profile:SetupProfile;year:string;done:R
 export const setupProgress=()=>request<SetupProgress>('/admin/setup');
 export const saveSetupProfile=(profile:SetupProfile)=>request('/admin/setup/profile',{method:'PUT',body:JSON.stringify(profile)});
 export const createSchoolSubject=(name:string,code:string)=>request('/academics/subjects',{method:'POST',body:JSON.stringify({name,code})});
+
+export type SchoolBrand = Pick<SchoolSettings,'schoolName'|'tagline'|'themePreset'|'palette'> & {code:string;logo:string};
+export type BrandEditor = SchoolBrand & {owner:boolean;media:boolean;reportSignature:string;reportStamp:string};
+export const getBranding=()=>request<BrandEditor>('/branding');
+export const saveBranding=(input:object)=>request<{settings:SchoolSettings}>('/branding',{method:'PUT',body:JSON.stringify(input)});
+export async function loginBrand(code:string):Promise<SchoolBrand>{
+ const response=await fetch(API_URL+'/branding/login/'+encodeURIComponent(code));
+ if(!response.ok)throw new Error('School link unavailable');
+ return response.json();
+}

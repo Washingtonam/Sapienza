@@ -42,6 +42,7 @@ const aliases: Record<string, string> = {
   '/admin/users': 'permissions access accounts passwords',
   '/admin/imports': 'upload import excel bulk',
   '/admin/setup': 'onboarding school profile contacts getting started',
+  '/admin/branding':'school logo colours colors theme login stamp signature report card',
   '/admin/academics': 'classes terms subjects school year',
   '/admin/students': 'enrolment register students',
   '/admin/guardians': 'parents',

@@ -1,3 +1,4 @@
+import {Link} from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import { managedMedia, managedNotices, managedPages, publicMedia, saveManagedMedia, saveManagedPage, saveNotice, saveSchoolSettings, themePresets, uploadImageToCloudinary, type ManagedMedia, type ManagedPage, type NoticeRecord, type SchoolLogo, type SchoolSettings, type SessionUser } from './api';
 import './content-management.css';
@@ -40,6 +41,7 @@ function blankNotice(): NoticeDraft {
 
 export function ContentManagement({ user, settings, onSettingsChange, schoolLogo, onLogoChange }: { user: SessionUser; settings: SchoolSettings; onSettingsChange: (settings: SchoolSettings) => void; schoolLogo: SchoolLogo | null; onLogoChange: (logo: SchoolLogo | null) => void }) {
   const permissions = new Set(user.roles?.flatMap((role) => role.permissions) ?? []);
+  const schoolAdmin=user.roles?.some(r=>['admin','super_admin'].includes(r.name));
   const canManageContent = permissions.has('content:manage');
   const canManageMedia = permissions.has('media:manage');
   const [tab, setTab] = useState<'pages' | 'notices' | 'media'>(canManageContent ? 'pages' : 'media');
@@ -341,7 +343,8 @@ export function ContentManagement({ user, settings, onSettingsChange, schoolLogo
     {message && <p className="content-manager-message success" role="status">{message}</p>}
     {user.officeMode && <p className="content-manager-message" role="status">Office preview is read-only. Switch to My access to change school branding.</p>}
     {!user.officeMode && !canManageContent && <p className="content-manager-message" role="status">School branding changes require the content management permission. Your current access is limited to media management.</p>}
-    {canManageContent && <form className="branding-editor" onSubmit={submitBranding}>
+    {schoolAdmin && canManageContent && !user.officeMode && <Link to="/admin/branding">Edit school branding →</Link>}
+    {!schoolAdmin && canManageContent && <form className="branding-editor"  onSubmit={submitBranding}>
       <div className="branding-header"><div><small>BRANDING</small><h3>School theme</h3></div><button className="save-content" type="submit" disabled={brandingSaving}>{brandingSaving ? 'Saving...' : 'Save theme'}</button></div>
       <div className="editor-fields">
         <label>School name<input value={branding.schoolName} onChange={(event) => { setBrandingDirty(true); setBranding((current) => ({ ...current, schoolName: event.target.value })); }} required /></label>
@@ -355,7 +358,7 @@ export function ContentManagement({ user, settings, onSettingsChange, schoolLogo
       </div>
       {brandingMessage && <p className="content-manager-message success" role="status">{brandingMessage}</p>}
     </form>}
-    {canManageMedia && <form className="school-logo-editor" onSubmit={submitLogo}>
+    {!schoolAdmin && canManageMedia && <form className="school-logo-editor" onSubmit={submitLogo}>
       <div className="school-logo-heading"><div><small>SCHOOL IDENTITY</small><h3>School logo</h3><p>Upload once to update the public header and portal sidebars.</p></div>{schoolLogo && <img className="school-logo-preview" src={schoolLogo.url} alt={schoolLogo.altText} />}</div>
       <div className="school-logo-fields">
         <label>Choose logo<input type="file" accept="image/*" onChange={(event) => setLogoFile(event.target.files?.[0] ?? null)} required /><small>PNG, JPEG, WebP, or SVG. Maximum 10 MB.</small></label>

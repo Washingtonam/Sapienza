@@ -7,6 +7,8 @@ export function StudentResultsPage() {
   const [reportCards, setReportCards] = useState<StudentReportCard[]>([]);
   const [blockedReportCards, setBlockedReportCards] = useState<BlockedReportCard[]>([]);
   const [schoolName, setSchoolName] = useState('School Name · Tagline');
+  const [marks,setMarks]=useState<{signature?:string;stamp?:string}>({});
+  const [primary,setPrimary]=useState('');
   const [schoolCrest, setSchoolCrest] = useState('');
   const [printBrandingError, setPrintBrandingError] = useState('');
   const [studentId, setStudentId] = useState('');
@@ -17,15 +19,16 @@ export function StudentResultsPage() {
 
   useEffect(() => {
     let active = true;
-    myReportCards().then(({ reportCards: results, blockedReportCards: blocked }) => {
+    myReportCards().then(({ marks,reportCards: results, blockedReportCards: blocked }) => {
       if (!active) return;
-      setReportCards(results);
+      setMarks(marks??{});setReportCards(results);
       setBlockedReportCards(blocked);
       setStudentId((current) => current || results[0]?.studentId._id || blocked[0]?.studentId || '');
       setSchoolYearId((current) => current || results[0]?.schoolYearId._id || blocked[0]?.schoolYearId || '');
       setTerm((current) => current || results[0]?.term || blocked[0]?.term || '');
     }).catch((loadError) => { if (active) setError(loadError instanceof Error ? loadError.message : 'Unable to load results'); }).finally(() => { if (active) setLoading(false); });
     currentSchoolSettings().then(({ settings }) => {
+      if(active)setPrimary(settings.palette.primary);
       if (active) setSchoolName(`${settings.schoolName} ${settings.tagline}`.trim());
     }).catch(() => {
       if (active) setPrintBrandingError('School details could not be loaded for printing.');
@@ -55,7 +58,7 @@ export function StudentResultsPage() {
   const selectedBlockedResult = blockedReportCards.some((card) => card.studentId === studentId && card.schoolYearId === schoolYearId && card.term === term);
 
   return <section className="results-page">
-    <div className="results-heading"><div><small>PUBLISHED ACADEMIC RECORD</small><h2>Result checker</h2></div><div className="results-actions">{result && <><span className="published-label">Published {new Date(result.publishedAt).toLocaleDateString()}</span><button type="button" className="print-results" onClick={() => void downloadReportCardPdf(result, schoolName)}>Download PDF</button><button type="button" className="print-results" onClick={() => window.print()}>Print</button></>}</div></div>
+    <div className="results-heading"><div><small>PUBLISHED ACADEMIC RECORD</small><h2>Result checker</h2></div><div className="results-actions">{result && <><span className="published-label">Published {new Date(result.publishedAt).toLocaleDateString()}</span><button type="button" className="print-results" onClick={() => void downloadReportCardPdf(result, schoolName,{...marks,crest:schoolCrest,primary})}>Download PDF</button><button type="button" className="print-results" onClick={() => window.print()}>Print</button></>}</div></div>
     {loading ? <p className="muted" aria-live="polite">Loading published results...</p> : error ? <p className="form-error" role="alert">{error}</p> : <>
       {blockedReportCards.length > 0 && <p className="results-clearance-notice" role="status">Some published results are temporarily unavailable under the school’s fee-clearance policy. Contact the school finance office if you need help.</p>}
       {reportCards.length === 0 && blockedReportCards.length === 0 ? <div className="results-empty"><h3>No published results yet</h3><p className="muted">Your results will appear here after the school publishes them.</p></div> : <>
@@ -70,7 +73,7 @@ export function StudentResultsPage() {
         <div className="results-summary">{result.studentId.photoUrl && <img className="results-student-photo" src={result.studentId.photoUrl} alt={`${studentName(result.studentId)} photo`} />}<div><small>STUDENT</small><strong>{studentName(result.studentId)}</strong><small>CLASS · {result.classId?.name ?? 'Historical class unavailable'}</small></div><div><small>CLASS POSITION</small><strong>{result.position ?? '—'}</strong></div><div><small>TERM AVERAGE</small><strong>{result.average.toFixed(2)}%</strong></div></div>
         <div className="results-table-wrap"><table className="results-table"><thead><tr><th>Subject</th><th>Average</th><th>Grade</th></tr></thead><tbody>{result.subjects.map((subject) => <tr key={subject.subjectName}><td>{subject.subjectName}</td><td>{subject.average.toFixed(2)}%</td><td><strong>{subject.grade}</strong></td></tr>)}</tbody></table></div>
         {(result.teacherComment || result.principalComment) && <div className="results-comments">{result.teacherComment && <p><small>CLASS TEACHER</small>{result.teacherComment}</p>}{result.principalComment && <p><small>PRINCIPAL</small>{result.principalComment}</p>}</div>}
-        <div className="print-signatures"><div><span>Class Teacher</span><i /></div><div><span>Administrator</span><i /></div></div>
+        <div className="print-signatures"><div><span>Class Teacher</span><i /></div>{marks.stamp&&<img src={marks.stamp} alt="School stamp" style={{width:72,height:72,objectFit:'contain'}}/>}<div><span>Administrator</span>{marks.signature&&<img src={marks.signature} alt="Signature" style={{width:120,height:44,objectFit:'contain',margin:'auto'}}/>}<i /></div></div>
       </> : selectedBlockedResult ? <div className="results-empty"><h3>Result temporarily unavailable</h3><p className="muted">This published result is held under the school’s fee-clearance policy. Contact the school finance office if you need help.</p></div> : <div className="results-empty"><h3>Result not published</h3><p className="muted">There is no published result for this session and term.</p></div>}
       </>}
     </>}

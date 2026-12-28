@@ -42,7 +42,7 @@ describe.skipIf(!process.env.RECORD_TEST_PORT)(
           withSchool(s.id, async () => {
             const role = await Role.create({
               name: 'super_admin',
-              permissions: ['users:manage'],
+              permissions: ['users:manage','content:manage','media:manage'],
             });
             await new User({
               _id: uid,
@@ -151,5 +151,28 @@ describe.skipIf(!process.env.RECORD_TEST_PORT)(
           expect((await User.findById(uid))?.lastName).toBe(s.code);
         });
     }, 30000);
+    it('isolates branding and keeps approval images private',async()=>{
+      const token=(await login(second.code,'pw-ABC002').expect(200)).body.token;
+      const auth='Bearer '+token;
+      const img='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lH8AAAAASUVORK5CYII=';
+      const settings={schoolName:'Second School',tagline:'Inspiring learners',primary:'#123456',accent:'#783215',themePreset:'sacred-ivory-emerald',brandLogo:img,reportSignature:img,reportStamp:img};
+      const save=()=>request(app).put('/api/branding').set('Authorization',auth);
+      await save().send({...settings,primary:'#eeeeee'}).expect(400);
+      await save().send(settings).expect(200);
+      const saved=(await request(app).get('/api/branding').set('Authorization',auth).expect(200)).body;
+      expect(saved.reportStamp).toBe(img);
+      expect(saved.reportSignature).toBe(img);
+      const linked=(await request(app).get('/api/branding/login/ABC002').expect(200)).body;
+      expect(linked).toMatchObject({schoolName:'Second School',logo:img,palette:{primary:'#123456'}});
+      expect(linked).not.toHaveProperty('reportSignature');
+      expect(linked).not.toHaveProperty('reportStamp');
+      expect((await request(app).get('/api/branding/login/STP001').expect(200)).body.logo).toBe('');
+      await request(app).get('/api/branding/login/UNKNOWN').expect(404);
+      const media=await request(app).get('/api/content/media').set('Authorization',auth).expect(200);
+      expect(media.body.media[0].url).toBe(img);
+      await withSchool(second.id,async()=>{await Role.updateOne({name:'super_admin'},{name:'admin'})});
+      await save().send(settings).expect(403);
+      expect((await request(app).get('/api/branding').set('Authorization',auth).expect(200)).body.reportStamp).toBe('');
+    });
   },
 );
