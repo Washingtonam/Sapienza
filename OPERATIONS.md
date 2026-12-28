@@ -221,3 +221,11 @@ Activation affects future invoices as described below. It does not collect money
 Check existing fee schedules for any manually included technology charges before activation. The first new invoice per student and agreed term or academic year carries the fee. Class batches and enrolment use the same rule. Existing invoices retain their original totals. A session fee covers all terms in that year. Switch billing frequency at an academic year boundary to avoid overlapping periods.
 
 Approve the invoice containing the fee before other schedules for the same period. Rejection releases the fee for another invoice. If a pending invoice needs to carry it instead, approval stops for a fresh review of the revised amount. Refresh before approving. Pausing only affects future submissions.
+
+### Phase 4C payment allocations
+
+In Super Admin open a school's Financial agreement and choose View payment split. Refresh payments recalculates all-period totals from current records and shows up to 25 recent receipts. No student names, bank details or commission data are added to school invoices. This is a live collection report, not a settlement statement. No money moves. Enrolment guarantees, minimum commitments, upfront fees and remittances are outside these totals.
+
+Only approved technology fee invoices qualify. Successful approved offline payments and successful gateway payments that require no manual approval count. Refunded, pending and rejected payments are excluded. Each instalment receives a proportional share of the technology fee on that invoice. Commission uses the invoice's original agreement revision. Calculations round cumulative shares to the nearest kobo and allocate the difference since the previous payment. Reversals recalculate the remaining split.
+
+An invoice with missing terms, a fee mismatch, invalid payments or an unreconciled paid total is excluded from all totals and flagged for review. Refresh after ongoing approvals finish. Reconcile persistent exceptions against payment references and balances before settlement. Unrecorded offline payments are outside the platform's visibility.

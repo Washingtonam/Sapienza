@@ -1,3 +1,4 @@
+import { Allocations } from './Allocations';
 import { useEffect, useState } from 'react';
 import { ownerRequest, type SchoolSummary } from './api';
 import './agreements.css';
@@ -293,6 +294,7 @@ export function Agreements({
             </div>
           )}
           <fieldset key={record.revision} disabled={busy || !!confirm}>
+            {school && <Allocations key={school.code} code={school.code} token={token} />}
             {school && (
               <div className="fa-card">
                 <h3>

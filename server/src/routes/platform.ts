@@ -1,3 +1,4 @@
+import { allocations } from '../services/allocations.js';
 import agreements from './agreements.js';
 import {
   registration,
@@ -17,10 +18,18 @@ const router = Router();
 router.get('/config', (_, res) => {
   res
     .set('Cache-Control', 'no-store')
-    .json({ schoolCodeRequired: multipleSchools(), directoryVersion: 1, schoolSetup: true, dashboardVersion: 3, financialAgreements: true, technologyFees: true });
+    .json({ schoolCodeRequired: multipleSchools(), directoryVersion: 1, schoolSetup: true, dashboardVersion: 3, financialAgreements: true, technologyFees: true, paymentAllocations: true });
 });
 
 router.use(ownerAuth);
+router.post('/allocations', async (req, res, next) => {
+  try {
+    const { code } = z.object({ code: z.string().min(3).max(16) }).strict().parse(req.body);
+    const school = schools().find(s => s.code === code);
+    if (!school) { res.status(404).json({ error: 'School unavailable.' }); return; }
+    res.set('Cache-Control', 'no-store').json(await withSchool(school.id, allocations));
+  } catch (error) { next(error); }
+});
 router.use('/agreements',agreements);
 router.post('/schools', async (req, res, next) => {
   try {
