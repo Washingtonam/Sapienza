@@ -239,3 +239,9 @@ After a bank transfer, enter the amount, date and unique bank transaction refere
 In the Super Admin portal open the school's Financial agreement → Review remittances → View receipt. Check the actual bank statement independently. Confirm only the matching credit, or reject with a reason so the school can submit corrected evidence. Reviews are final. Refresh after a connection error to check whether a submission was saved.
 
 The primary database stores private JPEG proofs and the submission and review history in smsRemittances. Restrict access to this collection and backups. Records retain the school ID, actor, timestamp and receiving account revision. A unique sparse index prevents confirming a bank reference twice across schools. Keep the original bank records for independent reconciliation.
+
+### Phase 4E financial dashboard
+
+Open Financial dashboard from the Super Admin school overview. Each refresh reads the schools in the current directory, including historical totals for suspended managed schools. Return to the overview and sign in again to pick up directory changes from another session. School balances and credits are calculated individually before summing. Filters and search affect only the school list. Missing reports and excluded invoices are flagged. Review proofs opens the school's transfer history. Returning to the dashboard reloads balances.
+
+Past grace is a follow-up estimate for recorded collections. Use the invoice agreement's final week counted from the term or session start, with the last day of that week included. Use the payment date for later instalments. Allow the full agreed grace period in Lagos calendar days. Confirmed and pending transfers cover past-grace amounts first for monitoring. Only confirmed transfers reduce the actual outstanding balance. Missing calendar dates require review. Calendar edits can change estimates. No statements, penalties or suspensions are triggered.

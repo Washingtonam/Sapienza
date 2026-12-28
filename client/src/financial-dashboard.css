@@ -1,0 +1,164 @@
+.ledger {
+  overflow-wrap: anywhere;
+}
+.ledger-head,
+.ledger-tabs {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 24px 0 16px;
+}
+.sms .ledger-head h2,
+.ledger-head h3 {
+  margin: 0;
+}
+.sms .ledger-head h2 {
+  font-size: clamp(1.65rem, 4vw, 2.5rem);
+  letter-spacing: -0.035em;
+}
+.ledger-head span,
+.ledger small {
+  color: #50685f;
+  font-size: 0.86rem;
+}
+.ledger-grid,
+.ledger-row,
+.ledger-collection {
+  display: grid;
+  gap: 12px;
+  align-items: center;
+}
+.ledger-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: stretch;
+}
+.ledger-grid > div,
+.ledger-collection,
+.ledger-row {
+  padding: 18px;
+  background: white;
+  border: 1px solid #d4e2db;
+  border-radius: 14px;
+}
+.ledger-grid > div:first-child {
+  background: #0f5348;
+  color: white;
+}
+.ledger-grid > div:first-child small {
+  color: #d0ebe4;
+}
+.ledger strong,
+.ledger small {
+  display: block;
+}
+.ledger-grid strong {
+  font-size: clamp(1.12rem, 1.8vw, 1.6rem);
+  letter-spacing: -0.035em;
+  margin: 7px 0;
+}
+.ledger-collection {
+  grid-template-columns: 2fr 1fr 1fr;
+  margin: 12px 0;
+}
+.ledger-collection p {
+  margin: 2px 0;
+}
+.ledger-collection strong {
+  font-size: 1.25rem;
+}
+.ledger progress {
+  accent-color: #158572;
+  width: 65%;
+  height: 14px;
+  vertical-align: middle;
+  margin-right: 6px;
+}
+.ledger-info {
+  color: #446458;
+  font-size: 0.92rem;
+}
+.ledger-info summary {
+  cursor: pointer;
+}
+.ledger-head input {
+  font: inherit;
+  background: white;
+  border: 1px solid #adcbc1;
+  border-radius: 10px;
+  padding: 11px;
+  max-width: 100%;
+  min-width: 0;
+}
+.ledger-tabs {
+  justify-content: flex-start;
+  margin-top: 0;
+  gap: 7px;
+}
+.owner-summary.ledger .ledger-tabs button {
+  font-size: 0.85rem;
+  padding: 8px 12px;
+  border-radius: 24px;
+}
+.owner-summary.ledger .ledger-tabs button[aria-pressed='true'] {
+  background: #10554b;
+  color: white;
+}
+.ledger-row {
+  grid-template-columns: 1.35fr repeat(3, 1fr) minmax(120px, 0.8fr);
+  margin-bottom: 10px;
+  font-size: 0.92rem;
+}
+.ledger-row strong,
+.ledger-row b {
+  font-size: 1rem;
+}
+.ledger-badges span {
+  display: inline-block;
+  background: #fff1d9;
+  color: #794608;
+  padding: 3px 7px;
+  border-radius: 6px;
+  font-weight: 600;
+  font-size: 0.8rem;
+  margin: 4px 4px 0 0;
+}
+@media (max-width: 1020px) {
+  .ledger-grid,
+  .ledger-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ledger-row > div:first-child {
+    grid-column: 1/-1;
+  }
+}
+@media (max-width: 680px) {
+  .ledger-collection {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ledger-collection > div:first-child {
+    grid-column: 1/-1;
+  }
+  .ledger-grid > div,
+  .ledger-row,
+  .ledger-collection {
+    padding: 13px;
+  }
+  .ledger-grid {
+    gap: 8px;
+    font-size: 0.91rem;
+  }
+  .ledger-head input {
+    width: 100%;
+  }
+  .ledger small {
+    font-size: 0.78rem;
+  }
+}
+@media (max-width: 360px) {
+  .ledger-grid,
+  .ledger-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

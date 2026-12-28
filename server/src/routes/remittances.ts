@@ -70,38 +70,14 @@ const entries = () =>
 const conflict = (res: Response, error: string) =>
   res.status(409).json({ error });
 
-async function handle(
-  body: unknown,
-  actor: string,
-  owner: boolean,
-  res: Response,
-) {
-  const subject = currentSchool().id;
-  const input = (
-    owner ? z.union([read, proof, review]) : z.union([read, proof, submit])
-  ).parse(body);
-  const store = entries();
-  if (input.action === 'proof') {
-    const found = await store.findOne(
-      { subject, revision: input.receipt, action: 'submit' },
-      { projection: { image: 1, action: 1 } },
-    );
-    if (!found || found.action !== 'submit') {
-      res.status(404).json({ error: 'Receipt unavailable.' });
-      return;
-    }
-    res.json({ image: found.image });
-    return;
-  }
+export async function transferHistory() {
+  const store = entries(),
+    subject = currentSchool().id;
   const history = await store
     .find({ subject }, { projection: { image: 0 } })
     .sort({ revision: 1 })
     .toArray();
   const version = history.at(-1)?.revision ?? 0;
-  if (input.action !== 'read' && input.revision !== version) {
-    conflict(res, 'Records changed. Refresh and check the balance.');
-    return;
-  }
   const rows = new Map<
     number,
     {
@@ -133,6 +109,55 @@ async function handle(
     }
   }
   const records = Array.from(rows.values()).reverse();
+  return { records, version };
+}
+export function balances(
+  records: Awaited<ReturnType<typeof transferHistory>>['records'],
+  earned: number,
+) {
+  const sum = (status: string) =>
+    records.reduce((v, r) => v + (r.status === status ? r.amount : 0), 0);
+  const confirmed = sum('confirmed'),
+    pending = sum('pending');
+  const net = earned - confirmed;
+  const available = Math.max(0, net - pending);
+  return {
+    confirmed,
+    pending,
+    outstanding: Math.max(0, net),
+    credit: Math.max(0, -net),
+    available,
+  };
+}
+
+async function handle(
+  body: unknown,
+  actor: string,
+  owner: boolean,
+  res: Response,
+) {
+  const subject = currentSchool().id;
+  const input = (
+    owner ? z.union([read, proof, review]) : z.union([read, proof, submit])
+  ).parse(body);
+  const store = entries();
+  if (input.action === 'proof') {
+    const found = await store.findOne(
+      { subject, revision: input.receipt, action: 'submit' },
+      { projection: { image: 1, action: 1 } },
+    );
+    if (!found || found.action !== 'submit') {
+      res.status(404).json({ error: 'Receipt unavailable.' });
+      return;
+    }
+    res.json({ image: found.image });
+    return;
+  }
+  const { records, version } = await transferHistory();
+  if (input.action !== 'read' && input.revision !== version) {
+    conflict(res, 'Records changed. Refresh and check the balance.');
+    return;
+  }
   const revision = version + 1;
   const event = {
     _id: subject + ':' + revision,
@@ -151,12 +176,8 @@ async function handle(
           { sort: { revision: -1 }, projection: { bank: 1, revision: 1 } },
         ),
     ]);
-    const sum = (status: string) =>
-      records.reduce((v, r) => v + (r.status === status ? r.amount : 0), 0);
-    const confirmed = sum('confirmed'),
-      pending = sum('pending');
-    const net = report.platform - confirmed;
-    const available = Math.max(0, net - pending);
+    const amounts = balances(records, report.platform);
+    const { available } = amounts;
     if (input.action === 'read') {
       res.json({
         revision: version,
@@ -164,11 +185,7 @@ async function handle(
         bankRevision: bank?.revision,
         earned: report.platform,
         exceptions: report.exceptions,
-        confirmed,
-        pending,
-        outstanding: Math.max(0, net),
-        credit: Math.max(0, -net),
-        available,
+        ...amounts,
         records,
       });
       return;
@@ -197,7 +214,7 @@ async function handle(
     }
     await store.insertOne({ ...input, ...event });
   } else {
-    const row = rows.get(input.receipt);
+    const row = records.find((r) => r.receipt === input.receipt);
     if (!row || row.status !== 'pending') {
       conflict(res, 'Only pending remittances can be reviewed.');
       return;

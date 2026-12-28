@@ -28,7 +28,23 @@ it.skipIf(!process.env.RECORD_TEST_PORT)(
           proof: process.env.SMS_OWNER_KEY,
         })
         .expect(200);
-      const terms = { feeKobo: 500000, commissionBps: 2000 };
+      const dashboard = (code = 'STP001', token = auth.body.token) =>
+        request(app)
+          .post('/api/platform/financial-summary')
+          .set('Authorization', 'Bearer ' + token)
+          .send({ code });
+      await dashboard('BAD').expect(404);
+      const terms = {
+        feeKobo: 500000,
+        commissionBps: 2000,
+        frequency: 'term',
+        finalWeek: 10,
+        graceDays: 14,
+      };
+      const term = new Types.ObjectId();
+      await mongoose.connection
+        .db!.collection('terms')
+        .insertOne({ _id: term, startsAt: new Date('2023-09-01') });
       await mongoose.connection
         .db!.collection('smsFinancialAgreements')
         .insertMany([
@@ -57,6 +73,7 @@ it.skipIf(!process.env.RECORD_TEST_PORT)(
         balance: 27500,
         technologyFee: 5000,
         agreementRevision: 2,
+        billingTerm: String(term),
       };
       const invoice = await Invoice.create(bill);
       await Invoice.create({
@@ -142,6 +159,21 @@ it.skipIf(!process.env.RECORD_TEST_PORT)(
       await school({ ...submit, amount: 200001 }).expect(409);
       const concurrent = await Promise.all([school(submit), school(submit)]);
       expect(concurrent.map((r) => r.status).sort()).toEqual([200, 409]);
+      await dashboard('STP001', token).expect(401);
+      const snapshot = (await dashboard().expect(200)).body;
+      expect(snapshot).toMatchObject({
+        billed: 500000,
+        fee: 250000,
+        school: 50000,
+        platform: 200000,
+        pending: 120000,
+        pendingCount: 1,
+        outstanding: 200000,
+        overdue: 80000,
+        undated: 0,
+      });
+      for (const key of ['bank', 'records', 'recent', 'review'])
+        expect(snapshot).not.toHaveProperty(key);
       const pending = (await read()).body;
       expect(pending).toMatchObject({
         earned: 200000,
@@ -181,6 +213,19 @@ it.skipIf(!process.env.RECORD_TEST_PORT)(
         outstanding: 80000,
         available: 80000,
       });
+      expect((await dashboard()).body).toMatchObject({
+        confirmed: 120000,
+        pending: 0,
+        overdue: 80000,
+        pendingCount: 0,
+      });
+      await mongoose.connection
+        .db!.collection('terms')
+        .updateOne({ _id: term }, { $unset: { startsAt: 1 } });
+      expect((await dashboard()).body).toMatchObject({
+        undated: 80000,
+        overdue: 0,
+      });
       await Payment.updateMany(
         { status: 'successful' },
         { status: 'refunded' },
@@ -189,6 +234,11 @@ it.skipIf(!process.env.RECORD_TEST_PORT)(
       expect((await read()).body).toMatchObject({
         outstanding: 0,
         credit: 120000,
+      });
+      expect((await dashboard()).body).toMatchObject({
+        outstanding: 0,
+        credit: 120000,
+        overdue: 0,
       });
       await Role.updateOne({ _id: role._id }, { name: 'bursar' });
       await school({ action: 'read' }).expect(403);

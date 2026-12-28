@@ -104,10 +104,12 @@ export function Agreements({
   token,
   school,
   back,
+  dashboard=false,
 }: {
   token: string;
   school?: SchoolSummary;
   back: () => void;
+  dashboard?: boolean;
 }) {
   const [record, set] = useState<RecordState>();
   const [busy, wait] = useState(false);
@@ -228,7 +230,7 @@ export function Agreements({
   return (
     <section className="owner-summary fa">
       <button type="button" disabled={busy} onClick={back}>
-        ← School overview
+        ← {dashboard ? 'Financial dashboard' : 'School overview'}
       </button>
       <h2>{school ? 'Financial agreement' : 'Receiving bank account'}</h2>
       <p>
@@ -296,7 +298,7 @@ export function Agreements({
           )}
           <fieldset key={record.revision} disabled={busy || !!confirm}>
             {school && <Allocations key={school.code} code={school.code} token={token} />}
-            {school && <Remittances key={'remit-'+school.code} owner={{code:school.code,token}} />}
+            {school && <Remittances expanded={dashboard} key={'remit-'+school.code} owner={{code:school.code,token}} />}
             {school && (
               <div className="fa-card">
                 <h3>

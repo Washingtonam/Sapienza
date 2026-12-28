@@ -14,6 +14,8 @@ type Bill = {
   amount: number;
   amountPaid: number;
   technologyFee: number;
+  billingYear?: string;
+  billingTerm?: string;
   agreementRevision: number;
   receipts: Receipt[];
 };
@@ -45,7 +47,15 @@ export function splitPaid(
   return { fee: collected, school, platform: collected - school };
 }
 
-export async function allocations() {
+type Schedule = { frequency: string; finalWeek: number; graceDays: number };
+export async function allocations(
+  monitor?: (
+    amount: number,
+    paidAt: Date,
+    period: string | undefined,
+    terms: Schedule,
+  ) => void,
+) {
   const agreements = await mongoose.connection
     .db!.collection('smsFinancialAgreements')
     .find(
@@ -55,6 +65,9 @@ export async function allocations() {
           revision: 1,
           'terms.commissionBps': 1,
           'terms.feeKobo': 1,
+          'terms.frequency': 1,
+          'terms.finalWeek': 1,
+          'terms.graceDays': 1,
         },
       },
     )
@@ -69,6 +82,8 @@ export async function allocations() {
         studentId: 1,
         technologyFee: 1,
         agreementRevision: 1,
+        billingYear: 1,
+        billingTerm: 1,
       },
     },
     {
@@ -146,6 +161,16 @@ export async function allocations() {
       running += kobo(r.amount);
       const next = splitPaid(running, total, fee, terms.commissionBps);
       result.count++;
+      if (monitor) {
+        monitor(
+          next.platform - previous.platform,
+          r.paidAt,
+          terms.frequency === 'session' ? bill.billingYear : bill.billingTerm,
+          terms,
+        );
+        previous = next;
+        continue;
+      }
       result.recent.push({
         invoice,
         reference: r.transactionReference,

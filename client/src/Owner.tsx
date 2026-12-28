@@ -1,3 +1,4 @@
+import { FinancialDashboard } from './FinancialDashboard';
 import { Agreements } from './Agreements';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -65,6 +66,7 @@ function AccountList({ code, token }: { code: string; token: string }) {
 export function Owner() {
   const [mode, setMode] = useState<Mode>('loading');
   const [session, setSession] = useState<Session>();
+  const [dashboard, setDashboard] = useState(false);
   const [financial, setFinancial] = useState<SchoolSummary | 'bank'>();
   const [accounts, setAccounts] = useState('');
   useEffect(() => {
@@ -79,6 +81,7 @@ export function Owner() {
   const [edit, setEdit] = useState<SchoolSummary | 'new'>();
   const [message, setMessage] = useState('');
   function lock() {
+    setDashboard(false);
     setFinancial(undefined);
     if (session)
       void ownerRequest('logout', {}, session.token).catch(() => undefined);
@@ -316,6 +319,8 @@ export function Owner() {
             )}
           </form>
         </div>
+      ) : dashboard && session ? (
+        <FinancialDashboard token={session.token} schools={rows} back={() => setDashboard(false)} />
       ) : financial && session ? (
         <Agreements
           token={session.token}
@@ -325,7 +330,10 @@ export function Owner() {
       ) : (
         <section className="owner-summary">
           <small>Super Admin · {session?.email}</small>
-          <h1>School overview</h1>
+          <div className="owner-toolbar">
+            <h1>School overview</h1>
+            {!edit && <button className="sms-action" onClick={() => setDashboard(true)}>Financial dashboard</button>}
+          </div>
           <div className="sms-features">
             <div>
               Active schools

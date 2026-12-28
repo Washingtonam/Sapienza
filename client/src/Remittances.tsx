@@ -54,7 +54,7 @@ async function compress(file: File) {
   }
 }
 
-export function Remittances({ owner }: { owner?: Owner }) {
+export function Remittances({ owner, expanded = false }: { owner?: Owner; expanded?:boolean }) {
   const [report, set] = useState<Report>();
   const [busy, wait] = useState(false);
   const [error, fail] = useState('');
@@ -63,7 +63,7 @@ export function Remittances({ owner }: { owner?: Owner }) {
   const [opened, show] = useState<{ id: number; image: string }>();
   const [loaded, ready] = useState(false);
   const [attempt, retry] = useState(0);
-  const [visible, expand] = useState(!owner);
+  const [visible, expand] = useState(expanded || !owner);
   const call = <T,>(body: object) =>
     owner
       ? ownerRequest<T>(

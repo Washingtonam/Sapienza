@@ -1,3 +1,4 @@
+import financialSummary from './financial-summary.js';
 import { remittances } from './remittances.js';
 import { allocations } from '../services/allocations.js';
 import agreements from './agreements.js';
@@ -19,10 +20,11 @@ const router = Router();
 router.get('/config', (_, res) => {
   res
     .set('Cache-Control', 'no-store')
-    .json({ schoolCodeRequired: multipleSchools(), directoryVersion: 1, schoolSetup: true, dashboardVersion: 3, financialAgreements: true, technologyFees: true, paymentAllocations: true, remittances: true });
+    .json({ schoolCodeRequired: multipleSchools(), directoryVersion: 1, schoolSetup: true, dashboardVersion: 3, financialAgreements: true, technologyFees: true, paymentAllocations: true, remittances: true, financialDashboard: true });
 });
 
 router.use(ownerAuth);
+router.use('/financial-summary',financialSummary);
 router.post('/remittances', remittances(true));
 router.post('/allocations', async (req, res, next) => {
   try {
