@@ -18,7 +18,7 @@ const workflows: SpreadsheetWorkflow[] = [
   {
     key: 'students',
     title: 'Student enrollment',
-    description: 'Register new students or update existing records. Choose the class and term in the enrollment workspace.',
+    description: 'Up to 250 rows per file. Choose the class and term for new students. Existing login codes update profiles only.',
     format: 'Excel workbook or CSV',
     permissions: ['academics:enroll'],
     href: '/admin/students?action=spreadsheet',
@@ -27,7 +27,7 @@ const workflows: SpreadsheetWorkflow[] = [
   {
     key: 'staff',
     title: 'Staff accounts',
-    description: 'Create teacher, bursar, registrar, secretary, nurse, and other staff accounts in one import.',
+    description: 'Up to 100 new staff accounts per file. Check roles, email addresses and hire dates before creating accounts.',
     format: 'Excel workbook or CSV',
     permissions: ['users:manage', 'users:read'],
     href: '/admin/users#staff-import',
@@ -84,7 +84,7 @@ export function SpreadsheetCenter({ permissions }: { permissions: string[] }) {
       <div>
         <small>ADMINISTRATION</small>
         <h2>Spreadsheet Center</h2>
-        <p>Find the right template and open its upload workflow. Selected files are processed in your browser and are not stored as spreadsheets.</p>
+        <p>Download a template, fill in the Roster sheet and open the upload workflow. Review flagged rows before confirming. Download the row report after importing and store new credentials privately.</p>
       </div>
     </header>
     {error && <p className="spreadsheet-center-error" role="alert">{error}</p>}

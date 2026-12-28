@@ -1303,3 +1303,7 @@ export async function loginBrand(code:string):Promise<SchoolBrand>{
 export function schoolRemittances<T>(body:object) {
  return request<T>('/finance/remittances',{method:'POST',body:JSON.stringify(body),cache:'no-store'});
 }
+
+export function checkStudentCodes(codes: string[]) {
+  return request<{codes:string[]}>('/academics/students/check-codes', {method:'POST',body:JSON.stringify({codes})});
+}

@@ -1,3 +1,4 @@
+import {ReviewTools,RosterReport,skipped,type Outcome} from './RosterReview';
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { createParentAccount, createStaffAccount, createStaffProfile, managedStaffProfiles, managedUsers, resetUserPassword, updateUserStatus, type ManagedUser, type StaffRecord, type StaffRoleName } from './api';
@@ -23,7 +24,9 @@ export function UserRoleManagement({ canManageUsers }: { canManageUsers: boolean
   const [issuedCredential, setIssuedCredential] = useState<{ name: string; loginCode: string; password: string } | null>(null);
   const [staffImporting, setStaffImporting] = useState(false);
   const [staffImportPreview, setStaffImportPreview] = useState<StaffImportRow[] | null>(null);
-  const [staffImportReport, setStaffImportReport] = useState<string[]>([]);
+  const [staffImportReport,setStaffImportReport]=useState<Outcome[]>([]);
+  const [flagged,filterRows]=useState(false);
+  const [progress,advance]=useState<number|null>(null);
   const [parentImportPreview, setParentImportPreview] = useState<ParentImportRow[] | null>(null);
   const [parentImportReport, setParentImportReport] = useState<string[]>([]);
   const [credentialCopied, setCredentialCopied] = useState(false);
@@ -110,7 +113,7 @@ export function UserRoleManagement({ canManageUsers }: { canManageUsers: boolean
     setCredentialCopied(false);
     setIssuedCredential(null);
     setStaffImportPreview(null);
-    setStaffImportReport([]);
+    filterRows(false);
     try {
       const { headers, rows, rowNumbers } = await readRosterFile(file);
       setStaffImportPreview(buildStaffImportPreview(headers, rows, rowNumbers, users.map((user) => user.email)));
@@ -125,6 +128,9 @@ export function UserRoleManagement({ canManageUsers }: { canManageUsers: boolean
     if (!canManageUsers || !staffImportPreview) return;
     const validRows = staffImportPreview.filter((row): row is StaffImportRow & { roleName: StaffRoleName } => row.issues.length === 0 && row.roleName !== '');
     if (!validRows.length) return;
+    if(!window.confirm(`Create ${validRows.length} staff accounts and skip ${staffImportPreview.length-validRows.length} rows? Check the roles and keep the downloaded credentials private.`))return;
+    const outcomes=skipped(staffImportPreview);
+    advance(0);
     setStaffImporting(true);
     setError('');
     setNotice('');
@@ -149,9 +155,12 @@ export function UserRoleManagement({ canManageUsers }: { canManageUsers: boolean
             ...(row.nationalId ? { nationalId: row.nationalId } : {})
           });
           credentials.push([row.firstName, row.lastName, row.email, result.user.loginCode, row.roleName, password]);
+          outcomes.push({rowNumber:row.rowNumber,status:'Created',detail:row.roleName});
         } catch (importError) {
-          failures.push(`Row ${row.rowNumber}: ${importError instanceof Error ? importError.message : 'Unable to create staff account'}`);
-        }
+          const detail=importError instanceof Error?importError.message:'Unable to create staff account';
+          failures.push(`Row ${row.rowNumber}: ${detail}`);
+          outcomes.push({rowNumber:row.rowNumber,status:'Check',detail});
+        } finally {advance(n=>(n??0)+1);}
       }
       let credentialDownloadError = '';
       if (credentials.length > 1) {
@@ -164,13 +173,14 @@ export function UserRoleManagement({ canManageUsers }: { canManageUsers: boolean
       const createdCount = credentials.length - 1;
       const failureSummary = failures.slice(0, 6).join('; ');
       const remainingFailures = failures.length > 6 ? `; and ${failures.length - 6} more` : '';
-      setStaffImportReport(failures);
+      setStaffImportReport(outcomes);
       setStaffImportPreview(null);
       await load();
       setNotice(`${createdCount} staff account${createdCount === 1 ? '' : 's'} created.${createdCount ? credentialDownloadError ? ` Credentials could not be downloaded: ${credentialDownloadError}` : ' Credentials downloaded; store and share them securely.' : ''}${failures.length ? ` ${failures.length} row${failures.length === 1 ? '' : 's'} need attention: ${failureSummary}${remainingFailures}` : ''}`);
     } catch (importError) {
       setError(importError instanceof Error ? importError.message : 'Unable to complete staff import');
     } finally {
+      advance(null);
       setStaffImporting(false);
     }
   }
@@ -316,7 +326,6 @@ export function UserRoleManagement({ canManageUsers }: { canManageUsers: boolean
     <div className="role-management-heading"><div><h2>Users &amp; Roles</h2><p>Manage user accounts, roles, permissions, and onboarding</p></div><nav className="role-management-actions" aria-label="User management actions">{canManageUsers && <><Link to="/admin/users#add-staff">Add Staff Member</Link><Link to="/admin/users#staff-import">Import staff</Link></>}<button type="button" onClick={() => void load()} disabled={loading}>Refresh</button></nav></div>
     {error && <p className="form-error" role="alert">{error}</p>}
     {notice && <p className="role-management-notice" role="status">{notice}</p>}
-    {staffImportReport.length > 0 && <section className="staff-import-report" aria-label="Staff import errors"><h3>Rows needing attention</h3><ul>{staffImportReport.map((item) => <li key={item}>{item}</li>)}</ul></section>}
     {parentImportReport.length > 0 && <section className="staff-import-report" aria-label="Parent import errors"><h3>Parent rows needing attention</h3><ul>{parentImportReport.map((item) => <li key={item}>{item}</li>)}</ul></section>}
     {issuedCredential && <div className="temporary-credential" role="status"><strong>{issuedCredential.name} — sign-in details</strong><span>Login ID (school code or email)</span><code>{issuedCredential.loginCode}</code><span>Password</span><code>{issuedCredential.password}</code><button type="button" onClick={() => { void navigator.clipboard.writeText(`Login ID: ${issuedCredential.loginCode}\nPassword: ${issuedCredential.password}`).then(() => setCredentialCopied(true)).catch(() => setError('Unable to copy the credentials. Select and copy them manually.')); }}>{credentialCopied ? 'Copied' : 'Copy credentials'}</button><small>Share securely. This is the password they will use to sign in.</small></div>}
     <div className="role-kpi-grid" aria-label="Account summary">
@@ -343,11 +352,13 @@ export function UserRoleManagement({ canManageUsers }: { canManageUsers: boolean
     </section>}
     {canManageUsers && <section className="staff-account-section" id="staff-import">
       <header><small>BULK ONBOARDING</small><h3>Import staff roster</h3></header>
-      <p className="muted">Use the formatted Excel workbook or a CSV. Roles: teacher, bursar, registrar, secretary, head_teacher, school_nurse, or pta_executive. School codes and strong passwords are generated during import and downloaded separately.</p>
+      <p className="muted">Import up to 100 staff using the formatted Excel workbook or a CSV. Roles: teacher, bursar, registrar, secretary, head_teacher, school_nurse, or pta_executive. School codes and strong passwords are generated during import and downloaded separately.</p>
       <div className="staff-roster-actions"><button type="button" disabled={staffImporting || loading} onClick={() => void downloadRosterWorkbook('staff').catch((downloadError) => setError(downloadError instanceof Error ? downloadError.message : 'Unable to prepare the staff workbook'))}>Download formatted Excel template</button><label>Choose completed CSV or Excel file<input type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={(event) => void importStaff(event)} disabled={staffImporting || loading} /></label></div>
+      <RosterReport kind="staff" results={staffImportReport}/>
       {staffImportPreview && <section className="staff-import-preview" aria-label="Staff import preview">
         <header><div><small>IMPORT PREVIEW</small><h4>{validImportCount} ready · {staffImportPreview.length - validImportCount} need attention</h4></div><p>Rows with errors will be skipped. Credentials are downloaded only for accounts created successfully.</p></header>
-        <div className="staff-import-preview-table"><table><thead><tr><th>Row</th><th>Name</th><th>Email</th><th>Role</th><th>Status / issues</th></tr></thead><tbody>{staffImportPreview.map((row) => <tr key={row.rowNumber}><td>{row.rowNumber}</td><td>{row.firstName} {row.lastName}</td><td>{row.email || '—'}</td><td>{row.roleName || '—'}</td><td>{row.issues.length ? row.issues.join(' ') : 'Ready to import'}</td></tr>)}</tbody></table></div>
+        <ReviewTools kind="staff" rows={staffImportPreview} filtered={flagged} toggle={filterRows} progress={progress}/>
+        <div className="staff-import-preview-table"><table><thead><tr><th>Row</th><th>Name</th><th>Email</th><th>Role</th><th>Status / issues</th></tr></thead><tbody>{staffImportPreview.filter(r=>!flagged||r.issues.length).map((row) => <tr key={row.rowNumber}><td>{row.rowNumber}</td><td>{row.firstName} {row.lastName}</td><td>{row.email || '—'}</td><td>{row.roleName || '—'}</td><td>{row.issues.length ? row.issues.join(' ') : 'Ready to import'}</td></tr>)}</tbody></table></div>
         <footer><button type="button" onClick={() => setStaffImportPreview(null)} disabled={staffImporting}>Cancel</button><button type="button" onClick={() => void commitStaffImport()} disabled={staffImporting || validImportCount === 0}>{staffImporting ? 'Creating accounts...' : `Create ${validImportCount} valid account${validImportCount === 1 ? '' : 's'}`}</button></footer>
       </section>}
     </section>}

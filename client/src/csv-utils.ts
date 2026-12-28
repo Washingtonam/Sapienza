@@ -1,8 +1,9 @@
-export function parseCsv(source: string) {
+export function parseCsv(source: string, lines?: number[]) {
   const rows: string[][] = [];
   let row: string[] = [];
   let cell = '';
   let quoted = false;
+  let line=1,start=1;
   const text = source.replace(/^\uFEFF/, '');
   for (let index = 0; index < text.length; index += 1) {
     const character = text[index];
@@ -12,13 +13,16 @@ export function parseCsv(source: string) {
     else if ((character === '\n' || character === '\r') && !quoted) {
       if (character === '\r' && text[index + 1] === '\n') index += 1;
       row.push(cell.trim());
-      if (row.some(Boolean)) rows.push(row);
-      row = []; cell = '';
-    } else cell += character;
+      if (row.some(Boolean)) {rows.push(row);lines?.push(start);}
+      row = []; cell = ''; start=++line;
+    } else {
+      if (character==='\n'||(character==='\r'&&text[index+1]!=='\n'))line++;
+      cell += character;
+    }
   }
   if (quoted) throw new Error('The CSV contains an unclosed quoted value');
   row.push(cell.trim());
-  if (row.some(Boolean)) rows.push(row);
+  if (row.some(Boolean)) {rows.push(row);lines?.push(start);}
   return rows;
 }
 

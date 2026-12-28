@@ -1,3 +1,4 @@
+import { checkColumns, isValidIsoDate } from './roster-checks';
 import type { StaffRoleName } from './api';
 
 const assignableStaffRoles = new Set<StaffRoleName>(['teacher', 'bursar', 'registrar', 'secretary', 'head_teacher', 'school_nurse', 'pta_executive']);
@@ -20,14 +21,8 @@ function isAssignableStaffRole(role: string): role is StaffRoleName {
   return assignableStaffRoles.has(role as StaffRoleName);
 }
 
-function isValidIsoDate(value: string) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const [year, month, day] = value.split('-').map(Number);
-  const date = new Date(Date.UTC(year, month - 1, day));
-  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
-}
-
 export function buildStaffImportPreview(headers: string[], rows: string[][], rowNumbers: number[], existingEmails: string[]) {
+  checkColumns(headers,rows);
   const requiredHeaders = ['firstname', 'lastname', 'email', 'role', 'jobtitle'];
   const missingHeaders = requiredHeaders.filter((header) => !headers.includes(header));
   if (missingHeaders.length) throw new Error(`Missing required roster columns: ${missingHeaders.join(', ')}`);

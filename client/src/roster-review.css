@@ -1,0 +1,98 @@
+.roster-check {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 12px 0;
+  padding: 14px;
+  background: #edf6f2;
+  color: #163e35;
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.roster-check button,
+.roster-check summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+.roster-check button {
+  padding: 9px 12px;
+  border: 1px solid #9ebfb4;
+  border-radius: 9px;
+  background: white;
+  color: #134e41;
+}
+.roster-check button[aria-pressed='true'] {
+  background: #145345;
+  color: white;
+}
+.roster-check details,
+.roster-check small {
+  flex-basis: 100%;
+}
+.roster-check ul {
+  max-height: 200px;
+  overflow: auto;
+}
+.roster-check progress {
+  max-width: 100%;
+  accent-color: #185c4e;
+}
+.roster-plan {
+  padding: 12px 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.roster-target {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 12px;
+}
+.roster-target label {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 700;
+}
+.roster-target select {
+  background: white;
+  width: 100%;
+  min-width: 0;
+  border: 1px solid #b8d1c6;
+  border-radius: 8px;
+  padding: 10px;
+  color: #123b31;
+}
+.student-bulk-import,
+.student-import-preview,
+.staff-import-preview {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+#staff-import .staff-roster-actions,
+#staff-import .staff-import-preview footer {
+  flex-wrap: wrap;
+}
+#staff-import .staff-roster-actions label,
+#staff-import .staff-roster-actions input {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+#staff-import .staff-import-preview-table {
+  max-height: 340px;
+  overflow: auto;
+}
+@media (max-width: 600px) {
+  #staff-import .staff-roster-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .student-bulk-import .student-import-preview > header {
+    flex-direction: column;
+  }
+}

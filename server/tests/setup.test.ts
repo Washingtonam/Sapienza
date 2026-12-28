@@ -45,6 +45,7 @@ describe.skipIf(!process.env.RECORD_TEST_PORT)('Admin onboarding', () => {
             'users:manage',
             'content:manage',
             'academics:manage',
+            'academics:enroll',
             'reports:read',
             'finance:read',
             'users:read',
@@ -155,10 +156,50 @@ describe.skipIf(!process.env.RECORD_TEST_PORT)('Admin onboarding', () => {
         hires: [{ value: 1 }],
         termFees: { billed: 100, collected: 30, outstanding: 70 },
       });
+      const pupil = id(),
+        studentRole = id();
+      await col('Role').insertOne({
+        _id: studentRole,
+        name: 'student',
+        permissions: [],
+      });
+      await col('User').insertOne({
+        _id: pupil,
+        email: 'pupil@example.org',
+        loginCode: 'P100',
+        roleIds: [studentRole],
+        status: 'active',
+      });
       await col('Student').insertOne({
         _id: studentId,
-        userId: id(),
+        userId: pupil,
+        classId,
         enrollmentStatus: 'active',
+      });
+      const check = (who: typeof admin, codes: string[]) =>
+        request(app)
+          .post('/api/academics/students/check-codes')
+          .set('Authorization', auth(who))
+          .send({ codes });
+      await check(teacher, ['P100']).expect(403);
+      await col('Role').updateOne(
+        { _id: teacherRole },
+        { $set: { permissions: ['academics:enroll'] } },
+      );
+      expect((await check(teacher, ['P100']).expect(200)).body.codes).toEqual(
+        [],
+      );
+      const assigned = await col('Staff').findOne({ userId: teacher });
+      await col('Class').updateOne(
+        { _id: classId },
+        { $set: { classTeacherId: assigned!._id } },
+      );
+      expect((await check(teacher, ['P100']).expect(200)).body.codes).toEqual([
+        'P100',
+      ]);
+      await check(admin, Array(251).fill('P100')).expect(400);
+      expect((await check(admin, ['p100', 'OTHER']).expect(200)).body).toEqual({
+        codes: ['P100'],
       });
       await col('StudentEnrollment').insertOne({
         studentId,

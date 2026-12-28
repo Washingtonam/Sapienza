@@ -235,9 +235,10 @@ export async function downloadRosterWorkbook(kind: RosterTemplateKind) {
 
 export async function readRosterFile(file: File) {
   if (file.name.toLowerCase().endsWith('.csv')) {
-    const rows = parseCsv(await file.text());
+    const lines:number[]=[];
+    const rows = parseCsv(await file.text(),lines);
     const headers = rows.shift()?.map(normalizedHeader) ?? [];
-    return { headers, rows, rowNumbers: rows.map((_, index) => index + 2) };
+    return { headers, rows, rowNumbers: lines.slice(1) };
   }
   if (!file.name.toLowerCase().endsWith('.xlsx')) {
     throw new Error('Choose a formatted .xlsx workbook or a .csv roster');

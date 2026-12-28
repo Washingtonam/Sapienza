@@ -253,3 +253,11 @@ In the Super Admin school directory, choose Register school. Check the permanent
 After a required password change, administrators with user management access go to School setup. The guide recommends the first unfinished step and recomputes progress from saved records. A fee structure must be linked to a term and class in the active session to count. The checklist tracks initial setup and does not certify full operational readiness.
 
 Select Onboarding beside an active school and refresh progress to follow up. Administrator activation means at least one active administrator is past the required password change. The platform endpoint returns only the school code, session name and completion flags. The welcome message available immediately after registration includes the administrator email. When reopened before activation it uses generic instructions.
+
+### Phase 5B student and staff imports
+
+Open Administration → Spreadsheet Center or use the roster links in School setup. Use one CSV or Excel Roster sheet per batch. The student limit is 250 rows and the staff limit is 100. Keep the template headings and use YYYY-MM-DD for date text.
+
+Choose the session, class and term before uploading students. Blank login codes create new accounts and may generate invoices. A supplied code updates an accessible existing profile without changing class or term. Use returning enrolment to enrol an existing student. Matching names in the selected register or file prompt review. A warning does not prevent creation. Verify the intended person and login code before confirming.
+
+Download checks to see original row numbers and issues. The flagged filter changes only the preview. Confirming submits every valid row individually. Stay on the page until processing finishes and store credential downloads privately. Download the row report before navigating away. Check the register for any uncertain saves before retrying. Correct only the rows needing work, since reloading successful blank-code rows could create duplicates. Staff imports create accounts and skip existing emails.

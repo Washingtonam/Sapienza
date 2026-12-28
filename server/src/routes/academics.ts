@@ -517,6 +517,23 @@ router.get('/student-directory', requirePermission('academics:read'), async (req
   } catch (error) { next(error); }
 });
 
+router.post('/students/check-codes', requirePermission('academics:enroll'), async (request: AuthenticatedRequest, response, next) => {
+  try {
+    const { codes } = z.object({ codes: z.array(z.string().trim().min(1).max(100).transform(v => v.toUpperCase())).min(1).max(250) }).strict().parse(request.body);
+    const role = await Role.findOne({ name: 'student' }).select('_id');
+    if (!role) { response.status(409).json({ error: 'Student role is not configured.' }); return; }
+    const users = await User.find({ loginCode: { $in: codes }, roleIds: role._id }).select('loginCode').lean();
+    const filter: Record<string, unknown> = { userId: { $in: users.map(u => u._id) } };
+    if (!await canManageAllEnrollments(request.user!.roleIds)) {
+      const staff = await Staff.findOne({ userId: request.user!.id, employmentStatus: 'active' }).select('_id');
+      if (!staff) { response.status(403).json({ error: 'An assigned class is required.' }); return; }
+      filter.classId = { $in: await SchoolClass.distinct('_id', { classTeacherId: staff._id }) };
+    }
+    const allowed = new Set((await Student.distinct('userId', filter)).map(String));
+    response.set('Cache-Control','no-store').json({ codes: users.filter(u => allowed.has(String(u._id))).map(u => u.loginCode) });
+  } catch (error) { next(error); }
+});
+
 router.patch('/students/by-login-code/:loginCode', requirePermission('academics:enroll'), async (request: AuthenticatedRequest, response, next) => {
   try {
     const loginCode = request.params.loginCode;

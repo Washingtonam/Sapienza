@@ -183,6 +183,8 @@ export function SchoolSetup({
                   <div>
                     <strong>{label}</strong>
                     <p>{hint}</p>
+                    {id==='staff' && permissions.includes('users:read') && permissions.includes('users:manage') && <Link state={{setup:true}} to="/admin/users#staff-import">Import staff roster</Link>}
+                    {id==='students' && permissions.includes('academics:enroll') && <Link state={{setup:true}} to="/admin/students?action=spreadsheet">Import student roster</Link>}
                   </div>
                   {permission && !permissions.includes(permission) ? (
                     <small>Ask school owner</small>

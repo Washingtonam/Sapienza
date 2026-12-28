@@ -1,5 +1,8 @@
+import {ReviewTools,RosterReport,skipped,type Outcome} from './RosterReview';
+import {studentRows} from './roster-checks';
+import {checkStudentCodes} from './api';
 import { useEffect, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useLocation,useSearchParams } from 'react-router-dom';
 import { applyStudentProgression, classEnrollments, currentUser, enrollmentClasses, enrollStudent, reenrollStudent, schoolTerms, updateStudentByLoginCode, updateStudentPassword, type ClassEnrollment, type EnrollmentClass, type EnrollmentInvoiceGeneration, type SchoolTerm } from './api';
 import { downloadCsv } from './csv-utils';
 import { generateTemporaryPassword } from './temporary-password';
@@ -20,7 +23,7 @@ function temporaryPassword() {
 type ProgressionDecision = '' | 'promoted' | 'retained' | 'withdrawn' | 'graduated';
 type ProgressionDraft = { decision: ProgressionDecision; nextClassId: string; alumniVisibility: 'members' | 'public' };
 type EnrollmentAction = 'new' | 'returning' | 'spreadsheet';
-type StudentImportPreviewRow = { rowNumber: number; student: Record<string, string>; issues: string[] };
+type StudentImportPreviewRow = ReturnType<typeof studentRows>[number];
 
 function invoiceGenerationNotice(result: EnrollmentInvoiceGeneration) {
   if (result.failed) return ' Automatic invoice generation failed; enrollment succeeded. Open Finance → Invoices and generate the missing invoice after resolving the issue.';
@@ -31,6 +34,7 @@ function invoiceGenerationNotice(result: EnrollmentInvoiceGeneration) {
 
 export function StudentEnrollmentPage() {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const locationState=useLocation().state;
   const [searchParams, setSearchParams] = useSearchParams();
   const [classes, setClasses] = useState<EnrollmentClass[]>([]);
   const [selectedClassId, setSelectedClassId] = useState('');
@@ -59,6 +63,9 @@ export function StudentEnrollmentPage() {
   const [saving, setSaving] = useState(false);
   const [activeAction, setActiveAction] = useState<EnrollmentAction | null>(null);
   const [studentImportPreview, setStudentImportPreview] = useState<StudentImportPreviewRow[] | null>(null);
+  const [flagged,filterRows]=useState(false);
+  const [results,report]=useState<Outcome[]>([]);
+  const [progress,advance]=useState<number|null>(null);
   const [bulkMessage, setBulkMessage] = useState('');
   const [canManageStudents, setCanManageStudents] = useState(false);
   const [editingPasswordId, setEditingPasswordId] = useState('');
@@ -106,6 +113,7 @@ export function StudentEnrollmentPage() {
     }
     let active = true;
     setTermsLoading(true);
+    setTerms([]);setEnrollments([]);setLoadedRegisterClassId('');
     setError('');
     Promise.all([schoolTerms(selectedClass.schoolYearId._id), classEnrollments(selectedClass._id, selectedClass.schoolYearId._id)])
       .then(([termData, enrollmentData]) => {
@@ -114,7 +122,7 @@ export function StudentEnrollmentPage() {
         setSelectedTermId((current) => termData.terms.some((term) => term._id === current) ? current : termData.terms[0]?._id ?? '');
         setEnrollments(enrollmentData.enrollments);
       })
-      .catch((loadError) => { if (active) setError(loadError instanceof Error ? loadError.message : 'Unable to load this class register'); })
+      .catch((loadError) => { if (active) {setSelectedTermId('');setError(loadError instanceof Error ? loadError.message : 'Unable to load this class register');} })
       .finally(() => {
         if (!active) return;
         setTermsLoading(false);
@@ -128,7 +136,7 @@ export function StudentEnrollmentPage() {
     setActiveAction('spreadsheet');
     const nextSearchParams = new URLSearchParams(searchParams);
     nextSearchParams.delete('action');
-    setSearchParams(nextSearchParams, { replace: true });
+    setSearchParams(nextSearchParams, { replace: true, state: locationState });
   }, [loadedRegisterClassId, loading, searchParams, selectedClass, setSearchParams, termsLoading]);
 
   useEffect(() => {
@@ -222,22 +230,14 @@ export function StudentEnrollmentPage() {
     setStudentImportPreview(null);
     try {
       const { headers, rows, rowNumbers } = await readRosterFile(file);
-      const requiredHeaders = ['firstname', 'lastname'];
-      const missingHeaders = requiredHeaders.filter((header) => !headers.includes(header));
-      if (missingHeaders.length) throw new Error(`Missing required roster columns: ${missingHeaders.join(', ')}`);
-      if (!rows.length) throw new Error('The roster workbook has no student rows');
-      if (rows.length > 250) throw new Error('Import up to 250 students at a time');
-      setStudentImportPreview(rows.map((values, index) => {
-        const student = Object.fromEntries(headers.map((header, column) => [header, values[column] ?? '']));
-        const issues: string[] = [];
-        if (!student.firstname?.trim() || !student.lastname?.trim()) issues.push('First name and surname are required.');
-        const guardianFields = ['guardianfirstname', 'guardianlastname', 'guardianemail', 'guardianphone', 'guardianrelationship'];
-        const hasGuardianDetails = guardianFields.some((field) => student[field]?.trim());
-        if (hasGuardianDetails && (!student.guardianemail?.trim() || !student.guardianrelationship?.trim())) {
-          issues.push('Guardian email and relationship are required when guardian details are entered.');
-        }
-        return { rowNumber: rowNumbers[index] ?? index + 2, student, issues };
-      }));
+      filterRows(false);
+      const preview=studentRows(headers,rows,rowNumbers,enrollments.flatMap(e=>e.studentId?.userId?[e.studentId.userId]:[]));
+      const codes=preview.filter(r=>!r.issues.length&&r.student.logincode).map(r=>r.student.logincode);
+      if(codes.length){
+        const valid=new Set((await checkStudentCodes(codes)).codes);
+        for(const row of preview)if(!row.issues.length&&row.student.logincode&&!valid.has(row.student.logincode))row.issues.push('Student code not found or outside your access. Check the code before updating.');
+      }
+      setStudentImportPreview(preview);
     } catch (importError) {
       setError(importError instanceof Error ? importError.message : 'Unable to prepare student import');
     } finally {
@@ -249,13 +249,18 @@ export function StudentEnrollmentPage() {
     if (!selectedClass || !selectedTermId || !studentImportPreview) return;
     const validRows = studentImportPreview.filter((row) => row.issues.length === 0);
     if (!validRows.length) return;
+    const updates=validRows.filter(r=>r.student.logincode).length;
+    const warnings=validRows.filter(r=>r.warnings.length).length;
+    if(!window.confirm(`Create ${validRows.length-updates} students in ${selectedClass.name} · ${selectedClass.schoolYearId.name} · ${terms.find(t=>t._id===selectedTermId)?.name}, update ${updates} profiles and skip ${studentImportPreview.length-validRows.length} rows? ${warnings?warnings+' valid rows have warnings. ':''}Profile updates do not change enrolment. New enrolments may generate invoices.`))return;
+    const outcomes=skipped(studentImportPreview);
+    advance(0);report([]);
     setSaving(true);
     setError('');
     setBulkMessage('');
     try {
       const studentCredentials: string[][] = [['firstName', 'middleName', 'lastName', 'loginCode', 'temporaryPassword']];
       const guardianCredentials: string[][] = [['firstName', 'lastName', 'email', 'temporaryPassword']];
-      const failures = studentImportPreview.flatMap((row) => row.issues.map((issue) => `Row ${row.rowNumber}: ${issue}`));
+      const failures = outcomes.map(r=>`Row ${r.rowNumber}: ${r.detail}`);
       const missingGuardianRows: number[] = [];
       let missingFeeSetupCount = 0;
       let invoiceGenerationFailureCount = 0;
@@ -309,10 +314,17 @@ export function StudentEnrollmentPage() {
           if (result.guardian?.accountCreated && result.guardian.temporaryPassword) {
             guardianCredentials.push([student.guardianfirstname ?? '', student.guardianlastname ?? '', result.guardian.email, result.guardian.temporaryPassword]);
           }
+          const billing='invoiceGeneration' in result ? result.invoiceGeneration : undefined;
+          outcomes.push({rowNumber,status:student.logincode?'Updated':'Created',detail:billing?.failed?'Check invoice generation':billing?.needsFeeSetup?'No matching fees':!student.logincode&&!hasGuardianDetails?'Guardian not provided':''});
         } catch (importError) {
-          failures.push(`Row ${rowNumber}: ${importError instanceof Error ? importError.message : 'Unable to register or update student'}`);
-        }
+          const detail=importError instanceof Error ? importError.message : 'Unable to register or update student';
+          failures.push(`Row ${rowNumber}: ${detail}`);
+          outcomes.push({rowNumber,status:'Check',detail});
+        } finally { advance(n=>(n??0)+1); }
       }
+      report(outcomes);
+      setStudentImportPreview(null);
+      setActiveAction(null);
 
       const credentialErrors: string[] = [];
       let studentCredentialsDownloaded = false;
@@ -334,13 +346,13 @@ export function StudentEnrollmentPage() {
           ? ` No matching fee structure was configured for ${missingFeeSetupCount} new student${missingFeeSetupCount === 1 ? '' : 's'}; configure fees, then generate missing invoices in Finance → Invoices.`
           : '';
       setBulkMessage(`${createdCount} student${createdCount === 1 ? '' : 's'} created and ${updatedCount} updated.${studentCredentialsDownloaded ? ' New student credentials downloaded separately.' : ''}${guardianCredentialsDownloaded ? ' New guardian credentials downloaded separately.' : ''}${credentialErrors.length ? ` Credential download failed: ${credentialErrors.join('; ')}.` : ''}${invoiceSummary}${missingGuardianSummary}${failures.length ? ` ${failures.length} row${failures.length === 1 ? '' : 's'} need attention: ${failureSummary}${remainingFailures}` : ''}`);
-      const refreshed = await classEnrollments(selectedClass._id, selectedClass.schoolYearId._id);
-      setEnrollments(refreshed.enrollments);
-      setStudentImportPreview(null);
-      setActiveAction(null);
+      const refreshed = await classEnrollments(selectedClass._id, selectedClass.schoolYearId._id).catch(()=>null);
+      if(refreshed)setEnrollments(refreshed.enrollments);
+      else setError('Import finished. Reload the register before submitting any more rows.');
     } catch (importError) {
       setError(importError instanceof Error ? importError.message : 'Unable to import students');
     } finally {
+      advance(null);
       setSaving(false);
     }
   }
@@ -494,12 +506,13 @@ export function StudentEnrollmentPage() {
     <header className="student-register-heading">
       <div><small>STUDENT ENROLMENT</small><h2>Class register</h2></div>
       <div className="student-register-context">
-        <label>Class and session<select value={selectedClassId} onChange={(event) => { setSelectedClassId(event.target.value); setEnrollmentMessage(''); }} disabled={loading || classes.length === 0}><option value="">Select a class</option>{classes.map((schoolClass) => <option key={schoolClass._id} value={schoolClass._id}>{schoolClass.name} · {schoolClass.schoolYearId.name}</option>)}</select></label>
-        {selectedClass && <label>Term<select value={selectedTermId} onChange={(event) => setSelectedTermId(event.target.value)} required disabled={!terms.length}><option value="">Select a term</option>{terms.map((term) => <option key={term._id} value={term._id}>{term.name}</option>)}</select></label>}
+        <label>Class and session<select value={selectedClassId} onChange={(event) => { setSelectedClassId(event.target.value); setEnrollmentMessage(''); }} disabled={saving || loading || classes.length === 0}><option value="">Select a class</option>{classes.map((schoolClass) => <option key={schoolClass._id} value={schoolClass._id}>{schoolClass.name} · {schoolClass.schoolYearId.name}</option>)}</select></label>
+        {selectedClass && <label>Term<select value={selectedTermId} onChange={(event) => setSelectedTermId(event.target.value)} required disabled={saving || termsLoading || !terms.length}><option value="">Select a term</option>{terms.map((term) => <option key={term._id} value={term._id}>{term.name}</option>)}</select></label>}
       </div>
     </header>
     {error && !activeAction && <p className="form-error" role="alert">{error}</p>}
     {enrollmentMessage && <p className="student-login-code" role="status">{enrollmentMessage}</p>}
+    <RosterReport kind="student" results={results}/>
     {bulkMessage && <p className="student-login-code" role="status">{bulkMessage}</p>}
     {loading ? <p className="muted" aria-live="polite">Loading your class registers...</p> : !classes.length ? <div className="student-register-empty"><h3>No class register is assigned</h3><p className="muted">Ask an administrator to assign you as the class teacher before enrolling students.</p></div> : <>
       <div className="student-register-actions" aria-label="Enrollment actions">
@@ -589,12 +602,18 @@ export function StudentEnrollmentPage() {
           <button type="submit" disabled={saving || !selectedTermId}>{saving ? 'Saving...' : 'Enroll for this session'}</button>
         </form>}
         {activeAction === 'spreadsheet' && <section className="student-bulk-import">
-          <p>Upload an Excel workbook or CSV. Rows with an existing login code update that student; blank login codes create new students. Review row checks before importing.</p>
+          <div className="roster-target">
+            <label>Class and session for new students<select disabled={saving} value={selectedClassId} onChange={e=>{setStudentImportPreview(null);setSelectedClassId(e.target.value);setSelectedTermId('')}}>{classes.map(c=><option key={c._id} value={c._id}>{c.name} · {c.schoolYearId.name}</option>)}</select></label>
+            <label>Enrolment term<select disabled={saving||termsLoading||!terms.length} value={selectedTermId} onChange={e=>{setStudentImportPreview(null);setSelectedTermId(e.target.value)}}>{!terms.length&&<option value="">{termsLoading?'Loading…':'No terms available'}</option>}{terms.map(t=><option key={t._id} value={t._id}>{t.name}</option>)}</select></label>
+          </div>
+          <p>Upload up to 250 students in an Excel workbook or CSV. Rows with an existing login code update that student; blank login codes create new students. Review row checks before importing.</p>
           <button type="button" className="student-template-button" onClick={() => void downloadRosterWorkbook('students').catch((downloadError) => setError(downloadError instanceof Error ? downloadError.message : 'Unable to prepare the student workbook'))}>Download formatted Excel template</button>
-          <label className="student-file-picker">Choose completed CSV or Excel file<input type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={(event) => void importStudents(event)} disabled={saving || !selectedTermId} /></label>
+          <label className="student-file-picker">Choose completed CSV or Excel file<input type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={(event) => void importStudents(event)} disabled={saving || termsLoading || !selectedTermId || loadedRegisterClassId!==selectedClassId} /></label>
           {studentImportPreview && <section className="student-import-preview" aria-label="Student import preview">
             <header><div><small>IMPORT PREVIEW</small><h3>{validStudentImportCount} ready · {studentImportPreview.length - validStudentImportCount} need attention</h3></div><p>Rows with errors will be skipped. New account credentials will be downloaded separately.</p></header>
-            <div className="student-import-preview-table"><table><thead><tr><th>Row</th><th>Student</th><th>Login code</th><th>Validation</th></tr></thead><tbody>{studentImportPreview.map((row) => <tr key={row.rowNumber}><td>{row.rowNumber}</td><td>{[row.student.firstname, row.student.middlename, row.student.lastname].filter(Boolean).join(' ') || '—'}</td><td>{row.student.logincode || 'New student'}</td><td>{row.issues.length ? row.issues.join(' ') : 'Ready to import'}</td></tr>)}</tbody></table></div>
+            <div className="roster-plan">{studentImportPreview.filter(r=>!r.issues.length&&!r.student.logincode).length} new · {studentImportPreview.filter(r=>!r.issues.length&&r.student.logincode).length} profile updates · {selectedClass?.name} · {selectedClass?.schoolYearId.name} · {terms.find(t=>t._id===selectedTermId)?.name}</div>
+            <ReviewTools rows={studentImportPreview} kind="student" filtered={flagged} toggle={filterRows} progress={progress}/>
+            <div className="student-import-preview-table"><table><thead><tr><th>Row</th><th>Student</th><th>Login code</th><th>Validation</th></tr></thead><tbody>{studentImportPreview.filter(r=>!flagged||r.issues.length||r.warnings.length).map((row) => <tr key={row.rowNumber}><td>{row.rowNumber}</td><td>{[row.student.firstname, row.student.middlename, row.student.lastname].filter(Boolean).join(' ') || '—'}</td><td>{row.student.logincode || 'New student'}</td><td>{row.issues.length ? row.issues.join(' ') : row.warnings.length ? 'Review · '+row.warnings.join(' ') : 'Ready to import'}</td></tr>)}</tbody></table></div>
             <footer><button type="button" onClick={() => setStudentImportPreview(null)} disabled={saving}>Choose another file</button><button type="button" onClick={() => void commitStudentImport()} disabled={saving || validStudentImportCount === 0}>{saving ? 'Importing...' : `Import ${validStudentImportCount} valid row${validStudentImportCount === 1 ? '' : 's'}`}</button></footer>
           </section>}
         </section>}
