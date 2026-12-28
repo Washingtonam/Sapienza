@@ -229,3 +229,13 @@ In Super Admin open a school's Financial agreement and choose View payment split
 Only approved technology fee invoices qualify. Successful approved offline payments and successful gateway payments that require no manual approval count. Refunded, pending and rejected payments are excluded. Each instalment receives a proportional share of the technology fee on that invoice. Commission uses the invoice's original agreement revision. Calculations round cumulative shares to the nearest kobo and allocate the difference since the previous payment. Reversals recalculate the remaining split.
 
 An invoice with missing terms, a fee mismatch, invalid payments or an unreconciled paid total is excluded from all totals and flagged for review. Refresh after ongoing approvals finish. Reconcile persistent exceptions against payment references and balances before settlement. Unrecorded offline payments are outside the platform's visibility.
+
+### Phase 4D remittances
+
+Configure the receiving bank account in the platform portal. School administrators with finance management access can open Finance → Remittances in their own account. The balance uses Marthington’s share of reconciled collections across all periods. Reconcile excluded invoices before settlement. This workflow does not collect money or enforce deadlines.
+
+After a bank transfer, enter the amount, date and unique bank transaction reference. Attach a receipt screenshot or photo (JPEG, PNG or WebP up to 10 MB). Check that the compressed preview is legible. Avoid unrelated personal information. Pending proofs reserve the amount available for submission. Only confirmation reduces outstanding balances. A later refund may leave a credit.
+
+In the Super Admin portal open the school's Financial agreement → Review remittances → View receipt. Check the actual bank statement independently. Confirm only the matching credit, or reject with a reason so the school can submit corrected evidence. Reviews are final. Refresh after a connection error to check whether a submission was saved.
+
+The primary database stores private JPEG proofs and the submission and review history in smsRemittances. Restrict access to this collection and backups. Records retain the school ID, actor, timestamp and receiving account revision. A unique sparse index prevents confirming a bank reference twice across schools. Keep the original bank records for independent reconciliation.

@@ -1299,3 +1299,7 @@ export async function loginBrand(code:string):Promise<SchoolBrand>{
  if(!response.ok)throw new Error('School link unavailable');
  return response.json();
 }
+
+export function schoolRemittances<T>(body:object) {
+ return request<T>('/finance/remittances',{method:'POST',body:JSON.stringify(body),cache:'no-store'});
+}

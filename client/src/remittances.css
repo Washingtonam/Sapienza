@@ -1,0 +1,127 @@
+.remit {
+  max-width: 880px;
+  margin: 20px auto;
+  padding: clamp(16px, 3vw, 32px);
+  background: #fff;
+  border: 1px solid #d6e4df;
+  border-radius: 16px;
+  color: #173a35;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+.remit header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.remit h2,
+.remit p {
+  margin: 6px 0 12px;
+}
+.remit small {
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #367566;
+}
+.remit-totals {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 18px 0;
+}
+.remit-totals div,
+.remit-bank {
+  padding: 16px;
+  background: #eef6f4;
+  border-radius: 12px;
+}
+.remit-totals div:first-child {
+  background: #12594b;
+  color: white;
+}
+.remit-totals strong {
+  display: block;
+  font-size: 1.25rem;
+}
+.remit label {
+  display: block;
+  font-weight: 600;
+  margin: 14px 0;
+}
+.remit input:not([type='checkbox']) {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 12px;
+  margin-top: 4px;
+  border: 1px solid #abc4bf;
+  border-radius: 8px;
+  background: white;
+  color: #173a35;
+  font: inherit;
+  font-weight: 400;
+}
+.remit button,
+.owner-summary .remit button:not(.sms-action) {
+  border: 1px solid #abc4bf;
+  border-radius: 9px;
+  background: white;
+  color: #12594b;
+  padding: 10px 14px;
+  margin: 5px 6px 5px 0;
+  cursor: pointer;
+  font-weight: 700;
+}
+.remit button.remit-primary,
+.owner-summary .remit button.remit-primary:not(.sms-action) {
+  background: #12594b;
+  color: white;
+}
+.remit button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.remit img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 14px auto;
+}
+.remit article,
+.owner-summary .remit article {
+  display: block;
+  border: 1px solid #d6e4df;
+  padding: 16px;
+  border-radius: 12px;
+  margin: 12px 0;
+}
+.remit [data-state] {
+  text-transform: capitalize;
+  color: #955a06;
+}
+.remit [role='alert'],
+.remit [data-state='rejected'] {
+  color: #993228;
+}
+.remit [role='status'],
+.remit [data-state='confirmed'] {
+  color: #126346;
+}
+@media (max-width: 640px) {
+  .remit-totals {
+    grid-template-columns: 1fr;
+  }
+  .remit-totals div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .remit-totals strong {
+    font-size: 1rem;
+  }
+}

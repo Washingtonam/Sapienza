@@ -254,7 +254,7 @@ export function BursarFinancePage({ view, canManageFinance, canCreateInvoices, c
       ['fees', 'Fee structures'],
       ['invoices', 'Invoices'],
       ['payments', 'Payments']
-    ] as const).map(([route, label]) => <Link key={route} to={{ pathname: `${basePath}/${route}`, search: location.search }} className={view === route ? 'active' : ''} aria-current={view === route ? 'page' : undefined}>{label}</Link>)}</nav>
+    ] as const).map(([route, label]) => <Link key={route} to={{ pathname: `${basePath}/${route}`, search: location.search }} className={view === route ? 'active' : ''} aria-current={view === route ? 'page' : undefined}>{label}</Link>)}{basePath === "/admin/finance" && canManageFinance && !localStorage.getItem("sapienza.officeMode") && <Link to="/admin/finance/remittances">Remittances</Link>}</nav>
     {studentFilterId && <p className="bursar-student-context" role="status">Showing records for {contextStudent ? `${contextStudent.userId.firstName} ${contextStudent.userId.lastName}` : 'the selected student'} · <Link to={location.pathname}>Clear student filter</Link></p>}
     {error && <p className="form-error" role="alert">{error}</p>}
     {notice && <p className="bursar-notice" role="status">{notice}</p>}

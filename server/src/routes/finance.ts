@@ -1,3 +1,4 @@
+import { remittances } from './remittances.js';
 import { activeFee, submitInvoice, approvalConflict } from '../services/technology-fee.js';
 import { currentSchool, originalSchool } from '../config/school.js';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
@@ -25,6 +26,7 @@ import { intersectStudentIds } from '../services/student-directory.js';
 import type { AuthenticatedRequest, Permission } from '../types/auth.js';
 
 const router = Router();
+router.post('/remittances', authenticate, requirePermission('finance:manage'), remittances(false));
 const feeInput = z.object({ name: z.string().min(1), category: z.string().trim().min(1).default('General'), schoolYearId: z.string(), termId: z.string(), classId: z.string(), items: z.array(z.object({ name: z.string().min(1), amount: z.number().nonnegative() })).min(1), dueDate: z.coerce.date() });
 const invoiceInput = z.object({ studentId: z.string(), feeStructureId: z.string() });
 const bulkInvoiceInput = z.object({ feeStructureId: z.string() });

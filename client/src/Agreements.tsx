@@ -1,3 +1,4 @@
+import { Remittances } from './Remittances';
 import { Allocations } from './Allocations';
 import { useEffect, useState } from 'react';
 import { ownerRequest, type SchoolSummary } from './api';
@@ -295,6 +296,7 @@ export function Agreements({
           )}
           <fieldset key={record.revision} disabled={busy || !!confirm}>
             {school && <Allocations key={school.code} code={school.code} token={token} />}
+            {school && <Remittances key={'remit-'+school.code} owner={{code:school.code,token}} />}
             {school && (
               <div className="fa-card">
                 <h3>
