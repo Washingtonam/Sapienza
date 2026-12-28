@@ -1,3 +1,4 @@
+import { RoleReview, roleLabel } from './RoleReview';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { assignUserRoles, managedRoles, managedStaffProfiles, managedUsers, resetUserPassword, updateManagedUserProfile, updateUserStatus, type ManagedRole, type ManagedUser, type SessionUser, type StaffRecord } from './api';
@@ -67,11 +68,13 @@ export function UserAccountDetails({ user: actor, canManage }: { user: SessionUs
       setError('Student and staff roles cannot be assigned to the same account.');
       return;
     }
+    const oldNames = account.roleIds.map(r => roleLabel(r.name)).join(', ');
+    if (!window.confirm(`Change roles for ${account.firstName} ${account.lastName} from ${oldNames} to ${selectedRoleNames.map(roleLabel).join(', ')}? They will need to sign in again.`)) return;
     setSaving(true);
     setError('');
     setNotice('');
     try {
-      await assignUserRoles(account._id, selectedRoleIds);
+      await assignUserRoles(account._id, selectedRoleIds, account.roleIds.map(r => r._id));
       setNotice('Account roles updated.');
       await load();
     } catch (saveError) {
@@ -136,10 +139,13 @@ export function UserAccountDetails({ user: actor, canManage }: { user: SessionUs
       </form>
       <section className="staff-account-section">
         <header><small>ACCESS LEVEL</small><h3>Assigned roles</h3></header>
-        {canEditAccount ? <>
-          <label>Roles<select multiple size={Math.min(roles.length, 8)} value={selectedRoleIds} onChange={(event) => setSelectedRoleIds(Array.from(event.target.selectedOptions, (option) => option.value))}>{roles.map((role) => <option key={role._id} value={role._id}>{role.name==='super_admin'?'School Owner':role.name.replace(/_/g, ' ')}</option>)}</select><small>Hold Ctrl (Windows) or Command (Mac) to choose more than one role.</small></label>
-          <button type="button" onClick={() => void saveRoles()} disabled={saving}>{saving ? 'Saving...' : 'Save roles'}</button>
-        </> : <p>{account.roleIds.map((role) => role.name==='super_admin'?'School Owner':role.name.replace(/_/g, ' ')).join(', ')}</p>}
+        {actor.id !== account._id && canEditAccount && actor.roles?.some(r => r.permissions.includes('roles:manage'))
+          && (actorIsSuperAdmin || !account.roleIds.some(r => r.name === 'admin')) ?
+          <RoleReview roles={roles.filter(r => actorIsSuperAdmin || !['admin','super_admin'].includes(r.name))}
+            original={account.roleIds.map(r => r._id)} selected={selectedRoleIds} change={setSelectedRoleIds}
+            busy={saving} save={() => void saveRoles()} />
+          : <><p>{account.roleIds.map(r => roleLabel(r.name)).join(', ')}</p>
+          <small>{actor.id === account._id ? 'You cannot change your own roles.' : 'You have read-only access to these roles.'}</small></>}
         {staff && <div className="account-staff-details"><h4>Staff profile</h4><p>{staff.jobTitle}{staff.department ? ` · ${staff.department}` : ''}</p>{staff.employeeNumber && <p>Employee number: {staff.employeeNumber}</p>}{staff.phoneNumber && <p>Phone: {staff.phoneNumber}</p>}{staff.nationalId && <p>National ID: {staff.nationalId}</p>}</div>}
       </section>
     </div>

@@ -268,3 +268,9 @@ Download checks to see original row numbers and issues. The flagged filter chang
 - In Students, choose an active session and class, expand **Term rollover**, and select students in batches of up to 250. Review the destination before confirming. Only consecutive terms are supported. The register preserves the original entry term and records each additional term once. Generate the new term’s invoices separately in Finance.
 - For year-end decisions, open the previous class register. Promote or retain students into a later open or planned session, or record graduation or withdrawal. Review destination fee structures before confirming as the existing year-end workflow can generate invoices.
 - Session and term switches require academic management permission and MongoDB transaction support. If a response is interrupted, reload the register or session list before retrying.
+
+### Phase 5D — School role review
+
+Open Users & Roles and select an account. Check the combined permissions and proposed changes before saving. Role changes require both users:manage and roles:manage. Only a School Owner may edit administrator or owner roles. Nobody can change their own roles here. School roles never grant platform ownership.
+
+Saving a changed role set invalidates prior sessions and records the before and after roles in the school audit log. If another administrator saved first, reload the account and review the new roles. API clients must send the original role IDs as expectedRoleIds alongside roleIds.

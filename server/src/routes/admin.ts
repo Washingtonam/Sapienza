@@ -332,14 +332,26 @@ router.get('/roles', requirePermission('users:read'), async (request: Authentica
   } catch (error) { next(error); }
 });
 
-router.patch('/users/:id/roles', requirePermission('users:manage'), async (request: AuthenticatedRequest, response, next) => {
+router.patch('/users/:id/roles', requirePermission('users:manage'), requirePermission('roles:manage'), async (request: AuthenticatedRequest, response, next) => {
   try {
-    const input = z.object({ roleIds: z.array(z.string()).min(1) }).parse(request.body);
+    const ids = z.array(z.string().regex(/^[a-f0-9]{24}$/)).max(100);
+    const input = z.object({ roleIds: ids.min(1), expectedRoleIds: ids }).parse(request.body);
     const [user, roles] = await Promise.all([User.findById(request.params.id), Role.find({ _id: { $in: input.roleIds } })]);
     if (!user || roles.length !== input.roleIds.length) { response.status(404).json({ error: 'User or role not found' }); return; }
-    const actorRoles = await Role.find({ _id: { $in: request.user!.roleIds } }).select('name').lean();
-    const isSuperAdmin = actorRoles.some((role) => role.name === 'super_admin');
-    if (!isSuperAdmin && roles.some((role) => role.name === 'super_admin' || role.name === 'admin')) { response.status(403).json({ error: 'Only a super admin can assign administrator roles' }); return; }
+    if (user.id === request.user!.id) {
+      response.status(403).json({ error: 'You cannot change your own roles.' }); return;
+    }
+    const before = user.roleIds.map(String);
+    const previous = await Role.find({ _id: { $in: before } }).select('name').lean();
+    if (!before.every(id => input.expectedRoleIds.includes(id)) || before.length !== input.expectedRoleIds.length) {
+      response.status(409).json({ error: 'Roles changed. Reload this account before editing.' }); return;
+    }
+    if ([...previous, ...roles].some(role => ['admin','super_admin'].includes(role.name)) && !await isSuperAdminActor(request.user!.roleIds)) {
+      response.status(403).json({ error: 'Only a School Owner can change administrator or owner roles.' }); return;
+    }
+    if (before.length === roles.length && before.every(id => input.roleIds.includes(id))) {
+      response.json({ userId: user.id, roleIds: before }); return;
+    }
     if (hasIncompatibleRoleCombination(roles.map((role) => role.name))) {
       response.status(400).json({ error: 'Student and staff roles cannot be assigned to the same account' });
       return;
@@ -348,10 +360,14 @@ router.patch('/users/:id/roles', requirePermission('users:manage'), async (reque
       response.status(400).json({ error: 'Create an active staff profile before assigning the teacher role' });
       return;
     }
-    const before = user.roleIds.map(String);
-    user.roleIds = roles.map((role) => role._id);
-    await user.save();
-    await writeAuditLog({ request, actorId: request.user!.id, action: 'user.roles_updated', entityType: 'User', entityId: user.id, before: { roleIds: before }, after: { roleIds: input.roleIds } });
+    const updated = await User.updateOne({ _id: user._id, roleIds: user.roleIds },
+      { $set: { roleIds: input.roleIds }, $inc: { authVersion: 1 } });
+    if (!updated.matchedCount) {
+      response.status(409).json({ error: 'Roles changed. Reload this account before editing.' }); return;
+    }
+    await writeAuditLog({ request, actorId: request.user!.id, action: 'user.roles_updated', entityType: 'User', entityId: user.id,
+      before: { roleIds: before, roles: previous.map(role => role.name) },
+      after: { roleIds: input.roleIds, roles: roles.map(role => role.name) } });
     response.json({ userId: user.id, roleIds: input.roleIds });
   } catch (error) { next(error); }
 });

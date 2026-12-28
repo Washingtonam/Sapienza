@@ -1,0 +1,60 @@
+.role-review {
+  display: grid;
+  gap: 14px;
+  font-size: 0.9rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.role-review p {
+  margin: 4px 0;
+  line-height: 1.5;
+}
+.role-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr));
+  gap: 7px;
+}
+.role-review .role-choices label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 10px;
+  border: 1px solid #ccd7e1;
+  border-radius: 9px;
+  text-transform: capitalize;
+  cursor: pointer;
+}
+.role-review .role-choices label:has(:checked) {
+  background: #edf9f6;
+  border-color: #21816d;
+  color: #155548;
+}
+.role-review .role-choices input {
+  width: 17px;
+  height: 17px;
+  min-height: 0;
+  margin: 0;
+  accent-color: #14725e;
+}
+.role-review summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.role-review [role='status'],
+.role-review details {
+  padding: 12px;
+  background: #f3f6fa;
+  color: #223752;
+  border-radius: 10px;
+}
+.role-review ul {
+  max-height: 220px;
+  overflow: auto;
+  text-transform: capitalize;
+}
+.user-account-detail .role-review .role-choices input[type=checkbox] {
+  min-width: 0;
+  max-width: 17px;
+  flex: 0 0 17px;
+  padding: 0;
+}

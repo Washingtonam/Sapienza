@@ -845,10 +845,10 @@ export function updateUserStatus(userId: string, status: ManagedUser['status']) 
   return request<{ userId: string; status: ManagedUser['status'] }>(`/admin/users/${encodeURIComponent(userId)}/status`, { method: 'PATCH', body: JSON.stringify({ status }) });
 }
 
-export function assignUserRoles(userId: string, roleIds: string[]) {
+export function assignUserRoles(userId: string, roleIds: string[], expectedRoleIds: string[]) {
   return request<{ userId: string; roleIds: string[] }>(`/admin/users/${encodeURIComponent(userId)}/roles`, {
     method: 'PATCH',
-    body: JSON.stringify({ roleIds })
+    body: JSON.stringify({ roleIds, expectedRoleIds })
   });
 }
 
