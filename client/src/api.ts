@@ -1335,3 +1335,7 @@ export function saveCalendar(input:{sessionId?:string;year:number;weekdays:numbe
 export type SubjectBand={name:string;levels:string[];groups:Record<string,Record<string,string>>};
 export const planSubjects=(data:{band:string;codes:string[];subjectIds:string[];classIds:string[];schoolYearId?:string;remove?:boolean})=>
  request<{created:number;changed:number}>('/academics/subject-library',{method:'POST',body:JSON.stringify(data)});
+
+export type SessionDraft = {year:number; weekdays:number[]; terms:CalendarTerm[]};
+export type LevelDraft = {level:string;arms:string[];codes:string[];subjectIds:string[]};
+export const generateSession=(draft:SessionDraft,plans:LevelDraft[])=>request<{schoolYearId:string}>('/academics/calendar/wizard',{method:'POST',body:JSON.stringify({...draft,plans})});

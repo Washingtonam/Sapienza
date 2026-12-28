@@ -38,7 +38,8 @@ const schema = z
     name: z.string().trim().min(1).max(150).optional(),
   })
   .strict();
-const normalize = (s: string) => s.replace(/\s/g, '').toLowerCase();
+export const armInput=schema.shape.arms;
+export const normalize = (s: string) => s.replace(/\s/g, '').toLowerCase();
 class Conflict extends Error {}
 const router = Router();
 router.post(

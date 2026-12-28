@@ -1,3 +1,4 @@
+import { AcademicWizard } from './AcademicWizard';
 import { SubjectLibrary } from './SubjectLibrary';
 import type { SubjectBand } from './api';
 import { CalendarPlanner } from './CalendarPlanner';
@@ -11,7 +12,7 @@ import './class-assignment.css';
 
 export function AcademicSetupPage() {
   const {hash}=useLocation();
-  useEffect(()=>{if(hash==='#calendar'||hash==='#classes'||hash==='#subjects')document.getElementById(hash.slice(1))?.scrollIntoView({block:'start'})},[hash]);
+  useEffect(()=>{if(hash==='#wizard'||hash==='#calendar'||hash==='#classes'||hash==='#subjects')document.getElementById(hash.slice(1))?.scrollIntoView({block:'start'})},[hash]);
   const [subjectName,setSubjectName]=useState('');
   const [subjectCode,setSubjectCode]=useState('');
   const [years, setYears] = useState<SchoolYear[]>([]);
@@ -99,6 +100,7 @@ export function AcademicSetupPage() {
   return <section className="academic-setup">
     <p className="muted">Configure the school calendar structure used by classes and results.</p>
     {error && <p className="form-error" role="alert">{error}</p>}
+    <AcademicWizard sections={sections} library={library} years={years} subjects={subjects} saved={id=>{setSelectedYear(id);setEditingTermId('');setEditingYearId('');setReloadKey(k=>k+1)}}/>
     <div className="academic-year-picker"><label htmlFor="academic-year">School year</label><select id="academic-year" value={selectedYear} onChange={(event) => setSelectedYear(event.target.value)}><option value="">Select a school year</option>{years.map((year) => <option key={year._id} value={year._id}>{year.name}</option>)}</select></div>
     <CalendarPlanner key={selectedYear + ':' + reloadKey} selected={years.find(y=>y._id===selectedYear)} terms={selectedYearTerms} saved={id=>{setSelectedYear(id);setEditingTermId('');setEditingYearId('');setReloadKey(k=>k+1)}} />
     <SessionSwitch key={selectedYear} years={years} selected={selectedYear} terms={selectedYearTerms.length} classes={selectedYearClasses.length} refresh={()=>{setEditingYearId('');setReloadKey(k=>k+1)}}/>

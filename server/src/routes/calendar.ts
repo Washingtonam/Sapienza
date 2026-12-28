@@ -1,3 +1,5 @@
+import { wizardInput, generateClasses } from './wizard.js';
+import { SubjectConflict } from './subject-library.js';
 import { Router } from 'express';
 import { z } from 'zod';
 import { schoolConnection } from '../config/school.js';
@@ -48,20 +50,29 @@ const names = ['First Term', 'Second Term', 'Third Term'];
 class Conflict extends Error {}
 const router = Router();
 router.post(
-  '/',
+  ['/', '/wizard'],
   requirePermission('academics:manage'),
   async (req: AuthenticatedRequest, res, next) => {
     try {
       const parsed = input.safeParse(req.body);
       if (!parsed.success) {
-        res
-          .status(400)
-          .json({
-            error: 'Check all three terms, working days and event dates.',
-          });
+        res.status(400).json({
+          error: 'Check all three terms, working days and event dates.',
+        });
         return;
       }
       const { year, sessionId, terms, weekdays } = parsed.data;
+      const wizard = req.path.replace(/\/$/, '').toLowerCase() === '/wizard';
+      const plan = wizardInput.safeParse(req.body.plans);
+      if (wizard && (!plan.success || sessionId || terms.some((t) => t.id))) {
+        res
+          .status(400)
+          .json({
+            error:
+              'Choose a new session, valid class arms and at least one level.',
+          });
+        return;
+      }
       const name = year + '/' + (year + 1);
       const startsAt = new Date(terms[0].start),
         endsAt = new Date(terms[2].end);
@@ -69,22 +80,18 @@ router.post(
         startsAt.getUTCFullYear() !== year ||
         endsAt.getUTCFullYear() !== year + 1
       ) {
-        res
-          .status(400)
-          .json({
-            error: 'The first and last dates must match the session years.',
-          });
+        res.status(400).json({
+          error: 'The first and last dates must match the session years.',
+        });
         return;
       }
       for (const [i, t] of terms.entries()) {
         if (t.start >= t.end || (i > 0 && terms[i - 1].end >= t.start)) {
-          res
-            .status(400)
-            .json({
-              error:
-                names[i] +
-                ' must follow the preceding term and close after resumption.',
-            });
+          res.status(400).json({
+            error:
+              names[i] +
+              ' must follow the preceding term and close after resumption.',
+          });
           return;
         }
         if (
@@ -98,14 +105,10 @@ router.post(
                 .some((other) => other.end >= e.start && other.start <= e.end),
           )
         ) {
-          res
-            .status(400)
-            .json({
-              error:
-                'Check for events outside ' +
-                names[i] +
-                ' or overlapping dates.',
-            });
+          res.status(400).json({
+            error:
+              'Check for events outside ' + names[i] + ' or overlapping dates.',
+          });
           return;
         }
       }
@@ -163,15 +166,28 @@ router.post(
           });
           await term.save({ session });
         }
+        const classCount =
+          wizard && plan.success
+            ? await generateClasses(session, record.id, plan.data)
+            : 0;
         await AuditLog.create(
           [
             {
               actorId: req.user!.id,
-              action: existing ? 'calendar.updated' : 'calendar.created',
+              action: wizard
+                ? 'academic_setup.generated'
+                : existing
+                  ? 'calendar.updated'
+                  : 'calendar.created',
               entityType: 'SchoolYear',
               entityId: record.id,
               before: { terms: before },
-              after: { terms, weekdays },
+              after: {
+                terms,
+                weekdays,
+                classCount,
+                ...(wizard && plan.success ? { plans: plan.data } : {}),
+              },
             },
           ],
           { session },
@@ -180,7 +196,7 @@ router.post(
       });
       res.status(sessionId ? 200 : 201).json({ schoolYearId: result });
     } catch (error) {
-      if (error instanceof Conflict) {
+      if (error instanceof Conflict || error instanceof SubjectConflict) {
         res.status(409).json({ error: error.message });
         return;
       }

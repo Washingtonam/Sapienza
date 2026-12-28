@@ -65,18 +65,25 @@ export function CalendarPlanner({
   selected,
   terms,
   saved,
+  wizard,
 }: {
   selected?: SchoolYear;
   terms: SchoolTerm[];
-  saved: (id: string) => void;
+  saved?: (id: string) => void;
+  wizard?: {
+    initial: number;
+    next: (draft: import('./api').SessionDraft) => void;
+  };
 }) {
   const now = new Date();
   const current = now.getFullYear() - (now.getMonth() < 8 ? 1 : 0);
   const base = Number(selected?.startsAt?.slice(0, 4)) || current;
-  const [mode, setMode] = useState<'new' | 'edit'>();
-  const [year, setYear] = useState(current);
-  const [rows, setRows] = useState<CalendarTerm[]>([]);
-  const [week, choose] = useState<number[]>([]);
+  const [mode, setMode] = useState<'new' | 'edit' | undefined>(wizard ? 'new' : undefined);
+  const [year, setYear] = useState(wizard?.initial ?? current);
+  const [rows, setRows] = useState<CalendarTerm[]>(() =>
+    wizard ? template(wizard.initial) : [],
+  );
+  const [week, choose] = useState<number[]>(wizard ? [1, 2, 3, 4, 5] : []);
   const [busy, wait] = useState(false);
   const [error, fail] = useState('');
   const editing = mode === 'edit';
@@ -108,6 +115,32 @@ export function CalendarPlanner({
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (busy || !week.length) return;
+    if (wizard) {
+      if (
+        rows.some(
+          (t, i) =>
+            t.end <= t.start ||
+            (i > 0 && rows[i - 1].end >= t.start) ||
+            t.events.some(
+              (e, j) =>
+                e.start < t.start ||
+                e.end > t.end ||
+                e.start > e.end ||
+                t.events
+                  .slice(0, j)
+                  .some((o) => o.start <= e.end && o.end >= e.start),
+            ),
+        )
+      ) {
+        fail(
+          'Check term order, overlapping events and events outside their term.',
+        );
+        return;
+      }
+      fail('');
+      wizard.next({ year, terms: rows, weekdays: week });
+      return;
+    }
     const title = editing ? selected?.name : year + '/' + (year + 1);
     if (
       !window.confirm(
@@ -128,7 +161,7 @@ export function CalendarPlanner({
         terms: rows,
         weekdays: week,
       });
-      saved(result.schoolYearId);
+      saved?.(result.schoolYearId);
     } catch (e) {
       fail(e instanceof Error ? e.message : 'Unable to save calendar.');
     } finally {
@@ -136,7 +169,7 @@ export function CalendarPlanner({
     }
   }
   return (
-    <section id="calendar" className="ng-plan">
+    <section id={wizard ? undefined : 'calendar'} className="ng-plan">
       <header>
         <div>
           <small>ACADEMIC CALENDAR</small>
@@ -353,15 +386,19 @@ export function CalendarPlanner({
             {error && <p role="alert">{error}</p>}
             <div className="ng-actions">
               <button className="primary" disabled={busy || !week.length}>
-                {busy
-                  ? 'Saving…'
-                  : editing
-                    ? 'Save calendar'
-                    : 'Create planned session'}
+                {wizard
+                  ? 'Continue to classes'
+                  : busy
+                    ? 'Saving…'
+                    : editing
+                      ? 'Save calendar'
+                      : 'Create planned session'}
               </button>
-              <button type="button" onClick={() => setMode(undefined)}>
-                Cancel
-              </button>
+              {!wizard && (
+                <button type="button" onClick={() => setMode(undefined)}>
+                  Cancel
+                </button>
+              )}
             </div>
           </fieldset>
         </form>

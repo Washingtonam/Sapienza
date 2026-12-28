@@ -1,0 +1,97 @@
+.aw {
+  min-width: 0;
+  padding: clamp(12px, 2vw, 22px);
+  background: #f5faf7;
+  border: 1px solid #b3cfc5;
+  border-radius: 16px;
+  color: #143f36;
+  overflow-wrap: anywhere;
+  scroll-margin-top: 80px;
+}
+.aw header,
+.aw footer,
+.aw ol {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.aw h2,
+.aw p {
+  margin: 8px 0;
+}
+.aw ol {
+  padding: 0;
+  list-style: none;
+}
+.aw li {
+  flex: 1 1 110px;
+  padding: 10px;
+  font-size: 14px;
+  background: #e3eee9;
+  border-radius: 8px;
+}
+.aw li[aria-current='step'] {
+  background: #155748;
+  color: white;
+  font-weight: 650;
+}
+.aw-card {
+  background: white;
+  border: 1px solid #d4e4de;
+  border-radius: 12px;
+  margin: 12px 0;
+  padding: 14px;
+}
+.aw-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr));
+  gap: 8px;
+}
+.aw .aw-grid label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 42px;
+  font-size: 14px;
+  cursor: pointer;
+}
+.aw .aw-grid input[type='checkbox'] {
+  flex: 0 0 17px;
+  min-width: 0;
+  max-width: 17px;
+  min-height: 0;
+  height: 17px;
+  padding: 0;
+  accent-color: #165747;
+}
+.aw-grid input:not([type='checkbox']) {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 9px;
+  border: 1px solid #adc8bc;
+  border-radius: 7px;
+}
+.aw summary {
+  padding: 12px 0;
+  cursor: pointer;
+  font-weight: 600;
+}
+.aw small {
+  display: block;
+  margin: 6px 0;
+}
+.aw button {
+  padding: 10px;
+  border-radius: 8px;
+}
+.aw footer {
+  margin-top: 18px;
+}
+.aw [role='alert'] {
+  color: #992822;
+}
+.aw [role='status'] {
+  font-weight: 600;
+}

@@ -127,6 +127,7 @@ export function SchoolSetup({
               ? 'Progress updates from saved records. You can leave and resume at any time.'
               : 'All eight steps are complete. You can review them below.'}
           </p>
+          {permissions.includes('academics:manage') && <p><Link state={{setup:true}} to="/admin/academics#wizard">Set up a new session with the academic wizard →</Link></p>}
           <LaunchReview permissions={permissions} />
           {next && (
             <div className="guide-resume">

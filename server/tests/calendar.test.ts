@@ -68,7 +68,47 @@ it.skipIf(!process.env.RECORD_TEST_PORT)(
       await post({
         terms: [{ ...terms[0], start: '2026-11-01' }, ...terms.slice(1)],
       }).expect(400);
-      const sessionId = (await post().expect(201)).body.schoolYearId;
+      const wizard = (plans: object[]) =>
+        request(app)
+          .post('/api/academics/calendar/wizard')
+          .set('Authorization', token)
+          .send({ year: 2026, weekdays: [1, 2, 3, 4, 5], terms, plans });
+      const primary = {
+        level: 'Primary 1',
+        arms: ['A', 'Blue'],
+        codes: ['MTH'],
+        subjectIds: [],
+      };
+      await wizard([]).expect(400);
+      await wizard([
+        primary,
+        { ...primary, level: 'Primary 2', codes: ['PHY'] },
+      ]).expect(409);
+      await wizard([{ ...primary, arms: ['A', 'a'] }]).expect(409);
+      expect(await col('SchoolYear').countDocuments()).toBe(0);
+      expect(await col('Subject').countDocuments()).toBe(0);
+      expect(await col('Term').countDocuments()).toBe(0);
+      const sessionId = (
+        await wizard([
+          primary,
+          { ...primary, level: 'Primary 2', arms: [''] },
+        ]).expect(201)
+      ).body.schoolYearId;
+      await wizard([primary]).expect(409);
+      const groups = await col('Class').find().sort({ name: 1 }).toArray();
+      expect(groups.map((c) => c.name)).toEqual([
+        'Primary 1 Blue',
+        'Primary 1A',
+        'Primary 2',
+      ]);
+      expect(
+        groups.every(
+          (c) =>
+            c.plannedSubjects.length === 1 &&
+            String(c.schoolYearId) === sessionId,
+        ),
+      ).toBe(true);
+      expect(await col('Subject').countDocuments()).toBe(1);
       await post().expect(409);
       expect(await col('SchoolYear').findOne({})).toMatchObject({
         name: '2026/2027',

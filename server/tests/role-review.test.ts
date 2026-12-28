@@ -32,7 +32,7 @@ it.skipIf(!process.env.RECORD_TEST_PORT)(
         })),
       );
       await users.insertMany(
-        all.map((_id) => ({ _id, roleIds: [_id], status: 'active' })),
+        all.map((_id) => ({ _id, email: String(_id) + '@example.org', roleIds: [_id], status: 'active' })),
       );
       const auth = (actor: Types.ObjectId) =>
         'Bearer ' +

@@ -153,7 +153,7 @@ const key = (s: string) =>
     .toLowerCase()
     .replace(/&/g, 'and')
     .replace(/[\s.-]/g, '');
-class Conflict extends Error {}
+export class SubjectConflict extends Error {}
 const router = Router();
 router.post(
   '/',
@@ -192,7 +192,7 @@ router.post(
               status: { $in: ['active', 'planned'] },
             }).session(session))
           )
-            throw new Conflict('Select an open school session.');
+            throw new SubjectConflict('Select an open school session.');
           const count = await SchoolClass.countDocuments({
             _id: { $in: classIds },
             schoolYearId,
@@ -200,36 +200,16 @@ router.post(
             level: { $in: group.levels },
           }).session(session);
           if (count !== classIds.length)
-            throw new Conflict(
+            throw new SubjectConflict(
               'Review class mappings and the selected session.',
             );
         }
-        const saved = await Subject.find().select('name code').session(session);
-        const ids = new Set(subjectIds);
-        if (subjectIds.some((id) => !saved.some((s) => s.id === id)))
-          throw new Conflict('Refresh your saved subjects.');
-        let created = 0;
-        for (const code of new Set(codes)) {
-          const name = catalog.get(code)!;
-          const matches = saved.filter((s) => key(s.name) === key(name));
-          if (matches.length > 1)
-            throw new Conflict(
-              'Choose the saved ' + name + ' by code instead.',
-            );
-          if (matches.length) {
-            ids.add(matches[0].id);
-            continue;
-          }
-          if (saved.some((s) => s.code.toUpperCase() === code))
-            throw new Conflict(
-              code + ' is in use. Add ' + name + ' with a custom code instead.',
-            );
-          const subject = new Subject({ name, code });
-          await subject.save({ session });
-          ids.add(subject.id);
-          created++;
-        }
-        const values = [...ids];
+        const { values, created } = await resolveSubjects(
+          session,
+          catalog,
+          codes,
+          subjectIds,
+        );
         const changed = classIds.length
           ? (
               await SchoolClass.updateMany(
@@ -274,10 +254,13 @@ router.post(
       });
       res.json(result);
     } catch (e) {
-      if (e instanceof Conflict || (e as { code?: number })?.code === 11000) {
+      if (
+        e instanceof SubjectConflict ||
+        (e as { code?: number })?.code === 11000
+      ) {
         res.status(409).json({
           error:
-            e instanceof Conflict
+            e instanceof SubjectConflict
               ? e.message
               : 'Subject code in use. Refresh and review your selections.',
         });
@@ -288,3 +271,38 @@ router.post(
   },
 );
 export default router;
+
+export async function resolveSubjects(
+  session: import('mongoose').ClientSession,
+  catalog: Map<string, string>,
+  codes: string[],
+  subjectIds: string[],
+) {
+  const saved = await Subject.find().select('name code').session(session);
+  const ids = new Set(subjectIds);
+  if (subjectIds.some((id) => !saved.some((s) => s.id === id)))
+    throw new SubjectConflict('Refresh your saved subjects.');
+  let created = 0;
+  for (const code of new Set(codes)) {
+    const name = catalog.get(code)!;
+    const matches = saved.filter((s) => key(s.name) === key(name));
+    if (matches.length > 1)
+      throw new SubjectConflict(
+        'Choose the saved ' + name + ' by code instead.',
+      );
+    if (matches.length) {
+      ids.add(matches[0].id);
+      continue;
+    }
+    if (saved.some((s) => s.code.toUpperCase() === code))
+      throw new SubjectConflict(
+        code + ' is in use. Add ' + name + ' with a custom code instead.',
+      );
+    const subject = new Subject({ name, code });
+    await subject.save({ session });
+    ids.add(subject.id);
+    created++;
+  }
+  const values = [...ids];
+  return { values, created };
+}
