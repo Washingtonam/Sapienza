@@ -150,12 +150,22 @@ function liveFilter(now: Date) {
     $or: [{ expiresAt: { $exists: false } }, { expiresAt: { $gt: now } }],
   };
 }
-router.get('/announcements/:id/files/:index', async(req:AuthenticatedRequest,res,next)=>{
-  try {
-    const {notices}=await scope(req);
-    await downloadNotice(res,notices,String(req.params.id),String(req.params.index));
-  }catch(error){next(error)}
-});
+router.get(
+  '/announcements/:id/files/:index',
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const { notices } = await scope(req);
+      await downloadNotice(
+        res,
+        notices,
+        String(req.params.id),
+        String(req.params.index),
+      );
+    } catch (error) {
+      next(error);
+    }
+  },
+);
 const id = z.string().regex(/^[0-9a-f]{24}$/);
 router.get(
   '/engagement/:id',
@@ -309,6 +319,7 @@ const query = z.object({
     .default('all'),
   before: z.string().datetime().optional(),
   key: id.optional(),
+  pinned: z.literal('1').optional(),
 });
 router.get('/', async (req: AuthenticatedRequest, res, next) => {
   try {
@@ -344,35 +355,43 @@ router.get('/', async (req: AuthenticatedRequest, res, next) => {
             ],
           }
         : {};
-    const [messages, posts] = await Promise.all([
+    // Once the cursor leaves pinned notices, only page through the chronological feed.
+    const afterPin = !!before && parsed.data.pinned === '1';
+    const postsFor = (pinned: boolean) => {
+      if (tab === 'personal' || (pinned && before && !afterPin)) return [];
+      return Notice.find({
+        $and: [
+          tab === 'unread' ? unreadNotices : notices,
+          { pinned: pinned ? true : { $ne: true } },
+          pinned === afterPin ? cursor('publishAt') : {},
+        ],
+      })
+        .select('title body category audience publishAt files pinned urgent')
+        .sort({ publishAt: -1, _id: -1 })
+        .limit(limit + 1)
+        .lean();
+    };
+    const [messages, pins, regular] = await Promise.all([
       tab === 'announcements'
         ? []
         : Notification.find({
             ...(tab === 'unread' ? unreadPersonal : { recipientId }),
-            ...cursor('createdAt'),
+            ...(afterPin ? {} : cursor('createdAt')),
           })
             .select('title message type createdAt readAt')
             .sort({ createdAt: -1, _id: -1 })
             .limit(limit + 1)
             .lean(),
-      tab === 'personal'
-        ? []
-        : Notice.find({
-            $and: [
-              tab === 'unread' ? unreadNotices : notices,
-              cursor('publishAt'),
-            ],
-          })
-            .select('title body category audience publishAt files')
-            .sort({ publishAt: -1, _id: -1 })
-            .limit(limit + 1)
-            .lean(),
+      postsFor(true),
+      postsFor(false),
     ]);
+    const posts = [...pins, ...regular];
     const read = new Set(seen.map(String));
     const items = [
       ...messages.map((m) => ({
         id: String(m._id),
         source: 'personal',
+        pinned: false,
         title: m.title,
         message: m.message,
         category: m.type,
@@ -386,12 +405,17 @@ router.get('/', async (req: AuthenticatedRequest, res, next) => {
         message: n.body,
         category: n.category,
         audience: n.audience,
-        files:n.files,
+        files: n.files,
+        pinned: !!n.pinned,
+        urgent: !!n.urgent,
         date: n.publishAt,
         read: read.has(String(n._id)),
       })),
     ].sort(
-      (a, b) => b.date.getTime() - a.date.getTime() || b.id.localeCompare(a.id),
+      (a, b) =>
+        Number(b.pinned) - Number(a.pinned) ||
+        b.date.getTime() - a.date.getTime() ||
+        b.id.localeCompare(a.id),
     );
     res.json({
       unread,

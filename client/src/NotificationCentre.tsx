@@ -1,3 +1,4 @@
+import { NoticeBadges } from './NoticeBadges';
 import { NoticeFiles } from './NoticeFiles';
 import {DeliveryHistory} from './DeliveryHistory';
 import {AlertPreferences} from './AlertPreferences';
@@ -280,6 +281,7 @@ export function NotificationCentre({
               {timestamp.format(new Date(i.date))} WAT
             </time>
           </div>
+          <NoticeBadges item={i}/>
           <h3>{i.title}</h3>
           <p>{i.message}</p>
           <NoticeFiles files={i.files} id={i.id} scope="inbox"/>

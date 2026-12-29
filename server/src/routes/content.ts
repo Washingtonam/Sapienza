@@ -43,7 +43,9 @@ const postInput = z.object({ title: z.string().min(1), body: z.string().min(1), 
 router.get('/notices', async (request, response, next) => {
   try {
     const now = new Date();
-    response.json({ notices: await Notice.find(buildPublicNoticeQuery(now)).sort({ publishAt: -1 }).lean() });
+    const notices = await Notice.find(buildPublicNoticeQuery(now)).sort({ publishAt: -1, _id: -1 }).lean();
+    notices.sort((a,b)=>Number(!!b.pinned)-Number(!!a.pinned));
+    response.json({ notices });
   } catch (error) { next(error); }
 });
 
@@ -181,7 +183,28 @@ router.get('/manage/notice-classes',authenticate,requirePermission('content:mana
   try {res.json({classes:await activeClasses()});}catch(error){next(error)}
 });
 
+router.patch('/notices/:id/highlights', authenticate, requirePermission('content:manage'), async (request: AuthenticatedRequest, response, next) => {
+  try {
+    const { field, value } = z.object({ field:z.enum(['urgent','pinned']), value:z.boolean() }).strict().parse(request.body);
+    const now = new Date();
+    const notice = await Notice.findOneAndUpdate({
+      _id:z.string().regex(/^[a-f0-9]{24}$/).parse(request.params.id),
+      status:'published',publishAt:{$lte:now},
+      $or:[{expiresAt:{$exists:false}},{expiresAt:{$gt:now}}],
+      [field]:{$ne:value}
+    },{$set:{[field]:value}},{new:true});
+    if(!notice){
+      response.status(409).json({error:'This notice changed or is no longer live. Refresh before continuing.'});
+      return;
+    }
+    await writeAuditLog({request,actorId:request.user!.id,action:'notice.highlighted',entityType:'Notice',entityId:notice.id,after:{[field]:value}});
+    response.json({notice});
+  } catch(error){next(error)}
+});
+
 const publication = noticeInput.extend({
+  urgent:z.boolean().optional(),
+  pinned:z.boolean().optional(),
   uploads: uploads.optional(),
   classIds:z.array(z.string().regex(/^[a-f0-9]{24}$/)).default([]),
   classTarget:z.enum(['students','parents','both']).optional(),

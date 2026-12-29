@@ -141,6 +141,34 @@ it.skipIf(!process.env.RECORD_TEST_PORT)(
       await col('Notice').insertMany(
         Array.from({ length: 21 }, () => ({ ...notice })),
       );
+      const highlight = (
+        key: unknown,
+        field: string,
+        value: boolean,
+        who = staff,
+      ) =>
+        request(app)
+          .patch('/api/content/notices/' + key + '/highlights')
+          .set('Authorization', token(who))
+          .send({ field, value });
+      await highlight(all, 'pinned', true, parent).expect(403);
+      await highlight(scheduledId, 'pinned', true).expect(409);
+      await highlight(restricted, 'pinned', true).expect(200);
+      await highlight(all, 'pinned', true).expect(200);
+      await highlight(all, 'urgent', true).expect(200);
+      expect((await get(student)).body.items[0]).toMatchObject({
+        id: String(all),
+        pinned: true,
+        urgent: true,
+        read: true,
+      });
+      expect((await get(student, { tab: 'unread' })).body.items).toHaveLength(
+        20,
+      );
+      expect(
+        (await request(app).get('/api/content/notices').expect(200)).body
+          .notices[0]._id,
+      ).toBe(String(all));
       const page = (await get(student, { tab: 'announcements' })).body;
       expect(page.more).toBe(true);
       const last = page.items.at(-1);
@@ -153,6 +181,22 @@ it.skipIf(!process.env.RECORD_TEST_PORT)(
           })
         ).body.items,
       ).toHaveLength(3);
+      await col('Notice').updateMany(
+        { title: 'News', audience: 'public' },
+        { $set: { pinned: true } },
+      );
+      const first = (await get(student, { tab: 'announcements' })).body.items;
+      const more = (
+        await get(student, {
+          tab: 'announcements',
+          before: first.at(-1).date,
+          key: first.at(-1).id,
+          pinned: '1',
+        })
+      ).body.items;
+      expect(more).toHaveLength(3);
+      expect(new Set([...first, ...more].map((i) => i.id)).size).toBe(23);
+      await highlight(all, 'pinned', false).expect(200);
       await mark('all').expect(200);
       expect((await get(student, { tab: 'count' })).body.unread).toBe(0);
       expect((await get(parent, { tab: 'count' })).body.unread).toBe(24);

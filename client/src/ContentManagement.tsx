@@ -1,3 +1,5 @@
+import { highlightNotice } from './api';
+import { NoticeBadges } from './NoticeBadges';
 import { NoticeFiles, encodeFiles } from './NoticeFiles';
 import { NoticeClasses } from './NoticeClasses';
 import { NoticeEngagement } from './NoticeEngagement';
@@ -17,6 +19,8 @@ const anthemSections = [
 type EditorSection = ManagedPage['sections'][number];
 type SectionImageDraft = { source: 'library' | 'url' | 'upload'; url: string; file?: File };
 type NoticeDraft = {
+  pinned?: boolean;
+  urgent?: boolean;
   existing?: NoticeRecord['files'];
   pending?: File[];
   title: string;
@@ -99,7 +103,7 @@ export function ContentManagement({ user, settings, onSettingsChange, schoolLogo
     setError('');
     setMessage('');
     setNoticeDraft({
-      id: item._id, existing:item.files, updatedAt: item.updatedAt, title: item.title, category: item.category,
+      id: item._id, pinned:!!item.pinned, urgent:!!item.urgent, existing:item.files, updatedAt: item.updatedAt, title: item.title, category: item.category,
       body: item.body, audience: item.audience, classIds:item.classIds, classTarget:item.classTarget, intent: item.status === 'draft' ? 'draft' : 'schedule',
       publishAt: item.status === 'draft' ? '' : watInput(item.publishAt),
       expiresAt: item.expiresAt ? watInput(item.expiresAt) : ''
@@ -190,6 +194,20 @@ export function ContentManagement({ user, settings, onSettingsChange, schoolLogo
     setBranding(nextBranding);
     onSettingsChange({ ...settings, ...nextBranding, palette: themePresets[themePreset].palette });
     setBrandingMessage('');
+  }
+
+  async function toggleHighlight(item: NoticeRecord, field: 'urgent' | 'pinned') {
+    setError('');
+    setMessage('');
+    setSaving(true);
+    try {
+      const { notice } = await highlightNotice(item._id, field, !item[field]);
+      setNotices(current => current.map(n => n._id === item._id ? notice : n));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Unable to update notice');
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function submitNotice(event: React.FormEvent<HTMLFormElement>) {
@@ -468,6 +486,12 @@ export function ContentManagement({ user, settings, onSettingsChange, schoolLogo
           </select></label>
           {noticeDraft.intent === 'schedule' && <label>Publish at (WAT)<input type="datetime-local" value={noticeDraft.publishAt} onChange={(event) => setNoticeDraft({ ...noticeDraft, publishAt: event.target.value })} required /></label>}
           <label>Expires at (WAT, optional)<input type="datetime-local" value={noticeDraft.expiresAt} onChange={(event) => setNoticeDraft((current) => ({ ...current, expiresAt: event.target.value }))} /></label>
+          <fieldset className="wide-field notice-options">
+            <legend>Visibility</legend>
+            <label><input type="checkbox" checked={!!noticeDraft.urgent} onChange={e=>setNoticeDraft({...noticeDraft,urgent:e.target.checked})}/>Mark as urgent</label>
+            <label><input type="checkbox" checked={!!noticeDraft.pinned} onChange={e=>setNoticeDraft({...noticeDraft,pinned:e.target.checked})}/>Pin to the top</label>
+            <small>Pinned notices appear first for the selected audience until unpinned or expired.</small>
+          </fieldset>
           <div className="wide-field notice-upload">
             <label>Attachments (optional)
               <input type="file" multiple disabled={saving} accept=".pdf,.jpg,.jpeg,.png,.txt" onChange={event=>{
@@ -495,10 +519,15 @@ export function ContentManagement({ user, settings, onSettingsChange, schoolLogo
         {notices.length ? notices.map((notice) => {
           const state = noticeState(notice, clock);
           return <article key={notice._id} className="notice-item">
+            <NoticeBadges item={notice}/>
             <strong>{notice.title}</strong><span>{notice.category} · {notice.audience==='classes' ? (notice.classTarget==='both'?'Students and parents':notice.classTarget) + ' · ' + notice.classNames?.join(', ') : notice.audience}</span>
             <small>{state}{state !== 'Draft' && ' · ' + watLabel(notice.publishAt)}</small>
             <NoticeFiles files={notice.files} id={notice._id} scope="manage"/>
             {notice.expiresAt && <small>Expires {watLabel(notice.expiresAt)}</small>}
+            {state === 'Live' && <div className="notice-actions">
+              <button type="button" disabled={saving} onClick={()=>toggleHighlight(notice,'pinned')}>{notice.pinned?'Unpin':'Pin to top'}</button>
+              <button type="button" disabled={saving} onClick={()=>toggleHighlight(notice,'urgent')}>{notice.urgent?'Clear urgency':'Mark urgent'}</button>
+            </div>}
             {state === 'Live' && <NoticeEngagement notice={notice} />}
             {(state === 'Draft' || state === 'Scheduled') && <button type="button" disabled={saving} onClick={() => editNotice(notice)}>{state === 'Draft' ? 'Edit draft' : 'Edit schedule'}</button>}
           </article>;

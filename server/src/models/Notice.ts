@@ -14,6 +14,8 @@ export function buildPublicNoticeQuery(now = new Date()) {
 }
 
 const noticeSchema = new Schema({
+  pinned: Boolean,
+  urgent: Boolean,
   files: [{_id:false,name:{type:String,required:true},size:Number,mime:{type:String,required:true}}],
   fileBytes: {type:[Buffer],select:false,default:undefined},
   title: { type: String, required: true, trim: true },

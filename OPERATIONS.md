@@ -424,3 +424,7 @@ Under Content management → Notices, choose Selected classes and specify studen
 Select up to three PDF, JPEG, PNG or UTF-8 text files (3 MiB combined) in the notice editor. Select all desired files together. Replacing or clearing attachments takes effect when the draft or pending schedule is saved. Leaving the selection unchanged preserves stored files.
 
 File bytes live in the school's MongoDB notice document. Lists and audit entries contain metadata only. Each download checks the current notice audience and publication window. Content managers can also download from the editor, including drafts and expired notices. Public attachments are accessible to anyone during publication. Previously downloaded copies cannot be revoked. Format and size checks do not scan for malware. Only attach trusted files.
+
+### Urgent and pinned announcements
+
+Under Content management → Notices, mark an announcement urgent for a visible label, pin it to move it above ordinary inbox items, or use both. Pinned notices are ordered newest first. Public pins also take precedence in the three public board slots. Content managers can change either flag on live notices without republishing, resetting read receipts or sending reminders. Visibility still follows the audience and publication window. Refresh an open inbox to see changes.
