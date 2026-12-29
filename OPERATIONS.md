@@ -406,3 +406,7 @@ Failed writes may be partial. Retry within 24 hours after checking the event is 
 ### Scheduled announcements
 
 Under Content management → Notices, users with content:manage can save a draft, publish immediately or schedule a notice. Dates use Nigerian WAT (UTC+1). Edit schedule → Save as draft cancels a pending publication. Live notices cannot be changed through this editor. The public board and inbox evaluate the audience, publication time and optional expiry on each fetch. Open pages may need refreshing. No background job or external messaging service is required.
+
+### Announcement engagement
+
+In Content management → Notices, open View engagement on a live announcement. Refresh counts to recalculate the audience. The school’s content managers see totals only. Each currently active account matching the inbox audience counts once, even with multiple roles. Public notices include all active school accounts. Anonymous visits are excluded. Counts can change with account status and role assignments. Marked as read includes bulk actions and does not confirm comprehension.

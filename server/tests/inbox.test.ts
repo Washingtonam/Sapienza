@@ -68,6 +68,8 @@ it.skipIf(!process.env.RECORD_TEST_PORT)(
         status: 'published',
         publishAt: past,
       };
+      const scheduledId = id(),
+        alumniId = id();
       const all = id(),
         restricted = id();
       await col('Notice').insertMany([
@@ -76,7 +78,8 @@ it.skipIf(!process.env.RECORD_TEST_PORT)(
         { ...notice, title: 'Parents', audience: 'parents', _id: restricted },
         { ...notice, title: 'Staff', audience: 'staff' },
         { ...notice, status: 'draft' },
-        { ...notice, publishAt: future },
+        { ...notice, publishAt: future, _id: scheduledId },
+        { ...notice, audience: 'alumni', _id: alumniId },
         { ...notice, expiresAt: past },
         { ...notice, status: 'archived' },
       ]);
@@ -106,6 +109,28 @@ it.skipIf(!process.env.RECORD_TEST_PORT)(
       await mark('announcements', String(restricted)).expect(404);
       await mark('announcements', String(all)).expect(200);
       await mark('announcements', String(all)).expect(200);
+      const engagement = (key: Types.ObjectId, who = staff) =>
+        request(app)
+          .get(path + '/engagement/' + key)
+          .set('Authorization', token(who));
+      await engagement(all, parent).expect(403);
+      await engagement(scheduledId).expect(404);
+      await engagement(alumniId).expect(200, { total: 0, read: 0, unread: 0 });
+      await engagement(all).expect(200, { total: 3, read: 1, unread: 2 });
+      await engagement(restricted).expect(200, {
+        total: 1,
+        read: 0,
+        unread: 1,
+      });
+      await col('User').updateOne(
+        { _id: student },
+        { $set: { status: 'suspended' } },
+      );
+      await engagement(all).expect(200, { total: 2, read: 0, unread: 2 });
+      await col('User').updateOne(
+        { _id: student },
+        { $set: { status: 'active' } },
+      );
       await mark('personal', String(personal)).expect(200);
       expect(
         (await get(student, { tab: 'unread' })).body.items.map(

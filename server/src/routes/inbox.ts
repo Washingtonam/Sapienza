@@ -1,3 +1,5 @@
+import { requirePermission } from '../middleware/auth.js';
+import { User } from '../models/User.js';
 import alertPreferences from './alert-preferences.js';
 import { Router } from 'express';
 import { Schema, Types } from 'mongoose';
@@ -27,16 +29,21 @@ const staff = [
   'registrar',
   'pta_executive',
 ];
+const audienceRoles: Record<string, string[]> = {
+  students: ['student'],
+  parents: ['parent'],
+  alumni: ['alumni'],
+  staff,
+};
 async function scope(req: AuthenticatedRequest) {
   const recipientId = new Types.ObjectId(req.user!.id);
   const names = await Role.find({ _id: { $in: req.user!.roleIds } }).distinct(
     'name',
   );
   const audience = ['public'];
-  if (names.includes('student')) audience.push('students');
-  if (names.includes('parent')) audience.push('parents');
-  if (names.includes('alumni')) audience.push('alumni');
-  if (names.some((n) => staff.includes(n))) audience.push('staff');
+  for (const [group, roles] of Object.entries(audienceRoles)) {
+    if (names.some((name) => roles.includes(name))) audience.push(group);
+  }
   const now = new Date();
   const notices = {
     audience: { $in: audience },
@@ -56,6 +63,74 @@ router.use((req: AuthenticatedRequest, res, next) => {
 });
 router.use('/preferences', alertPreferences);
 const id = z.string().regex(/^[0-9a-f]{24}$/);
+router.get(
+  '/engagement/:id',
+  requirePermission('content:manage'),
+  async (req, res, next) => {
+    try {
+      const key = id.safeParse(req.params.id);
+      if (!key.success)
+        return res.status(400).json({ error: 'Invalid notice ID' });
+      const now = new Date();
+      const notice = await Notice.findOne({
+        _id: key.data,
+        status: 'published',
+        publishAt: { $lte: now },
+        $or: [{ expiresAt: { $exists: false } }, { expiresAt: { $gt: now } }],
+      })
+        .select('audience')
+        .lean();
+      if (!notice)
+        return res
+          .status(404)
+          .json({ error: 'This notice is no longer live.' });
+
+      const roleIds =
+        notice.audience === 'public'
+          ? null
+          : await Role.find({
+              name: { $in: audienceRoles[notice.audience] ?? [] },
+            }).distinct('_id');
+      // Start with accounts so multiple matching roles still count once.
+      const [summary] = await User.aggregate<{ total: number; read: number }>([
+        {
+          $match: {
+            status: 'active',
+            ...(roleIds && { roleIds: { $in: roleIds } }),
+          },
+        },
+        {
+          $lookup: {
+            from: Receipt.collection.name,
+            let: { account: '$_id' },
+            pipeline: [
+              {
+                $match: {
+                  noticeId: notice._id,
+                  $expr: { $eq: ['$recipientId', '$$account'] },
+                },
+              },
+              { $project: { _id: 1 } },
+              { $limit: 1 },
+            ],
+            as: 'receipt',
+          },
+        },
+        {
+          $group: {
+            _id: null,
+            total: { $sum: 1 },
+            read: { $sum: { $size: '$receipt' } },
+          },
+        },
+      ]);
+      const { total, read } = summary ?? { total: 0, read: 0 };
+      res.json({ total, read, unread: total - read });
+    } catch (error) {
+      next(error);
+    }
+  },
+);
 const query = z.object({
   tab: z
     .enum(['all', 'unread', 'personal', 'announcements', 'count'])

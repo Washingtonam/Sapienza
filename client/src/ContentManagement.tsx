@@ -1,3 +1,4 @@
+import { NoticeEngagement } from './NoticeEngagement';
 import {Link} from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import { managedMedia, managedNotices, managedPages, publicMedia, saveManagedMedia, saveManagedPage, saveNotice, saveSchoolSettings, themePresets, uploadImageToCloudinary, type ManagedMedia, type ManagedPage, type NoticeRecord, type SchoolLogo, type SchoolSettings, type SessionUser } from './api';
@@ -465,6 +466,7 @@ export function ContentManagement({ user, settings, onSettingsChange, schoolLogo
             <strong>{notice.title}</strong><span>{notice.category} · {notice.audience}</span>
             <small>{state}{state !== 'Draft' && ' · ' + watLabel(notice.publishAt)}</small>
             {notice.expiresAt && <small>Expires {watLabel(notice.expiresAt)}</small>}
+            {state === 'Live' && <NoticeEngagement notice={notice} />}
             {(state === 'Draft' || state === 'Scheduled') && <button type="button" disabled={saving} onClick={() => editNotice(notice)}>{state === 'Draft' ? 'Edit draft' : 'Edit schedule'}</button>}
           </article>;
         }) : <p className="muted">No notices saved yet.</p>}

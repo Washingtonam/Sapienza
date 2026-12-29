@@ -78,3 +78,7 @@
 .notice-item strong{overflow-wrap:anywhere}
 .notice-editor .editor-fields label,.notice-editor input{min-width:0;max-width:100%}
 @media(max-width:800px){.notice-layout .notice-list{max-height:none}}
+.notice-stats{margin-top:6px;border-top:1px solid #d2dcd2;padding-top:10px;font-size:14px}
+.notice-stats summary{cursor:pointer;font-weight:600;color:#17573e}
+.notice-stats div{display:grid;gap:7px;margin:12px 0;overflow-wrap:anywhere}
+.notice-stats progress{width:100%;height:10px;accent-color:#187550}

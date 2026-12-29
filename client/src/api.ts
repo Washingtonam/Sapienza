@@ -1434,3 +1434,8 @@ export const retryDelivery = (row: AlertDelivery) =>
   request<{status: AlertDelivery['status']}>(deliveriesUrl + '/' + row._id + '/retry', {
     method: 'POST', body: JSON.stringify({ attempts: row.attempts }),
   });
+
+export type NoticeCounts = { total: number; read: number; unread: number };
+export function noticeEngagement(id: string) {
+  return request<NoticeCounts>('/operations/inbox/engagement/' + id);
+}
