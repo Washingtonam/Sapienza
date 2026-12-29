@@ -1,3 +1,5 @@
+import { SchoolClass } from '../models/Class.js';
+import { SchoolYear } from '../models/SchoolYear.js';
 import { currentSchool, originalSchool } from '../config/school.js';
 import { Router } from 'express';
 import { z } from 'zod';
@@ -17,7 +19,7 @@ import { hasVerifiedAlumniProfile, isPublicAlumniProfile } from '../services/alu
 import type { AuthenticatedRequest } from '../types/auth.js';
 
 const router = Router();
-const noticeInput = z.object({ title: z.string().min(1), body: z.string().min(1), category: z.string().min(1), audience: z.enum(['public', 'students', 'parents', 'staff', 'alumni']).default('public'), publishAt: z.coerce.date(), expiresAt: z.coerce.date().optional(), status: z.enum(['draft', 'published', 'archived']).default('draft') });
+const noticeInput = z.object({ title: z.string().min(1), body: z.string().min(1), category: z.string().min(1), audience: z.enum(['public', 'students', 'parents', 'staff', 'alumni','classes']).default('public'), publishAt: z.coerce.date(), expiresAt: z.coerce.date().optional(), status: z.enum(['draft', 'published', 'archived']).default('draft') });
 const pageInput = z.object({ slug: z.string().min(1), title: z.string().min(1), sections: z.array(z.object({ key: z.string().min(1), heading: z.string().optional(), body: z.string().optional(), mediaKey: z.string().optional(), order: z.number().optional() })), status: z.enum(['draft', 'published']).default('draft') });
 const mediaInput = z.object({ key: z.string().min(1), url: z.string().url(), storageProvider: z.string().min(1), publicId: z.string().optional(), altText: z.string().min(1), section: z.string().optional() });
 const settingsInput = z.object({
@@ -162,7 +164,17 @@ router.get('/alumni/profiles', async (request, response, next) => {
   } catch (error) { next(error); }
 });
 
+async function activeClasses(){
+  const years=await SchoolYear.find({status:'active'}).distinct('_id');
+  return SchoolClass.find({schoolYearId:{$in:years}}).select('name section arm').sort({name:1}).lean();
+}
+router.get('/manage/notice-classes',authenticate,requirePermission('content:manage'),async(_req,res,next)=>{
+  try {res.json({classes:await activeClasses()});}catch(error){next(error)}
+});
+
 const publication = noticeInput.extend({
+  classIds:z.array(z.string().regex(/^[a-f0-9]{24}$/)).default([]),
+  classTarget:z.enum(['students','parents','both']).optional(),
   intent: z.enum(['draft', 'now', 'schedule']).optional(),
   updatedAt: z.string().datetime().optional()
 });
@@ -170,7 +182,19 @@ const publication = noticeInput.extend({
 for (const method of ['post', 'put'] as const) {
   router[method](method === 'post' ? '/notices' : '/notices/:id', authenticate, requirePermission('content:manage'), async (request: AuthenticatedRequest, response, next) => {
     try {
-      const { intent, updatedAt, ...input } = publication.parse(request.body);
+      const { intent, updatedAt, ...fields } = publication.parse(request.body);
+      const input={...fields,classNames:[] as string[]};
+      if(input.audience==='classes'){
+        const selected=new Set(input.classIds);
+        const classes=(await activeClasses()).filter(c=>selected.has(String(c._id)));
+        if(!input.classTarget || !selected.size || classes.length!==input.classIds.length){
+          response.status(400).json({error:'Choose valid classes from the active session and a recipient group.'});return;
+        }
+        input.classIds=classes.map(c=>String(c._id));
+        input.classNames=classes.map(c=>c.name);
+      } else if(input.classIds.length || input.classTarget){
+        response.status(400).json({error:'Select the class audience for class notices.'});return;
+      }
       const now = new Date();
       if (intent) {
         input.status = intent === 'draft' ? 'draft' : 'published';
@@ -192,7 +216,7 @@ for (const method of ['post', 'put'] as const) {
       const notice = editing ? await Notice.findOneAndUpdate({
         _id: request.params.id, updatedAt: new Date(updatedAt!),
         $or: [{ status: 'draft' }, { status: 'published', publishAt: { $gt: now } }]
-      }, { $set: input, ...(!input.expiresAt && { $unset: { expiresAt: 1 } }) }, { new: true, runValidators: true })
+      }, { $set: input, $unset: { ...(!input.expiresAt && {expiresAt:1}), ...(!input.classTarget && {classTarget:1}) } }, { new: true, runValidators: true })
         : await Notice.create({ ...input, createdBy: request.user!.id });
       if (!notice) {
         response.status(409).json({ error: 'This notice changed or went live. Refresh before editing.' });

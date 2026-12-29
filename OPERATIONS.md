@@ -414,3 +414,7 @@ In Content management → Notices, open View engagement on a live announcement. 
 ### Targeted announcement reminders
 
 In Content management → Notices → View engagement, content managers can confirm one in-app reminder per live announcement. The displayed unread count caps the send. If more accounts qualify, refresh counts and confirm again. The server rechecks active roles and original read receipts in the school database. A successful send records the time and an audit entry with the sender and count. A zero-recipient attempt leaves the option available. Reading a reminder alone does not mark the announcement as read. No SMS or email is sent.
+
+### Class announcements
+
+Under Content management → Notices, choose Selected classes and specify students, parents or both. Search by class or section and select one or more classes from the active session. Saved notices retain the selected class IDs. Inbox visibility, engagement and reminders follow current active enrolment, linked guardians and account roles. A parent linked to several selected students receives one announcement. Class notices never appear on the public board. Review scheduled notices before moving students to a new session.

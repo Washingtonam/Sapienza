@@ -217,6 +217,82 @@ it.skipIf(!process.env.RECORD_TEST_PORT)(
       expect(
         await col('AuditLog').countDocuments({ action: 'notice.reminded' }),
       ).toBe(2);
+      const year = id(),
+        a = id(),
+        b = id(),
+        child = id(),
+        sibling = id();
+      await col('SchoolYear').insertOne({ _id: year, status: 'active' });
+      await col('Class').insertMany(
+        [a, b].map((_id, i) => ({
+          _id,
+          schoolYearId: year,
+          name: 'Primary 1' + (i ? 'B' : 'A'),
+        })),
+      );
+      await col('Student').insertMany([
+        { _id: child, userId: student, classId: a, enrollmentStatus: 'active' },
+        { _id: sibling, userId: id(), classId: b, enrollmentStatus: 'active' },
+      ]);
+      await col('StudentGuardian').insertMany(
+        [child, sibling].map((studentId) => ({
+          studentId,
+          guardianId: parent,
+        })),
+      );
+      const publishClass = (classIds: Types.ObjectId[], classTarget = 'both') =>
+        request(app)
+          .post(url)
+          .set('Authorization', token(staff))
+          .send({
+            ...scheduled,
+            title: 'Class event',
+            intent: 'now',
+            audience: 'classes',
+            classIds,
+            classTarget,
+          });
+      await publishClass([]).expect(400);
+      await publishClass([id()]).expect(400);
+      const family = (await publishClass([a, b]).expect(201)).body.notice;
+      expect(family.classNames).toHaveLength(2);
+      await engagement(family._id).expect(200, {
+        total: 2,
+        read: 0,
+        unread: 2,
+      });
+      await mark('announcements', family._id).expect(200);
+      await remind(family._id).expect(200, { sent: 1 });
+      expect(
+        await col('Notification').countDocuments({
+          'data.noticeId': new Types.ObjectId(family._id),
+          recipientId: parent,
+        }),
+      ).toBe(1);
+      const other = (await publishClass([b]).expect(201)).body.notice;
+      await mark('announcements', other._id).expect(404);
+      const guardians = (await publishClass([a], 'parents').expect(201)).body
+        .notice;
+      await mark('announcements', guardians._id).expect(404);
+      const pupils = (await publishClass([a], 'students').expect(201)).body
+        .notice;
+      await engagement(pupils._id).expect(200, {
+        total: 1,
+        read: 0,
+        unread: 1,
+      });
+      expect(
+        (await get(parent)).body.items.some(
+          (item: { id: string }) => item.id === pupils._id,
+        ),
+      ).toBe(false);
+      await col('Student').updateOne({ _id: child }, { $set: { classId: b } });
+      await engagement(pupils._id).expect(200, {
+        total: 0,
+        read: 0,
+        unread: 0,
+      });
+      await mark('announcements', pupils._id).expect(404);
     } finally {
       await mongoose.connection.dropDatabase();
       await mongoose.disconnect();

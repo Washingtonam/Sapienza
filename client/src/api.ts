@@ -356,7 +356,10 @@ export type NoticeRecord = {
   title: string;
   body: string;
   category: string;
-  audience: 'public' | 'students' | 'parents' | 'staff' | 'alumni';
+  audience: 'public' | 'students' | 'parents' | 'staff' | 'alumni' | 'classes';
+  classIds?: string[];
+  classNames?: string[];
+  classTarget?: 'both' | 'parents' | 'students';
   publishAt: string;
   expiresAt?: string;
   status: 'draft' | 'published' | 'archived';
@@ -1162,7 +1165,7 @@ export function saveManagedPage(page: Omit<ManagedPage, '_id'>) {
   return request<{ page: ManagedPage }>('/content/pages', { method: 'POST', body: JSON.stringify(page) });
 }
 
-export function saveNotice(input: { title: string; body: string; category: string; audience: NoticeRecord['audience']; publishAt: string; expiresAt?: string; intent: 'draft' | 'now' | 'schedule'; updatedAt?: string }, id?: string) {
+export function saveNotice(input: { title: string; body: string; category: string; audience: NoticeRecord['audience']; classIds?: string[]; classTarget?: NoticeRecord['classTarget']; publishAt: string; expiresAt?: string; intent: 'draft' | 'now' | 'schedule'; updatedAt?: string }, id?: string) {
   return request<{ notice: NoticeRecord }>(id ? '/content/notices/' + id : '/content/notices', { method: id ? 'PUT' : 'POST', body: JSON.stringify(input) });
 }
 
@@ -1444,3 +1447,6 @@ export function remindUnread(id: string, maximum: number) {
     method: 'POST', body: JSON.stringify({ maximum }),
   });
 }
+
+export type NoticeClass = { _id: string; name: string; section?: string; arm?: string };
+export const getNoticeClasses = () => request<{classes:NoticeClass[]}>('/content/manage/notice-classes');

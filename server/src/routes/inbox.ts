@@ -1,3 +1,6 @@
+import type { ClientSession } from 'mongoose';
+import { Student } from '../models/Student.js';
+import { StudentGuardian } from '../models/StudentGuardian.js';
 import { AuditLog } from '../models/AuditLog.js';
 import { requirePermission } from '../middleware/auth.js';
 import { User } from '../models/User.js';
@@ -36,6 +39,56 @@ const audienceRoles: Record<string, string[]> = {
   alumni: ['alumni'],
   staff,
 };
+async function recipientFilter(
+  notice: {
+    audience: string;
+    classIds?: Types.ObjectId[];
+    classTarget?: string | null;
+  },
+  session: ClientSession | null = null,
+) {
+  if (notice.audience === 'public') return {};
+  if (notice.audience !== 'classes') {
+    const ids = await Role.find({
+      name: { $in: audienceRoles[notice.audience] ?? [] },
+    })
+      .session(session)
+      .distinct('_id');
+    return { roleIds: { $in: ids } };
+  }
+  const pupils = await Student.find({
+    classId: { $in: notice.classIds ?? [] },
+    enrollmentStatus: 'active',
+  })
+    .select('userId')
+    .session(session)
+    .lean();
+  const roles = await Role.find({ name: { $in: ['student', 'parent'] } })
+    .session(session)
+    .lean();
+  const matches = [];
+  if (['students', 'both'].includes(notice.classTarget ?? ''))
+    matches.push({
+      roleIds: {
+        $in: roles.filter((r) => r.name === 'student').map((r) => r._id),
+      },
+      _id: { $in: pupils.map((p) => p.userId) },
+    });
+  if (['parents', 'both'].includes(notice.classTarget ?? ''))
+    matches.push({
+      roleIds: {
+        $in: roles.filter((r) => r.name === 'parent').map((r) => r._id),
+      },
+      _id: {
+        $in: await StudentGuardian.find({
+          studentId: { $in: pupils.map((p) => p._id) },
+        })
+          .session(session)
+          .distinct('guardianId'),
+      },
+    });
+  return { $or: matches.length ? matches : [{ _id: { $in: [] } }] };
+}
 async function scope(req: AuthenticatedRequest) {
   const recipientId = new Types.ObjectId(req.user!.id);
   const names = await Role.find({ _id: { $in: req.user!.roleIds } }).distinct(
@@ -46,11 +99,37 @@ async function scope(req: AuthenticatedRequest) {
     if (names.some((name) => roles.includes(name))) audience.push(group);
   }
   const now = new Date();
+  const groups = [];
+  if (names.includes('student')) {
+    const ids = await Student.find({
+      userId: recipientId,
+      enrollmentStatus: 'active',
+    }).distinct('classId');
+    groups.push({
+      audience: 'classes',
+      classTarget: { $in: ['students', 'both'] },
+      classIds: { $in: ids },
+    });
+  }
+  if (names.includes('parent')) {
+    const linked = await StudentGuardian.find({
+      guardianId: recipientId,
+    }).distinct('studentId');
+    const ids = await Student.find({
+      _id: { $in: linked },
+      enrollmentStatus: 'active',
+    }).distinct('classId');
+    groups.push({
+      audience: 'classes',
+      classTarget: { $in: ['parents', 'both'] },
+      classIds: { $in: ids },
+    });
+  }
   const notices = {
-    audience: { $in: audience },
-    status: 'published',
-    publishAt: { $lte: now },
-    $or: [{ expiresAt: { $exists: false } }, { expiresAt: { $gt: now } }],
+    $and: [
+      liveFilter(now),
+      { $or: [{ audience: { $in: audience } }, ...groups] },
+    ],
   };
   return { recipientId, notices, now };
 }
@@ -81,25 +160,20 @@ router.get(
         return res.status(400).json({ error: 'Invalid notice ID' });
       const now = new Date();
       const notice = await Notice.findOne({ _id: key.data, ...liveFilter(now) })
-        .select('audience +remindedAt')
+        .select('audience classIds classTarget +remindedAt')
         .lean();
       if (!notice)
         return res
           .status(404)
           .json({ error: 'This notice is no longer live.' });
 
-      const roleIds =
-        notice.audience === 'public'
-          ? null
-          : await Role.find({
-              name: { $in: audienceRoles[notice.audience] ?? [] },
-            }).distinct('_id');
+      const recipients = await recipientFilter(notice);
       // Start with accounts so multiple matching roles still count once.
       const [summary] = await User.aggregate<{ total: number; read: number }>([
         {
           $match: {
             status: 'active',
-            ...(roleIds && { roleIds: { $in: roleIds } }),
+            ...recipients,
           },
         },
         {
@@ -159,27 +233,20 @@ router.post(
           _id: key.data,
           ...liveFilter(now),
         })
-          .select('title audience +remindedAt')
+          .select('title audience classIds classTarget +remindedAt')
           .session(session);
         if (!notice)
           return { status: 404, error: 'This announcement is no longer live.' };
         if (notice.remindedAt)
           return { status: 409, error: 'A reminder has already been sent.' };
-        const roles =
-          notice.audience === 'public'
-            ? null
-            : await Role.find({
-                name: { $in: audienceRoles[notice.audience] ?? [] },
-              })
-                .session(session)
-                .distinct('_id');
+        const recipients = await recipientFilter(notice, session);
         const read = await Receipt.find({ noticeId: notice._id })
           .session(session)
           .distinct('recipientId');
         const accounts = await User.find({
           status: 'active',
           _id: { $nin: read },
-          ...(roles && { roleIds: { $in: roles } }),
+          ...recipients,
         })
           .session(session)
           .distinct('_id');

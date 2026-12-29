@@ -1,3 +1,4 @@
+import { NoticeClasses } from './NoticeClasses';
 import { NoticeEngagement } from './NoticeEngagement';
 import {Link} from 'react-router-dom';
 import { useEffect, useState } from 'react';
@@ -19,6 +20,8 @@ type NoticeDraft = {
   body: string;
   category: string;
   audience: NoticeRecord['audience'];
+  classIds?: string[];
+  classTarget?: NoticeRecord['classTarget'];
   publishAt: string;
   expiresAt: string;
   intent: 'draft' | 'now' | 'schedule';
@@ -94,7 +97,7 @@ export function ContentManagement({ user, settings, onSettingsChange, schoolLogo
     setMessage('');
     setNoticeDraft({
       id: item._id, updatedAt: item.updatedAt, title: item.title, category: item.category,
-      body: item.body, audience: item.audience, intent: item.status === 'draft' ? 'draft' : 'schedule',
+      body: item.body, audience: item.audience, classIds:item.classIds, classTarget:item.classTarget, intent: item.status === 'draft' ? 'draft' : 'schedule',
       publishAt: item.status === 'draft' ? '' : watInput(item.publishAt),
       expiresAt: item.expiresAt ? watInput(item.expiresAt) : ''
     });
@@ -193,6 +196,7 @@ export function ContentManagement({ user, settings, onSettingsChange, schoolLogo
     setMessage('');
     try {
       const { id, publishAt, expiresAt, ...fields } = noticeDraft;
+      if (fields.audience === 'classes' && !fields.classIds?.length) throw new Error('Choose at least one class.');
       const result = await saveNotice({
         ...fields,
         publishAt: fields.intent === 'schedule' ? new Date(publishAt + '+01:00').toISOString() : new Date().toISOString(),
@@ -448,7 +452,13 @@ export function ContentManagement({ user, settings, onSettingsChange, schoolLogo
         <div className="editor-fields">
           <label>Notice title<input value={noticeDraft.title} onChange={(event) => setNoticeDraft((current) => ({ ...current, title: event.target.value }))} required /></label>
           <label>Category<input value={noticeDraft.category} onChange={(event) => setNoticeDraft((current) => ({ ...current, category: event.target.value }))} required /></label>
-          <label>Audience<select value={noticeDraft.audience} onChange={(event) => setNoticeDraft((current) => ({ ...current, audience: event.target.value as NoticeRecord['audience'] }))}><option value="public">Public</option><option value="students">Students</option><option value="parents">Parents</option><option value="staff">Staff</option><option value="alumni">Alumni</option></select></label>
+          <label>Audience<select value={noticeDraft.audience} onChange={(event) => setNoticeDraft((current) => ({ ...current, audience: event.target.value as NoticeRecord['audience'], classTarget:event.target.value==='classes'?'both':undefined, classIds:[] }))}><option value="public">Public</option><option value="classes">Selected classes</option><option value="students">All students</option><option value="parents">All parents</option><option value="staff">Staff</option><option value="alumni">Alumni</option></select></label>
+          {noticeDraft.audience === 'classes' && <>
+            <label>Recipients<select value={noticeDraft.classTarget} onChange={e=>setNoticeDraft({...noticeDraft,classTarget:e.target.value as NoticeRecord['classTarget']})}>
+              <option value="both">Students and parents</option><option value="students">Students only</option><option value="parents">Parents only</option>
+            </select></label>
+            <NoticeClasses ids={noticeDraft.classIds ?? []} change={classIds=>setNoticeDraft({...noticeDraft,classIds})}/>
+          </>}
           <label>Publication<select value={noticeDraft.intent} onChange={(event) => setNoticeDraft({ ...noticeDraft, intent: event.target.value as NoticeDraft['intent'] })}>
             <option value="draft">Save as draft</option><option value="now">Publish now</option><option value="schedule">Schedule for later</option>
           </select></label>
@@ -463,7 +473,7 @@ export function ContentManagement({ user, settings, onSettingsChange, schoolLogo
         {notices.length ? notices.map((notice) => {
           const state = noticeState(notice, clock);
           return <article key={notice._id} className="notice-item">
-            <strong>{notice.title}</strong><span>{notice.category} · {notice.audience}</span>
+            <strong>{notice.title}</strong><span>{notice.category} · {notice.audience==='classes' ? (notice.classTarget==='both'?'Students and parents':notice.classTarget) + ' · ' + notice.classNames?.join(', ') : notice.audience}</span>
             <small>{state}{state !== 'Draft' && ' · ' + watLabel(notice.publishAt)}</small>
             {notice.expiresAt && <small>Expires {watLabel(notice.expiresAt)}</small>}
             {state === 'Live' && <NoticeEngagement notice={notice} />}
