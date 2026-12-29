@@ -1,0 +1,139 @@
+.sc-page,
+.sc-share {
+  color: #153e33;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sc-page {
+  max-width: 1100px;
+}
+.sc-share,
+.sc-month,
+.sc-dates article {
+  background: white;
+  border: 1px solid #d4e3db;
+  border-radius: 15px;
+  padding: 18px;
+}
+.sc-share summary {
+  font-weight: 700;
+  cursor: pointer;
+}
+.sc-share .sc-dates {
+  max-height: 340px;
+  overflow: auto;
+  margin-bottom: 14px;
+}
+.sc-page h2 {
+  margin: 0 auto 0 0;
+}
+.sc-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+.sc-tools label {
+  display: grid;
+  gap: 6px;
+  font-weight: 600;
+  font-size: 14px;
+  min-width: 0;
+}
+.sc-page button,
+.sc-share button,
+.sc-page select {
+  padding: 10px 14px;
+  background: white;
+  color: #164835;
+  border: 1px solid #bbd1c5;
+  border-radius: 9px;
+  cursor: pointer;
+  font: inherit;
+  min-width: 0;
+  max-width: 100%;
+}
+.sc-page button:hover,
+.sc-share button:hover {
+  background: #e8f4ee;
+}
+.sc-layout {
+  display: grid;
+  grid-template-columns: minmax(290px, 0.9fr) minmax(0, 1.3fr);
+  gap: 22px;
+  align-items: start;
+}
+.sc-month .sc-tools {
+  justify-content: space-between;
+  align-items: center;
+}
+.sc-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  text-align: center;
+  align-items: center;
+}
+.sc-grid small {
+  padding-bottom: 8px;
+}
+.sc-grid button {
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  font-size: 14px;
+}
+.sc-grid .sc-mark {
+  background: #d7eee1;
+  font-weight: 700;
+}
+.sc-grid [aria-current='date'] {
+  outline: 2px solid #b57834;
+  outline-offset: -2px;
+}
+.sc-page button[aria-pressed='true'],
+.sc-share .sc-tools button:first-child {
+  color: white;
+  background: #175740;
+}
+.sc-month p,
+.sc-share p {
+  font-size: 14px;
+  line-height: 1.5;
+}
+.sc-dates {
+  display: grid;
+  gap: 10px;
+}
+.sc-dates article {
+  display: grid;
+  gap: 6px;
+  border-left: 4px solid #39816a;
+}
+.sc-dates small {
+  color: #336353;
+  font-weight: 600;
+}
+.sc-dates span {
+  color: #526b65;
+  font-size: 14px;
+}
+@media (max-width: 760px) {
+  .sc-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sc-tools label {
+    flex: 1 1 130px;
+  }
+  .sc-page h2 {
+    width: 100%;
+  }
+  .sc-tools button {
+    font-size: 14px;
+    padding: 10px;
+  }
+  .sc-month {
+    padding: 12px;
+  }
+}

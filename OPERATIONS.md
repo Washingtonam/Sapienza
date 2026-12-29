@@ -362,3 +362,9 @@ The school-scoped timetable requires academics:manage. Each term has one version
 In Academic Setup → Weekly timetable, select a term and use Publish term. This publishes every saved lesson across the term, excluding availability blocks. Review any invalid days or teaching assignments first. Later edits remain private until Publish changes. Withdraw timetable hides the snapshot while retaining editable periods. Both actions require academics:manage and are audited.
 
 Weekly timetable in the teacher, student and parent portals lists published schedules for active and planned sessions. Teachers only receive their own lessons on current assignments. Student access follows the active student's current class. Parents see the distinct classes of active students linked to them. Closed sessions are hidden. Refresh the page to pick up changes. Print and Download PDF apply to the selected schedule. Previously downloaded copies cannot be recalled.
+
+### Phase 6L — School calendar
+
+Select a planned or active session in Academic Setup. Save the calendar planner, expand Publish school calendar, preview the saved dates and publish. Resumption and closing dates come from term boundaries. School events may coincide with other entries and do not subtract teaching days. Confirm local holidays before sharing.
+
+The signed-in School calendar page shows only published snapshots for this school’s active and planned sessions. Later edits require republishing. Withdrawal hides the session calendar without deleting term records. Publication requires academics:manage and is audited. Existing academic and finance workflows still use saved term dates. The calendar does not cancel weekly lessons or change attendance records.

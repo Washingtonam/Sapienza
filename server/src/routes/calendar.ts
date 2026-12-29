@@ -1,3 +1,4 @@
+import schoolCalendar from './school-calendar.js';
 import { wizardInput, generateClasses } from './wizard.js';
 import { SubjectConflict } from './subject-library.js';
 import { Router } from 'express';
@@ -35,7 +36,7 @@ const input = z.object({
         events: z
           .array(
             z.object({
-              kind: z.enum(['Midterm break', 'Exams', 'Holiday']),
+              kind: z.enum(['Midterm break', 'Exams', 'Holiday', 'School event']),
               start: date,
               end: date,
               label: z.string().trim().max(80),
@@ -49,6 +50,7 @@ const input = z.object({
 const names = ['First Term', 'Second Term', 'Third Term'];
 class Conflict extends Error {}
 const router = Router();
+router.use(schoolCalendar);
 router.post(
   ['/', '/wizard'],
   requirePermission('academics:manage'),
@@ -102,7 +104,7 @@ router.post(
               e.start > e.end ||
               t.events
                 .slice(0, j)
-                .some((other) => other.end >= e.start && other.start <= e.end),
+                .some((other) => e.kind !== 'School event' && other.kind !== 'School event' && other.end >= e.start && other.start <= e.end),
           )
         ) {
           res.status(400).json({

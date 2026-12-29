@@ -54,7 +54,7 @@ function count(t: CalendarTerm, weekdays: number[]) {
     if (
       weekdays.includes(new Date(day).getUTCDay()) &&
       !t.events.some(
-        (e) => e.kind !== 'Exams' && e.start <= day && day <= e.end,
+        (e) => (e.kind === 'Holiday' || e.kind === 'Midterm break') && e.start <= day && day <= e.end,
       )
     )
       total++;
@@ -128,7 +128,7 @@ export function CalendarPlanner({
                 e.start > e.end ||
                 t.events
                   .slice(0, j)
-                  .some((o) => o.start <= e.end && o.end >= e.start),
+                  .some((o) => e.kind !== 'School event' && o.kind !== 'School event' && o.start <= e.end && o.end >= e.start),
             ),
         )
       ) {
@@ -294,7 +294,7 @@ export function CalendarPlanner({
                   </div>
                   <details>
                     <summary>
-                      Breaks, exams and holidays ({t.events.length})
+                      School events, breaks, exams and holidays ({t.events.length})
                     </summary>
                     {t.events.map((event, k) => (
                       <div className="ng-event" key={k}>
@@ -308,7 +308,7 @@ export function CalendarPlanner({
                               })
                             }
                           >
-                            {['Holiday', 'Midterm break', 'Exams'].map((s) => (
+                            {['Holiday', 'Midterm break', 'Exams', 'School event'].map((s) => (
                               <option key={s}>{s}</option>
                             ))}
                           </select>

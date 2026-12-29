@@ -127,12 +127,51 @@ it.skipIf(!process.env.RECORD_TEST_PORT)(
         updatedAt: saved[i].updatedAt,
       }));
       revised[1].start = '2027-01-18';
+      revised[0].events.push({kind:'School event',label:'Founders day',start:'2026-10-01',end:'2026-10-01'});
       await post({ sessionId, terms: revised }).expect(200);
       expect(
         (await col('Term').findOne({ _id: saved[1]._id }))?.startsAt,
       ).toEqual(new Date('2027-01-18'));
       await post({ sessionId, terms: revised }).expect(409);
       expect(await col('Term').countDocuments()).toBe(3);
+      const feed = () =>
+        request(app)
+          .get('/api/academics/calendar/published')
+          .set('Authorization', token);
+      const preview = () =>
+        request(app)
+          .get('/api/academics/calendar/preview/' + sessionId)
+          .set('Authorization', token);
+      const publish = (version: string, publish = true) =>
+        request(app)
+          .post('/api/academics/calendar/publish/' + sessionId)
+          .set('Authorization', token)
+          .send({ publish, token: version });
+      expect((await feed()).body.calendars).toEqual([]);
+      const draft = (await preview().expect(200)).body;
+      expect(draft.items).toHaveLength(8);
+      await publish(draft.token).expect(200);
+      await publish(draft.token, false).expect(409);
+      const before = (await preview()).body;
+      await col('Term').updateOne(
+        { _id: saved[0]._id },
+        { $set: { events: [] } },
+      );
+      await publish(before.token).expect(409);
+      expect((await feed()).body.calendars[0].items[1].label).toEqual(
+        'Independence Day',
+      );
+      const version = (await preview()).body.token;
+      await col('Role').updateOne({ _id: role }, { $set: { permissions: [] } });
+      await preview().expect(403);
+      await publish(version).expect(403);
+      expect((await feed()).body.calendars).toHaveLength(1);
+      await col('Role').updateOne(
+        { _id: role },
+        { $set: { permissions: ['academics:manage'] } },
+      );
+      await publish(version, false).expect(200);
+      expect((await feed()).body.calendars).toEqual([]);
     } finally {
       await mongoose.connection.dropDatabase();
       await mongoose.disconnect();

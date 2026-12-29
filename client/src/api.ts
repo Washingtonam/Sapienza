@@ -1342,7 +1342,7 @@ export type LaunchReport = {
 };
 export const launchReport = () => request<LaunchReport>('/admin/setup/launch');
 
-export type CalendarEvent = {kind:'Midterm break'|'Exams'|'Holiday'; label:string; start:string; end:string};
+export type CalendarEvent = {kind:'Midterm break'|'Exams'|'Holiday'|'School event'; label:string; start:string; end:string};
 export type CalendarTerm = {id?:string; updatedAt?:string; start:string; end:string; events:CalendarEvent[]};
 export function saveCalendar(input:{sessionId?:string;year:number;weekdays:number[];terms:CalendarTerm[]}) {
   return request<{schoolYearId:string}>('/academics/calendar',{method:'POST',body:JSON.stringify(input)});
@@ -1388,3 +1388,9 @@ export function publishedTimetables() {
 export function publishTimetable(term:string, revision:number, publish:boolean) {
   return request<Week>('/academics/timetable/'+encodeURIComponent(term)+'/publication',{method:'POST',body:JSON.stringify({revision,publish})});
 }
+
+export type SchoolDate = Omit<CalendarEvent,'kind'> & {kind:CalendarEvent['kind']|'Resumption'|'Term ends';term:string;order:number};
+export type SchoolCalendarData = {name:string;items:SchoolDate[];publishedAt?:string};
+export const schoolCalendars=()=>request<{calendars:SchoolCalendarData[]}>('/academics/calendar/published');
+export const calendarPreview=(id:string)=>request<SchoolCalendarData & {token:string}>('/academics/calendar/preview/'+encodeURIComponent(id));
+export const shareCalendar=(id:string,token:string,publish:boolean)=>request('/academics/calendar/publish/'+encodeURIComponent(id),{method:'POST',body:JSON.stringify({token,publish})});
