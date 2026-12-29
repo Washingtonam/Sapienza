@@ -240,12 +240,43 @@ it.skipIf(!process.env.RECORD_TEST_PORT)(
           guardianId: parent,
         })),
       );
+      const bytes = Buffer.from('%PDF-1.4 test');
+      const uploads = [
+        { name: 'circular.pdf', data: bytes.toString('base64') },
+      ];
+      const upload = (data: string) =>
+        request(app)
+          .post(url)
+          .set('Authorization', token(staff))
+          .set('Content-Type', 'application/vnd.notice+json')
+          .send(
+            JSON.stringify({
+              ...scheduled,
+              intent: 'now',
+              audience: 'public',
+              uploads: [{ name: 'circular.pdf', data }],
+            }),
+          );
+      await upload('dGVzdA==').expect(400);
+      const published = (await upload(uploads[0].data).expect(201)).body.notice;
+      expect(published.fileBytes).toBeUndefined();
+      expect(published.files[0].size).toBe(bytes.length);
+      const publicPath = url + '/' + published._id + '/files/0';
+      expect((await request(app).get(publicPath).expect(200)).body).toEqual(
+        bytes,
+      );
+      await col('Notice').updateOne(
+        { _id: new Types.ObjectId(published._id) },
+        { $set: { expiresAt: past } },
+      );
+      await request(app).get(publicPath).expect(404);
       const publishClass = (classIds: Types.ObjectId[], classTarget = 'both') =>
         request(app)
           .post(url)
           .set('Authorization', token(staff))
           .send({
             ...scheduled,
+            uploads,
             title: 'Class event',
             intent: 'now',
             audience: 'classes',
@@ -255,6 +286,16 @@ it.skipIf(!process.env.RECORD_TEST_PORT)(
       await publishClass([]).expect(400);
       await publishClass([id()]).expect(400);
       const family = (await publishClass([a, b]).expect(201)).body.notice;
+      const file = (key: string, who: Types.ObjectId) =>
+        request(app)
+          .get(path + '/announcements/' + key + '/files/0')
+          .set('Authorization', token(who));
+      await request(app)
+        .get(url + '/' + family._id + '/files/0')
+        .expect(404);
+      await file(family._id, student).expect(200);
+      await file(family._id, parent).expect(200);
+      await file(family._id, staff).expect(404);
       expect(family.classNames).toHaveLength(2);
       await engagement(family._id).expect(200, {
         total: 2,
@@ -270,6 +311,7 @@ it.skipIf(!process.env.RECORD_TEST_PORT)(
         }),
       ).toBe(1);
       const other = (await publishClass([b]).expect(201)).body.notice;
+      await file(other._id, student).expect(404);
       await mark('announcements', other._id).expect(404);
       const guardians = (await publishClass([a], 'parents').expect(201)).body
         .notice;

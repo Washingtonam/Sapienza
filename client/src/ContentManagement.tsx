@@ -1,3 +1,4 @@
+import { NoticeFiles, encodeFiles } from './NoticeFiles';
 import { NoticeClasses } from './NoticeClasses';
 import { NoticeEngagement } from './NoticeEngagement';
 import {Link} from 'react-router-dom';
@@ -16,6 +17,8 @@ const anthemSections = [
 type EditorSection = ManagedPage['sections'][number];
 type SectionImageDraft = { source: 'library' | 'url' | 'upload'; url: string; file?: File };
 type NoticeDraft = {
+  existing?: NoticeRecord['files'];
+  pending?: File[];
   title: string;
   body: string;
   category: string;
@@ -96,7 +99,7 @@ export function ContentManagement({ user, settings, onSettingsChange, schoolLogo
     setError('');
     setMessage('');
     setNoticeDraft({
-      id: item._id, updatedAt: item.updatedAt, title: item.title, category: item.category,
+      id: item._id, existing:item.files, updatedAt: item.updatedAt, title: item.title, category: item.category,
       body: item.body, audience: item.audience, classIds:item.classIds, classTarget:item.classTarget, intent: item.status === 'draft' ? 'draft' : 'schedule',
       publishAt: item.status === 'draft' ? '' : watInput(item.publishAt),
       expiresAt: item.expiresAt ? watInput(item.expiresAt) : ''
@@ -195,9 +198,10 @@ export function ContentManagement({ user, settings, onSettingsChange, schoolLogo
     setError('');
     setMessage('');
     try {
-      const { id, publishAt, expiresAt, ...fields } = noticeDraft;
+      const { id, existing, pending, publishAt, expiresAt, ...fields } = noticeDraft;
       if (fields.audience === 'classes' && !fields.classIds?.length) throw new Error('Choose at least one class.');
       const result = await saveNotice({
+        uploads: pending ? await encodeFiles(pending) : undefined,
         ...fields,
         publishAt: fields.intent === 'schedule' ? new Date(publishAt + '+01:00').toISOString() : new Date().toISOString(),
         expiresAt: expiresAt ? new Date(expiresAt + '+01:00').toISOString() : undefined
@@ -464,6 +468,24 @@ export function ContentManagement({ user, settings, onSettingsChange, schoolLogo
           </select></label>
           {noticeDraft.intent === 'schedule' && <label>Publish at (WAT)<input type="datetime-local" value={noticeDraft.publishAt} onChange={(event) => setNoticeDraft({ ...noticeDraft, publishAt: event.target.value })} required /></label>}
           <label>Expires at (WAT, optional)<input type="datetime-local" value={noticeDraft.expiresAt} onChange={(event) => setNoticeDraft((current) => ({ ...current, expiresAt: event.target.value }))} /></label>
+          <div className="wide-field notice-upload">
+            <label>Attachments (optional)
+              <input type="file" multiple disabled={saving} accept=".pdf,.jpg,.jpeg,.png,.txt" onChange={event=>{
+                const files=Array.from(event.target.files ?? []);
+                event.target.value='';
+                if(!files.length)return;
+                if(files.length>3 || files.some(f=>!f.size || f.name.length>150 || !/\.(pdf|png|jpe?g|txt)$/i.test(f.name)) || files.reduce((n,f)=>n+f.size,0)>3*1024*1024){
+                  setError('Choose up to 3 non-empty PDF, JPEG, PNG or TXT files totalling 3 MB or less.');return;
+                }
+                setError('');
+                setNoticeDraft({...noticeDraft,pending:files});
+              }}/>
+            </label>
+            <small>PDF, JPEG, PNG or TXT · Up to 3 files, 3 MB total. A new selection replaces all attachments.</small>
+            {(noticeDraft.pending ?? noticeDraft.existing ?? []).map((file,i)=><div key={i}>{file.name} · {Math.ceil(file.size/1024)} KB</div>)}
+            {!!(noticeDraft.pending ?? noticeDraft.existing)?.length && <button type="button" disabled={saving} onClick={()=>setNoticeDraft({...noticeDraft,pending:[]})}>Remove all files</button>}
+            {noticeDraft.pending && <button type="button" disabled={saving} onClick={()=>setNoticeDraft({...noticeDraft,pending:undefined})}>Undo file changes</button>}
+          </div>
           <label className="wide-field">Message<textarea rows={6} value={noticeDraft.body} onChange={(event) => setNoticeDraft((current) => ({ ...current, body: event.target.value }))} required /></label>
         </div>
         <button className="save-content" type="submit" disabled={saving}>{saving ? 'Saving…' : noticeDraft.intent === 'draft' ? 'Save draft' : noticeDraft.intent === 'now' ? 'Publish now' : 'Schedule announcement'}</button>
@@ -475,6 +497,7 @@ export function ContentManagement({ user, settings, onSettingsChange, schoolLogo
           return <article key={notice._id} className="notice-item">
             <strong>{notice.title}</strong><span>{notice.category} · {notice.audience==='classes' ? (notice.classTarget==='both'?'Students and parents':notice.classTarget) + ' · ' + notice.classNames?.join(', ') : notice.audience}</span>
             <small>{state}{state !== 'Draft' && ' · ' + watLabel(notice.publishAt)}</small>
+            <NoticeFiles files={notice.files} id={notice._id} scope="manage"/>
             {notice.expiresAt && <small>Expires {watLabel(notice.expiresAt)}</small>}
             {state === 'Live' && <NoticeEngagement notice={notice} />}
             {(state === 'Draft' || state === 'Scheduled') && <button type="button" disabled={saving} onClick={() => editNotice(notice)}>{state === 'Draft' ? 'Edit draft' : 'Edit schedule'}</button>}

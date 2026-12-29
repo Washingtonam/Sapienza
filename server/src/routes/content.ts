@@ -1,3 +1,5 @@
+import {json} from 'express';
+import {uploads,downloadNotice} from '../services/notice-files.js';
 import { SchoolClass } from '../models/Class.js';
 import { SchoolYear } from '../models/SchoolYear.js';
 import { currentSchool, originalSchool } from '../config/school.js';
@@ -43,6 +45,13 @@ router.get('/notices', async (request, response, next) => {
     const now = new Date();
     response.json({ notices: await Notice.find(buildPublicNoticeQuery(now)).sort({ publishAt: -1 }).lean() });
   } catch (error) { next(error); }
+});
+
+router.get('/notices/:id/files/:index',async(req,res,next)=>{
+  try {await downloadNotice(res,buildPublicNoticeQuery(),String(req.params.id),String(req.params.index))}catch(error){next(error)}
+});
+router.get('/manage/notices/:id/files/:index',authenticate,requirePermission('content:manage'),async(req,res,next)=>{
+  try {await downloadNotice(res,{},String(req.params.id),String(req.params.index))}catch(error){next(error)}
 });
 
 router.get('/manage/notices', authenticate, requirePermission('content:manage'), async (_request, response, next) => {
@@ -173,6 +182,7 @@ router.get('/manage/notice-classes',authenticate,requirePermission('content:mana
 });
 
 const publication = noticeInput.extend({
+  uploads: uploads.optional(),
   classIds:z.array(z.string().regex(/^[a-f0-9]{24}$/)).default([]),
   classTarget:z.enum(['students','parents','both']).optional(),
   intent: z.enum(['draft', 'now', 'schedule']).optional(),
@@ -180,10 +190,10 @@ const publication = noticeInput.extend({
 });
 
 for (const method of ['post', 'put'] as const) {
-  router[method](method === 'post' ? '/notices' : '/notices/:id', authenticate, requirePermission('content:manage'), async (request: AuthenticatedRequest, response, next) => {
+  router[method](method === 'post' ? '/notices' : '/notices/:id', authenticate, requirePermission('content:manage'), json({type:'application/vnd.notice+json',limit:'5mb'}), async (request: AuthenticatedRequest, response, next) => {
     try {
-      const { intent, updatedAt, ...fields } = publication.parse(request.body);
-      const input={...fields,classNames:[] as string[]};
+      const { intent, updatedAt, uploads: attachments, ...fields } = publication.parse(request.body);
+      const input={...fields,...attachments,classNames:[] as string[]};
       if(input.audience==='classes'){
         const selected=new Set(input.classIds);
         const classes=(await activeClasses()).filter(c=>selected.has(String(c._id)));
@@ -222,8 +232,9 @@ for (const method of ['post', 'put'] as const) {
         response.status(409).json({ error: 'This notice changed or went live. Refresh before editing.' });
         return;
       }
-      await writeAuditLog({ request, actorId: request.user!.id, action: editing ? 'notice.updated' : 'notice.created', entityType: 'Notice', entityId: notice.id, after: notice.toObject() });
-      response.status(editing ? 200 : 201).json({ notice });
+      const {fileBytes, ...metadata}=notice.toObject();
+      await writeAuditLog({ request, actorId: request.user!.id, action: editing ? 'notice.updated' : 'notice.created', entityType: 'Notice', entityId: notice.id, after: metadata });
+      response.status(editing ? 200 : 201).json({ notice: metadata });
     } catch (error) { next(error); }
   });
 }

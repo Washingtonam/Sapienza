@@ -352,6 +352,7 @@ export type ManagedPage = {
 };
 
 export type NoticeRecord = {
+  files?: NoticeFile[];
   _id: string;
   title: string;
   body: string;
@@ -1082,7 +1083,7 @@ export function publicAlumniProfiles(graduationYear?: number) {
 
 export function publicContent() {
   return Promise.all([
-    request<{ notices: Array<{ title: string; body: string; category: string }> }>('/content/notices'),
+    request<{ notices: Array<{ _id:string; files?: NoticeFile[]; title: string; body: string; category: string }> }>('/content/notices'),
     request<{ media: Array<{ key: string; url: string; altText: string }> }>('/content/media')
   ]);
 }
@@ -1165,8 +1166,8 @@ export function saveManagedPage(page: Omit<ManagedPage, '_id'>) {
   return request<{ page: ManagedPage }>('/content/pages', { method: 'POST', body: JSON.stringify(page) });
 }
 
-export function saveNotice(input: { title: string; body: string; category: string; audience: NoticeRecord['audience']; classIds?: string[]; classTarget?: NoticeRecord['classTarget']; publishAt: string; expiresAt?: string; intent: 'draft' | 'now' | 'schedule'; updatedAt?: string }, id?: string) {
-  return request<{ notice: NoticeRecord }>(id ? '/content/notices/' + id : '/content/notices', { method: id ? 'PUT' : 'POST', body: JSON.stringify(input) });
+export function saveNotice(input: { uploads?:{name:string;data:string}[]; title: string; body: string; category: string; audience: NoticeRecord['audience']; classIds?: string[]; classTarget?: NoticeRecord['classTarget']; publishAt: string; expiresAt?: string; intent: 'draft' | 'now' | 'schedule'; updatedAt?: string }, id?: string) {
+  return request<{ notice: NoticeRecord }>(id ? '/content/notices/' + id : '/content/notices', { method: id ? 'PUT' : 'POST', headers: input.uploads ? {'Content-Type':'application/vnd.notice+json'} : {}, body: JSON.stringify(input) });
 }
 
 export function saveManagedMedia(media: { key: string; url: string; storageProvider: string; publicId?: string; altText: string; section?: string }) {
@@ -1399,6 +1400,7 @@ export const calendarPreview=(id:string)=>request<SchoolCalendarData & {token:st
 export const shareCalendar=(id:string,token:string,publish:boolean)=>request('/academics/calendar/publish/'+encodeURIComponent(id),{method:'POST',body:JSON.stringify({token,publish})});
 
 export type InboxItem = {
+  files?: NoticeFile[];
   id:string; source:'personal'|'announcements'; title:string; message:string;
   category:string; audience?:string; date:string; read:boolean;
 };
@@ -1450,3 +1452,15 @@ export function remindUnread(id: string, maximum: number) {
 
 export type NoticeClass = { _id: string; name: string; section?: string; arm?: string };
 export const getNoticeClasses = () => request<{classes:NoticeClass[]}>('/content/manage/notice-classes');
+
+export type NoticeFile = { name: string; size: number; mime: string };
+export async function downloadNoticeFile(scope: 'manage'|'inbox'|'public', id: string, index: number) {
+  const path = scope === 'inbox' ? '/operations/inbox/announcements' : scope === 'manage' ? '/content/manage/notices' : '/content/notices';
+  const token = localStorage.getItem('sapienza.token');
+  const office = localStorage.getItem('sapienza.officeMode');
+  const response = await fetch(API_URL + path + '/' + encodeURIComponent(id) + '/files/' + index, {
+    headers: scope === 'public' ? {} : { Authorization: 'Bearer ' + token, ...(office ? {'X-Office-Mode':office} : {}) }
+  });
+  if (!response.ok || response.headers.get('content-type')?.includes('text/html')) throw new Error('Download unavailable');
+  return response.blob();
+}

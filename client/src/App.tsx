@@ -1,3 +1,4 @@
+import { NoticeFiles } from './NoticeFiles';
 import {InboxBell, NotificationCentre} from './NotificationCentre';
 import { AcademicReminders } from './AcademicReminders';
 import {SchoolCalendar} from './SchoolCalendar';
@@ -51,7 +52,7 @@ import { activeRoles, permissionNames, roleNames } from './workspace-permissions
 import './academic.css';
 import './dashboard-attendance.css';
 
-type Notice = { title: string; body: string; category: string };
+type Notice = { _id:string; files?: import('./api').NoticeFile[]; title: string; body: string; category: string };
 const SchoolSettingsContext = createContext<SchoolSettings>({
   themePreset: 'sacred-ivory-emerald',
   schoolName: 'School Name',
@@ -87,7 +88,7 @@ function Landing({ user, settings }: { user: SessionUser | null; settings: Schoo
     ['Staff Portal', roles.some((role) => ['teacher', 'bursar', 'registrar', 'secretary', 'head_teacher', 'school_nurse', 'pta_executive'].includes(role)) ? homeFor(user!) : '/login'],
     ['Admin Portal', roles.some((role) => ['admin', 'super_admin'].includes(role)) ? '/admin' : '/login']
   ];
-  return <><section className="hero" style={heroImage ? { backgroundImage: `linear-gradient(90deg, rgba(244,241,233,.96), rgba(244,241,233,.2)), url(${heroImage})` } : undefined}><p className="eyebrow">{settings.schoolName}</p><h1>Learn with purpose.<br /><em>Live with faith.</em></h1><p className="intro">{settings.tagline}</p><div className="actions"><Link className="primary" to="/explore">Explore our school</Link><Link className="text-button" to="/admissions">Admissions <span>↗</span></Link></div></section><section id="portals" className="portal-strip portals"><div><small>PORTALS</small><h2>Choose the space that fits your role.</h2></div><div className="portal-links">{destinations.map(([label, path]) => <Link key={label} to={path}>{label} <span>→</span></Link>)}</div></section><section id="notices" className="portal-strip"><div><small>NOTICE BOARD</small><h2>What is happening at your school.</h2></div><div className="notice-list">{notices.length ? notices.slice(0, 3).map((notice) => <article key={notice.title}><small>{notice.category}</small><h3>{notice.title}</h3><p>{notice.body}</p></article>) : <p className="muted">New school announcements will appear here.</p>}</div></section></>;
+  return <><section className="hero" style={heroImage ? { backgroundImage: `linear-gradient(90deg, rgba(244,241,233,.96), rgba(244,241,233,.2)), url(${heroImage})` } : undefined}><p className="eyebrow">{settings.schoolName}</p><h1>Learn with purpose.<br /><em>Live with faith.</em></h1><p className="intro">{settings.tagline}</p><div className="actions"><Link className="primary" to="/explore">Explore our school</Link><Link className="text-button" to="/admissions">Admissions <span>↗</span></Link></div></section><section id="portals" className="portal-strip portals"><div><small>PORTALS</small><h2>Choose the space that fits your role.</h2></div><div className="portal-links">{destinations.map(([label, path]) => <Link key={label} to={path}>{label} <span>→</span></Link>)}</div></section><section id="notices" className="portal-strip"><div><small>NOTICE BOARD</small><h2>What is happening at your school.</h2></div><div className="notice-list">{notices.length ? notices.slice(0, 3).map((notice) => <article key={notice.title}><small>{notice.category}</small><h3>{notice.title}</h3><p>{notice.body}</p><NoticeFiles files={notice.files} id={notice._id} scope="public"/></article>) : <p className="muted">New school announcements will appear here.</p>}</div></section></>;
 }
 
 function AuthPage({ onAuthenticated }: { onAuthenticated: (user: SessionUser) => void }) {

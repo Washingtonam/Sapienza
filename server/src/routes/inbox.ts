@@ -1,3 +1,4 @@
+import { downloadNotice } from '../services/notice-files.js';
 import type { ClientSession } from 'mongoose';
 import { Student } from '../models/Student.js';
 import { StudentGuardian } from '../models/StudentGuardian.js';
@@ -149,6 +150,12 @@ function liveFilter(now: Date) {
     $or: [{ expiresAt: { $exists: false } }, { expiresAt: { $gt: now } }],
   };
 }
+router.get('/announcements/:id/files/:index', async(req:AuthenticatedRequest,res,next)=>{
+  try {
+    const {notices}=await scope(req);
+    await downloadNotice(res,notices,String(req.params.id),String(req.params.index));
+  }catch(error){next(error)}
+});
 const id = z.string().regex(/^[0-9a-f]{24}$/);
 router.get(
   '/engagement/:id',
@@ -356,7 +363,7 @@ router.get('/', async (req: AuthenticatedRequest, res, next) => {
               cursor('publishAt'),
             ],
           })
-            .select('title body category audience publishAt')
+            .select('title body category audience publishAt files')
             .sort({ publishAt: -1, _id: -1 })
             .limit(limit + 1)
             .lean(),
@@ -379,6 +386,7 @@ router.get('/', async (req: AuthenticatedRequest, res, next) => {
         message: n.body,
         category: n.category,
         audience: n.audience,
+        files:n.files,
         date: n.publishAt,
         read: read.has(String(n._id)),
       })),

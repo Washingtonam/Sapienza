@@ -418,3 +418,9 @@ In Content management → Notices → View engagement, content managers can conf
 ### Class announcements
 
 Under Content management → Notices, choose Selected classes and specify students, parents or both. Search by class or section and select one or more classes from the active session. Saved notices retain the selected class IDs. Inbox visibility, engagement and reminders follow current active enrolment, linked guardians and account roles. A parent linked to several selected students receives one announcement. Class notices never appear on the public board. Review scheduled notices before moving students to a new session.
+
+### Announcement attachments
+
+Select up to three PDF, JPEG, PNG or UTF-8 text files (3 MiB combined) in the notice editor. Select all desired files together. Replacing or clearing attachments takes effect when the draft or pending schedule is saved. Leaving the selection unchanged preserves stored files.
+
+File bytes live in the school's MongoDB notice document. Lists and audit entries contain metadata only. Each download checks the current notice audience and publication window. Content managers can also download from the editor, including drafts and expired notices. Public attachments are accessible to anyone during publication. Previously downloaded copies cannot be revoked. Format and size checks do not scan for malware. Only attach trusted files.

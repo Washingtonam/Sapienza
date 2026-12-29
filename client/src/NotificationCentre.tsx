@@ -1,3 +1,4 @@
+import { NoticeFiles } from './NoticeFiles';
 import {DeliveryHistory} from './DeliveryHistory';
 import {AlertPreferences} from './AlertPreferences';
 import { useEffect, useState } from 'react';
@@ -281,6 +282,7 @@ export function NotificationCentre({
           </div>
           <h3>{i.title}</h3>
           <p>{i.message}</p>
+          <NoticeFiles files={i.files} id={i.id} scope="inbox"/>
           <div className="alert-options">
             {i.source === 'personal' && (
               <AlertAction type={i.category} roles={roles} records={records} />

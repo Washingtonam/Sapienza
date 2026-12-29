@@ -88,3 +88,4 @@
 .notice-editor .notice-classes label{display:flex;align-items:center;gap:8px;flex-direction:row;padding:9px 4px;cursor:pointer}
 .notice-editor .notice-classes input[type=checkbox]{width:18px;height:18px;accent-color:#17573e}
 .notice-classes small button{padding:6px 9px}
+.notice-upload{min-width:0;overflow-wrap:anywhere;display:grid;gap:8px}.notice-upload label,.notice-upload input{min-width:0;width:100%}.notice-upload button{justify-self:start}
