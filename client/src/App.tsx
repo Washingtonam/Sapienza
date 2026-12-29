@@ -1,3 +1,4 @@
+import { AcademicReminders } from './AcademicReminders';
 import {SchoolCalendar} from './SchoolCalendar';
 import {PublishedTimetable} from './PublishedTimetable';
 import { Remittances } from './Remittances';
@@ -327,6 +328,7 @@ function AuthenticatedLayout({ user, schoolLogo }: { user: SessionUser; schoolLo
       <fieldset className="portal-workspace-controls" disabled={Boolean(user.officeMode)}>
         {user.officeMode && <legend>Read-only office preview</legend>}
         {admin && location.state?.setup && <Link className="guide-return" to="/admin/setup">← Return to school setup</Link>}
+        {['/admin','/student','/staff','/bursar','/registrar','/family/welfare'].includes(location.pathname.replace(/\/+$/, '')) && <AcademicReminders key={user.id+location.pathname} />}
         <Outlet />
       </fieldset>
     </section>

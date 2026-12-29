@@ -368,3 +368,9 @@ Weekly timetable in the teacher, student and parent portals lists published sche
 Select a planned or active session in Academic Setup. Save the calendar planner, expand Publish school calendar, preview the saved dates and publish. Resumption and closing dates come from term boundaries. School events may coincide with other entries and do not subtract teaching days. Confirm local holidays before sharing.
 
 The signed-in School calendar page shows only published snapshots for this school’s active and planned sessions. Later edits require republishing. Withdrawal hides the session calendar without deleting term records. Publication requires academics:manage and is audited. Existing academic and finance workflows still use saved term dates. The calendar does not cancel weekly lessons or change attendance records.
+
+### Phase 6M — Dashboard reminders
+
+The administrator, registrar, bursar, staff, student and family dashboards use the school’s published calendars. The two nearest entries appear first. Expand the list for additional dates. Each entry opens the corresponding session and day in School calendar.
+
+Reminders include ongoing events through their last day and events starting within 14 days, inclusive, based on Africa/Lagos. The dashboard refreshes published calendars on opening, on returning to a visible tab and about every five minutes while visible. The panel disappears when no reminders are due. These are in-app reminders only.

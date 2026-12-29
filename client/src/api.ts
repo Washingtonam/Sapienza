@@ -1390,7 +1390,7 @@ export function publishTimetable(term:string, revision:number, publish:boolean) 
 }
 
 export type SchoolDate = Omit<CalendarEvent,'kind'> & {kind:CalendarEvent['kind']|'Resumption'|'Term ends';term:string;order:number};
-export type SchoolCalendarData = {name:string;items:SchoolDate[];publishedAt?:string};
+export type SchoolCalendarData = {_id?:string;name:string;items:SchoolDate[];publishedAt?:string};
 export const schoolCalendars=()=>request<{calendars:SchoolCalendarData[]}>('/academics/calendar/published');
 export const calendarPreview=(id:string)=>request<SchoolCalendarData & {token:string}>('/academics/calendar/preview/'+encodeURIComponent(id));
 export const shareCalendar=(id:string,token:string,publish:boolean)=>request('/academics/calendar/publish/'+encodeURIComponent(id),{method:'POST',body:JSON.stringify({token,publish})});

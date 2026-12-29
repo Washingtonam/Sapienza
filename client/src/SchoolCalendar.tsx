@@ -1,3 +1,4 @@
+import { useSearchParams } from 'react-router-dom';
 import { useState, useEffect } from 'react';
 import {
   calendarPreview,
@@ -121,6 +122,9 @@ export function CalendarSharing({ year }: { year: string }) {
 }
 
 export function SchoolCalendar() {
+  const [params] = useSearchParams();
+  const session = params.get('session');
+  const requested = params.get('date') ?? '';
   const [data, set] = useState<SchoolCalendarData[]>();
   const [index, select] = useState(0);
   const [error, fail] = useState(false);
@@ -129,7 +133,15 @@ export function SchoolCalendar() {
     let active = true;
     schoolCalendars()
       .then((r) => {
-        if (active) set(r.calendars);
+        if (active) {
+          set(r.calendars);
+          select(
+            Math.max(
+              0,
+              r.calendars.findIndex((c) => (c._id ?? c.name) === session),
+            ),
+          );
+        }
       })
       .catch(() => {
         if (active) fail(true);
@@ -137,7 +149,7 @@ export function SchoolCalendar() {
     return () => {
       active = false;
     };
-  }, [refresh]);
+  }, [refresh, session]);
   return (
     <section className="sc-page">
       <div className="sc-tools">
@@ -173,7 +185,17 @@ export function SchoolCalendar() {
       ) : !data ? (
         <p>Loading dates…</p>
       ) : data[index] ? (
-        <Agenda key={index} items={data[index].items} />
+        <Agenda
+          key={index + requested}
+          items={data[index].items}
+          initialDay={
+            (data[index]._id ?? data[index].name) === session &&
+            /^\d{4}-\d{2}-\d{2}$/.test(requested) &&
+            data[index].items.some((e) => covers(e, requested))
+              ? requested
+              : ''
+          }
+        />
       ) : (
         <p>No school calendar has been published yet.</p>
       )}
@@ -181,18 +203,26 @@ export function SchoolCalendar() {
   );
 }
 
-function Agenda({ items }: { items: SchoolDate[] }) {
+function Agenda({
+  items,
+  initialDay,
+}: {
+  items: SchoolDate[];
+  initialDay: string;
+}) {
   const now = today();
   const first = items.find((e) => e.end >= now) ?? items[0];
   const [month, move] = useState(
-    (first && covers(first, now) ? now : (first?.start ?? now)).slice(0, 7),
+    (
+      initialDay || (first && covers(first, now) ? now : (first?.start ?? now))
+    ).slice(0, 7),
   );
   const [term, filter] = useState('');
   const [kind, choose] = useState('');
   const [scope, view] = useState(
     items.some((e) => e.end >= now) ? 'Upcoming' : 'All dates',
   );
-  const [day, pick] = useState('');
+  const [day, pick] = useState(initialDay);
   const cursor = new Date(month + '-01');
   const offset = (cursor.getUTCDay() + 6) % 7;
   const count = new Date(
