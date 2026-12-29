@@ -73,4 +73,8 @@
 .managed-media-item small{font-size:11px;letter-spacing:0;color:#426057;text-transform:none}
 .content-manager .muted{color:#426057;line-height:1.5}
 @media(max-width:800px){.content-manager-layout,.media-layout{grid-template-columns:1fr}.managed-list{grid-template-columns:repeat(2,minmax(0,1fr))}.managed-list-title,.managed-list>.muted{grid-column:1/-1}}
-@media(max-width:520px){.content-manager-heading{align-items:start;flex-direction:column}.managed-list{grid-template-columns:1fr}.editor-fields,.school-logo-fields{grid-template-columns:1fr}.wide-field{grid-column:auto}.editable-section{padding:16px 12px}.remove-section{right:8px}.media-editor{width:100%}.school-logo-heading{align-items:flex-start}}
+@media(max-width:520px){.content-manager-heading{align-items:start;flex-direction:column}.managed-list{grid-template-columns:1fr}.editor-fields,.school-logo-fields{grid-template-columns:1fr}.wide-field{grid-column:auto}.editable-section{padding:16px 12px}.remove-section{right:8px}.media-editor{width:100%}.school-logo-heading{align-items:flex-start}}.notice-layout .notice-list{min-width:0;max-height:75vh;overflow:auto}
+.notice-item button{justify-self:start;padding:8px 12px}
+.notice-item strong{overflow-wrap:anywhere}
+.notice-editor .editor-fields label,.notice-editor input{min-width:0;max-width:100%}
+@media(max-width:800px){.notice-layout .notice-list{max-height:none}}

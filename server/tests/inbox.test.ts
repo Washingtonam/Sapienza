@@ -24,8 +24,8 @@ it.skipIf(!process.env.RECORD_TEST_PORT)(
         teacherRole = id();
       await col('Role').insertMany([
         { _id: studentRole, name: 'student' },
-        { _id: parentRole, name: 'parent' },
-        { _id: teacherRole, name: 'teacher' },
+        { _id: parentRole, name: 'parent', permissions: [] },
+        { _id: teacherRole, name: 'teacher', permissions: ['content:manage'] },
       ]);
       await col('User').insertMany(
         [
@@ -131,6 +131,45 @@ it.skipIf(!process.env.RECORD_TEST_PORT)(
       await mark('all').expect(200);
       expect((await get(student, { tab: 'count' })).body.unread).toBe(0);
       expect((await get(parent, { tab: 'count' })).body.unread).toBe(24);
+      const url = '/api/content/notices';
+      const scheduled = {
+        ...notice,
+        intent: 'schedule',
+        publishAt: new Date(Date.now() + 3600000),
+        audience: 'parents',
+      };
+      await request(app)
+        .post(url)
+        .set('Authorization', token(parent))
+        .send(scheduled)
+        .expect(403);
+      await request(app)
+        .post(url)
+        .set('Authorization', token(staff))
+        .send({ ...scheduled, publishAt: past })
+        .expect(400);
+      const saved = (
+        await request(app)
+          .post(url)
+          .set('Authorization', token(staff))
+          .send(scheduled)
+          .expect(201)
+      ).body.notice;
+      expect((await get(parent, { tab: 'count' })).body.unread).toBe(24);
+      const change = (updatedAt: string, intent: string) =>
+        request(app)
+          .put(url + '/' + saved._id)
+          .set('Authorization', token(staff))
+          .send({ ...scheduled, updatedAt, intent });
+      const draft = (await change(saved.updatedAt, 'draft').expect(200)).body
+        .notice;
+      expect(draft.status).toBe('draft');
+      await change(saved.updatedAt, 'now').expect(409);
+      const live = (await change(draft.updatedAt, 'now').expect(200)).body
+        .notice;
+      expect((await get(parent, { tab: 'count' })).body.unread).toBe(25);
+      expect((await get(student, { tab: 'count' })).body.unread).toBe(0);
+      await change(live.updatedAt, 'draft').expect(409);
     } finally {
       await mongoose.connection.dropDatabase();
       await mongoose.disconnect();

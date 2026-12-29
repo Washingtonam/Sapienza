@@ -402,3 +402,7 @@ An alert is delivered only when the school allows the category, the recipient is
 In Notifications → Delivery history, accounts with users:manage can review the latest 50 automatic in-app batches from the last 30 days or filter to failures. Tracking starts at deployment for assignments, reports, payments and timetable changes. Counts refer to inboxes targeted successfully in the last attempt. They do not measure reads. Attendance, announcements, SMS and email use separate workflows.
 
 Failed writes may be partial. Retry within 24 hours after checking the event is still current. A retry rechecks eligibility and preferences and uses the original per-recipient deduplication keys. If the original audience was resolved, retries cannot expand it. The source event itself is never repeated. History is best effort during database outages. An interrupted process can leave a batch marked Sending.
+
+### Scheduled announcements
+
+Under Content management → Notices, users with content:manage can save a draft, publish immediately or schedule a notice. Dates use Nigerian WAT (UTC+1). Edit schedule → Save as draft cancels a pending publication. Live notices cannot be changed through this editor. The public board and inbox evaluate the audience, publication time and optional expiry on each fetch. Open pages may need refreshing. No background job or external messaging service is required.

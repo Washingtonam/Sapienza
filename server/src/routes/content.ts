@@ -162,15 +162,47 @@ router.get('/alumni/profiles', async (request, response, next) => {
   } catch (error) { next(error); }
 });
 
-router.post('/notices', authenticate, requirePermission('content:manage'), async (request: AuthenticatedRequest, response, next) => {
-  try {
-    const input = noticeInput.parse(request.body);
-    if (input.expiresAt && input.expiresAt <= input.publishAt) { response.status(400).json({ error: 'Notice expiry must be after publication' }); return; }
-    const notice = await Notice.create({ ...input, createdBy: request.user!.id });
-    await writeAuditLog({ request, actorId: request.user!.id, action: 'notice.created', entityType: 'Notice', entityId: notice.id, after: notice.toObject() });
-    response.status(201).json({ notice });
-  } catch (error) { next(error); }
+const publication = noticeInput.extend({
+  intent: z.enum(['draft', 'now', 'schedule']).optional(),
+  updatedAt: z.string().datetime().optional()
 });
+
+for (const method of ['post', 'put'] as const) {
+  router[method](method === 'post' ? '/notices' : '/notices/:id', authenticate, requirePermission('content:manage'), async (request: AuthenticatedRequest, response, next) => {
+    try {
+      const { intent, updatedAt, ...input } = publication.parse(request.body);
+      const now = new Date();
+      if (intent) {
+        input.status = intent === 'draft' ? 'draft' : 'published';
+        if (intent !== 'schedule') input.publishAt = now;
+        else if (input.publishAt <= now) {
+          response.status(400).json({ error: 'Choose a future publication time in WAT.' });
+          return;
+        }
+      }
+      if (input.expiresAt && input.expiresAt <= input.publishAt) {
+        response.status(400).json({ error: 'Notice expiry must be after publication' });
+        return;
+      }
+      const editing = method === 'put';
+      if (editing && (!updatedAt || !intent || !/^[a-f\d]{24}$/i.test(String(request.params.id)))) {
+        response.status(400).json({ error: 'Invalid notice revision' });
+        return;
+      }
+      const notice = editing ? await Notice.findOneAndUpdate({
+        _id: request.params.id, updatedAt: new Date(updatedAt!),
+        $or: [{ status: 'draft' }, { status: 'published', publishAt: { $gt: now } }]
+      }, { $set: input, ...(!input.expiresAt && { $unset: { expiresAt: 1 } }) }, { new: true, runValidators: true })
+        : await Notice.create({ ...input, createdBy: request.user!.id });
+      if (!notice) {
+        response.status(409).json({ error: 'This notice changed or went live. Refresh before editing.' });
+        return;
+      }
+      await writeAuditLog({ request, actorId: request.user!.id, action: editing ? 'notice.updated' : 'notice.created', entityType: 'Notice', entityId: notice.id, after: notice.toObject() });
+      response.status(editing ? 200 : 201).json({ notice });
+    } catch (error) { next(error); }
+  });
+}
 
 router.post('/pages', authenticate, requirePermission('content:manage'), async (request: AuthenticatedRequest, response, next) => {
   try {

@@ -1162,8 +1162,8 @@ export function saveManagedPage(page: Omit<ManagedPage, '_id'>) {
   return request<{ page: ManagedPage }>('/content/pages', { method: 'POST', body: JSON.stringify(page) });
 }
 
-export function saveNotice(input: { title: string; body: string; category: string; audience: NoticeRecord['audience']; publishAt: string; expiresAt?: string; status: NoticeRecord['status'] }) {
-  return request<{ notice: NoticeRecord }>('/content/notices', { method: 'POST', body: JSON.stringify(input) });
+export function saveNotice(input: { title: string; body: string; category: string; audience: NoticeRecord['audience']; publishAt: string; expiresAt?: string; intent: 'draft' | 'now' | 'schedule'; updatedAt?: string }, id?: string) {
+  return request<{ notice: NoticeRecord }>(id ? '/content/notices/' + id : '/content/notices', { method: id ? 'PUT' : 'POST', body: JSON.stringify(input) });
 }
 
 export function saveManagedMedia(media: { key: string; url: string; storageProvider: string; publicId?: string; altText: string; section?: string }) {

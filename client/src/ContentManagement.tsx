@@ -20,11 +20,27 @@ type NoticeDraft = {
   audience: NoticeRecord['audience'];
   publishAt: string;
   expiresAt: string;
-  status: NoticeRecord['status'];
+  intent: 'draft' | 'now' | 'schedule';
+  id?: string;
+  updatedAt?: string;
 };
 
 function blankPage(): Omit<ManagedPage, '_id'> {
   return { slug: '', title: '', status: 'draft', sections: [] };
+}
+
+// Nigerian WAT is UTC+1 throughout the year, independent of the editor's device.
+function watInput(value: string) {
+  return new Date(Date.parse(value) + 3600000).toISOString().slice(0, 16);
+}
+function watLabel(value: string) {
+  return new Date(value).toLocaleString('en-GB', { timeZone: 'Africa/Lagos', dateStyle: 'medium', timeStyle: 'short' }) + ' WAT';
+}
+function noticeState(item: NoticeRecord, now: number) {
+  if (item.status === 'draft') return 'Draft';
+  if (item.status === 'archived') return 'Archived';
+  if (Date.parse(item.publishAt) > now) return 'Scheduled';
+  return item.expiresAt && Date.parse(item.expiresAt) <= now ? 'Expired' : 'Live';
 }
 
 function blankNotice(): NoticeDraft {
@@ -33,9 +49,9 @@ function blankNotice(): NoticeDraft {
     body: '',
     category: 'General',
     audience: 'public',
-    publishAt: new Date().toISOString().slice(0, 16),
+    publishAt: '',
     expiresAt: '',
-    status: 'draft'
+    intent: 'draft'
   };
 }
 
@@ -65,6 +81,24 @@ export function ContentManagement({ user, settings, onSettingsChange, schoolLogo
     tagline: settings.tagline
   });
   const [brandingDirty, setBrandingDirty] = useState(false);
+  const [clock, setClock] = useState(Date.now);
+  useEffect(() => {
+    if (tab !== 'notices') return;
+    setClock(Date.now());
+    const timer = window.setInterval(() => setClock(Date.now()), 15000);
+    return () => window.clearInterval(timer);
+  }, [tab]);
+  function editNotice(item: NoticeRecord) {
+    setError('');
+    setMessage('');
+    setNoticeDraft({
+      id: item._id, updatedAt: item.updatedAt, title: item.title, category: item.category,
+      body: item.body, audience: item.audience, intent: item.status === 'draft' ? 'draft' : 'schedule',
+      publishAt: item.status === 'draft' ? '' : watInput(item.publishAt),
+      expiresAt: item.expiresAt ? watInput(item.expiresAt) : ''
+    });
+    document.querySelector('.notice-editor')?.scrollIntoView({ block: 'center' });
+  }
   const [noticeDraft, setNoticeDraft] = useState<NoticeDraft>(blankNotice());
   const [brandingMessage, setBrandingMessage] = useState('');
   const [error, setError] = useState('');
@@ -157,15 +191,17 @@ export function ContentManagement({ user, settings, onSettingsChange, schoolLogo
     setError('');
     setMessage('');
     try {
-      const payload = {
-        ...noticeDraft,
-        publishAt: new Date(noticeDraft.publishAt).toISOString(),
-        expiresAt: noticeDraft.expiresAt ? new Date(noticeDraft.expiresAt).toISOString() : undefined
-      };
-      const result = await saveNotice(payload);
+      const { id, publishAt, expiresAt, ...fields } = noticeDraft;
+      const result = await saveNotice({
+        ...fields,
+        publishAt: fields.intent === 'schedule' ? new Date(publishAt + '+01:00').toISOString() : new Date().toISOString(),
+        expiresAt: expiresAt ? new Date(expiresAt + '+01:00').toISOString() : undefined
+      }, id);
+      setClock(Date.now());
       setNotices((current) => [result.notice, ...current.filter((notice) => notice._id !== result.notice._id)].sort((left, right) => new Date(right.publishAt).getTime() - new Date(left.publishAt).getTime()));
       setNoticeDraft(blankNotice());
-      setMessage('Notice saved. It is now available through the public notice board when published.');
+      setMessage(fields.intent === 'schedule' ? 'Scheduled for ' + watLabel(result.notice.publishAt) + ' · ' + result.notice.audience
+        : fields.intent === 'draft' ? 'Draft saved. This announcement is private.' : 'Published · ' + result.notice.audience);
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : 'Unable to save notice');
     } finally {
@@ -407,22 +443,32 @@ export function ContentManagement({ user, settings, onSettingsChange, schoolLogo
       </form>
     </div> : tab === 'notices' && canManageContent ? <div className="content-manager-layout notice-layout">
       <form className="content-editor notice-editor" onSubmit={submitNotice}>
-        <div><small>NOTICE BOARD</small><h3>Create a school announcement</h3><p>Schedule updates for families, students, staff, or alumni. Only public published notices appear on the landing page.</p></div>
+        <div><small>NOTICE BOARD</small><h3>{noticeDraft.id ? 'Edit announcement' : 'Create a school announcement'}</h3><p>All times use Nigerian time (WAT). Scheduled notices appear automatically for the selected audience. Save a scheduled notice as a draft to cancel publication.</p></div>
         <div className="editor-fields">
           <label>Notice title<input value={noticeDraft.title} onChange={(event) => setNoticeDraft((current) => ({ ...current, title: event.target.value }))} required /></label>
           <label>Category<input value={noticeDraft.category} onChange={(event) => setNoticeDraft((current) => ({ ...current, category: event.target.value }))} required /></label>
           <label>Audience<select value={noticeDraft.audience} onChange={(event) => setNoticeDraft((current) => ({ ...current, audience: event.target.value as NoticeRecord['audience'] }))}><option value="public">Public</option><option value="students">Students</option><option value="parents">Parents</option><option value="staff">Staff</option><option value="alumni">Alumni</option></select></label>
-          <label>Status<select value={noticeDraft.status} onChange={(event) => setNoticeDraft((current) => ({ ...current, status: event.target.value as NoticeRecord['status'] }))}><option value="draft">Draft</option><option value="published">Published</option><option value="archived">Archived</option></select></label>
-          <label>Publish date<input type="datetime-local" value={noticeDraft.publishAt} onChange={(event) => setNoticeDraft((current) => ({ ...current, publishAt: event.target.value }))} required /></label>
-          <label>Expiry date (optional)<input type="datetime-local" value={noticeDraft.expiresAt} onChange={(event) => setNoticeDraft((current) => ({ ...current, expiresAt: event.target.value }))} /></label>
+          <label>Publication<select value={noticeDraft.intent} onChange={(event) => setNoticeDraft({ ...noticeDraft, intent: event.target.value as NoticeDraft['intent'] })}>
+            <option value="draft">Save as draft</option><option value="now">Publish now</option><option value="schedule">Schedule for later</option>
+          </select></label>
+          {noticeDraft.intent === 'schedule' && <label>Publish at (WAT)<input type="datetime-local" value={noticeDraft.publishAt} onChange={(event) => setNoticeDraft({ ...noticeDraft, publishAt: event.target.value })} required /></label>}
+          <label>Expires at (WAT, optional)<input type="datetime-local" value={noticeDraft.expiresAt} onChange={(event) => setNoticeDraft((current) => ({ ...current, expiresAt: event.target.value }))} /></label>
           <label className="wide-field">Message<textarea rows={6} value={noticeDraft.body} onChange={(event) => setNoticeDraft((current) => ({ ...current, body: event.target.value }))} required /></label>
         </div>
-        <button className="save-content" type="submit" disabled={saving}>{saving ? 'Saving...' : 'Save notice'}</button>
+        <button className="save-content" type="submit" disabled={saving}>{saving ? 'Saving…' : noticeDraft.intent === 'draft' ? 'Save draft' : noticeDraft.intent === 'now' ? 'Publish now' : 'Schedule announcement'}</button>
       </form>
-      <aside className="managed-list notice-list" aria-label="Saved notices">
-        <div className="managed-list-title"><strong>Latest notices</strong><button type="button" onClick={() => setNoticeDraft(blankNotice())}>Clear draft</button></div>
-        {notices.length ? notices.map((notice) => <article key={notice._id} className="notice-item"><strong>{notice.title}</strong><span>{notice.category} · {notice.audience}</span><small>{notice.status} · {new Date(notice.publishAt).toLocaleString()}</small></article>) : <p className="muted">No notices have been published yet.</p>}
-      </aside>
+      <section className="managed-list notice-list" aria-label="Saved notices">
+        <div className="managed-list-title"><strong>Saved notices</strong><button type="button" disabled={saving} onClick={() => setNoticeDraft(blankNotice())}>New notice</button></div>
+        {notices.length ? notices.map((notice) => {
+          const state = noticeState(notice, clock);
+          return <article key={notice._id} className="notice-item">
+            <strong>{notice.title}</strong><span>{notice.category} · {notice.audience}</span>
+            <small>{state}{state !== 'Draft' && ' · ' + watLabel(notice.publishAt)}</small>
+            {notice.expiresAt && <small>Expires {watLabel(notice.expiresAt)}</small>}
+            {(state === 'Draft' || state === 'Scheduled') && <button type="button" disabled={saving} onClick={() => editNotice(notice)}>{state === 'Draft' ? 'Edit draft' : 'Edit schedule'}</button>}
+          </article>;
+        }) : <p className="muted">No notices saved yet.</p>}
+      </section>
     </div> : tab === 'media' && canManageMedia ? <div className="content-manager-layout media-layout">
       <form className="content-editor media-editor" onSubmit={submitMedia}>
         <div><small>IMAGE LIBRARY</small><h3>Add or replace a school image</h3><p>The image key is a reference name used by page sections. Add an image here, then choose it in the section image list.</p></div>
