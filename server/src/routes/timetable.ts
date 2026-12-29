@@ -1,3 +1,4 @@
+import { timetableAlert } from '../services/school-alerts.js';
 import { Student } from '../models/Student.js';
 import { StudentGuardian } from '../models/StudentGuardian.js';
 import { Router } from 'express';
@@ -339,6 +340,7 @@ router.post(
           throw new Conflict('Select an active or planned session.');
         if (!table || table.revision !== revision) throw new Conflict(stale);
         const lessons = table.slots.filter((s) => s.assignmentId);
+        const previous = table.published.map(s => s.toObject());
         table.published.splice(0);
         if (publish) {
           if (!lessons.length)
@@ -416,9 +418,10 @@ router.post(
           ],
           { session },
         );
-        return table;
+        return {table,previous,termName:term!.name};
       });
-      res.json(result);
+      await timetableAlert(termId+':'+result.table.revision,result.termName,result.previous,result.table.published);
+      res.json(result.table);
     } catch (e) {
       if (e instanceof Conflict) {
         res.status(409).json({ error: e.message });

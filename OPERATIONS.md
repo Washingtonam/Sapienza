@@ -380,3 +380,13 @@ Reminders include ongoing events through their last day and events starting with
 Open the header bell or Notifications. Personal alerts are addressed to the signed-in user. Announcements include published public notices and notices for the user's current school roles. Scheduled, expired, draft and archived notices are excluded. History loads in pages of 20. The bell refreshes every minute while visible and when the tab becomes visible. Use Refresh to reload the inbox.
 
 Read status is private to each recipient. Mark all as read covers all eligible messages, including earlier pages and other filters. Office previews do not expose the inbox. Users with content:manage can open Manage announcements to use the existing notice editor. No email or SMS is triggered by viewing or marking items.
+
+### Phase 6O — Automatic inbox alerts
+
+New published assignments notify active students in the class and linked parents. Report card publication notifies the student and linked parents once per report card. Messages omit scores and comments. Result clearance still applies. Fee alerts follow successful invoice updates for approved offline payments, recorded profile payments and successful gateway confirmations. Pending and rejected payments generate no confirmation.
+
+Timetable publication, changes and withdrawal notify affected classes, linked parents and teachers. The comparison uses published lessons only. Draft edits, availability blocks and unchanged lessons do not generate messages. A recipient linked to several affected students gets one alert per change.
+
+Attendance follows the school's existing absence notification policy. With in-app delivery enabled, both class roll calls and individual daily absence records use the same two-consecutive-absence threshold and streak deduplication for linked guardians, class teachers and schoolwide record staff. Subject attendance is excluded. No new SMS or email channels are enabled.
+
+New alerts are generated after the underlying write succeeds. Delivery is best effort. Check server logs for “In-app school alert failed” if an alert is missing. There is no automatic retry or historical backfill. Avoid resubmitting payments to trigger notifications.

@@ -112,3 +112,4 @@
     padding: 14px;
   }
 }
+.inbox-centre .alert-options { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; }

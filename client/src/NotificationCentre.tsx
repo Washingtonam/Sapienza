@@ -84,7 +84,57 @@ function notify(unread: number) {
   window.dispatchEvent(new CustomEvent(changed, { detail: unread }));
 }
 
-export function NotificationCentre({ manage }: { manage: boolean }) {
+function AlertAction({
+  type,
+  roles,
+  records,
+}: {
+  type: string;
+  roles: string[];
+  records: boolean;
+}) {
+  const student = roles.includes('student');
+  const parent = roles.includes('parent');
+  if (type === 'payment.confirmed' && (student || parent))
+    return (
+      <Link to={student ? '/student/fees' : '/family/fees'}>View fees →</Link>
+    );
+  if (type === 'assignment.published' && student)
+    return <Link to="/student/assignments">View assignments →</Link>;
+  if (type === 'results.published' && student)
+    return <Link to="/student/records">View academic records →</Link>;
+  if (
+    ['timetable.published', 'timetable.updated'].includes(type) &&
+    (student || parent || roles.includes('teacher'))
+  )
+    return <Link to="/timetable">View timetable →</Link>;
+  if (type === 'attendance.absence_alert' && records) {
+    if (roles.some((r) => ['admin', 'super_admin'].includes(r)))
+      return <Link to="/admin/attendance">Review attendance →</Link>;
+    if (
+      roles.some((r) =>
+        [
+          'teacher',
+          'head_teacher',
+          'secretary',
+          'school_nurse',
+          'pta_executive',
+        ].includes(r),
+      )
+    )
+      return <Link to="/staff/attendance-command">Review attendance →</Link>;
+  }
+  return null;
+}
+export function NotificationCentre({
+  manage,
+  roles,
+  records,
+}: {
+  manage: boolean;
+  roles: string[];
+  records: boolean;
+}) {
   const [tab, select] = useState<InboxTab>('all');
   const [items, set] = useState<InboxItem[]>([]);
   const [more, next] = useState(false);
@@ -225,11 +275,16 @@ export function NotificationCentre({ manage }: { manage: boolean }) {
           </div>
           <h3>{i.title}</h3>
           <p>{i.message}</p>
-          {!i.read && (
-            <button disabled={busy} onClick={() => mark(i)}>
-              Mark as read
-            </button>
-          )}
+          <div className="alert-options">
+            {i.source === 'personal' && (
+              <AlertAction type={i.category} roles={roles} records={records} />
+            )}
+            {!i.read && (
+              <button disabled={busy} onClick={() => mark(i)}>
+                Mark as read
+              </button>
+            )}
+          </div>
         </article>
       ))}
       {busy ? (

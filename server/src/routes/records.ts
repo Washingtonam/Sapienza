@@ -1,3 +1,4 @@
+import { afterSave, assignmentAlert, resultAlert } from '../services/school-alerts.js';
 import { attendanceInsights } from '../services/attendance-insights.js';
 import { SchoolYear } from '../models/SchoolYear.js';
 import { SchoolSettings } from '../models/SchoolSettings.js';
@@ -66,6 +67,7 @@ async function teacherCanAccessClass(userId: string, classId: string) {
 }
 
 async function deliverAbsenceNotifications(input: {
+  inAppOnly?: boolean;
   classTeacherId?: string;
   entries: Array<{ studentId: string; status: string }>;
   date: Date;
@@ -125,8 +127,8 @@ async function deliverAbsenceNotifications(input: {
     for (const recipient of recipientsForStudent(alert.studentId)) {
       const channels = [
         ...(policy.channels?.inApp ? ['in_app' as const] : []),
-        ...(policy.channels?.email ? ['email' as const] : []),
-        ...(policy.channels?.sms ? ['sms' as const] : [])
+        ...(!input.inAppOnly && policy.channels?.email ? ['email' as const] : []),
+        ...(!input.inAppOnly && policy.channels?.sms ? ['sms' as const] : [])
       ];
       for (const channel of channels) {
         const dedupeKey = absenceNotificationDedupeKey(alert.studentId, alert.startDate, recipient.id, channel);
@@ -410,7 +412,7 @@ router.post('/attendance', requirePermission('records:manage'), async (request: 
     const input = attendanceInput.parse(request.body);
     const [student, schoolClass] = await Promise.all([
       Student.findById(input.studentId).select('classId'),
-      SchoolClass.findById(input.classId).select('_id')
+      SchoolClass.findById(input.classId).select('_id classTeacherId')
     ]);
     if (!student || !schoolClass) { response.status(404).json({ error: 'Student or class not found' }); return; }
     if (String(student.classId) !== input.classId) { response.status(400).json({ error: 'The student is not currently enrolled in the selected class' }); return; }
@@ -425,6 +427,13 @@ router.post('/attendance', requirePermission('records:manage'), async (request: 
     const before = await AttendanceRecord.findOne(filter).lean();
     const attendance = await AttendanceRecord.findOneAndUpdate(filter, { ...input, recordedBy: request.user!.id }, { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true });
     await writeAuditLog({ request, actorId: request.user!.id, action: before ? 'attendance.updated' : 'attendance.created', entityType: 'AttendanceRecord', entityId: attendance!.id, before, after: attendance!.toObject() });
+    if (!input.subjectId && input.status === 'absent') {
+      await afterSave(() => deliverAbsenceNotifications({
+        inAppOnly: true, actorId: request.user!.id, date: input.date,
+        classTeacherId: schoolClass.classTeacherId?.toString(),
+        entries: [{ studentId: input.studentId, status: input.status }]
+      }));
+    }
     response.status(before ? 200 : 201).json({ attendance });
   } catch (error) { next(error); }
 });
@@ -453,6 +462,7 @@ router.post('/assignments', requirePermission('records:manage'), async (request:
     }
     const assignment = await Assignment.create({ ...input, teacherId: request.user!.id });
     await writeAuditLog({ request, actorId: request.user!.id, action: 'assignment.created', entityType: 'Assignment', entityId: assignment.id, after: input });
+    await assignmentAlert(assignment);
     response.status(201).json({ assignment });
   } catch (error) { next(error); }
 });
@@ -726,6 +736,7 @@ router.post('/report-cards/:studentId/publish', requirePermission('records:publi
     const updatedReportCard = await ReportCard.findById(reportCard!._id);
     if (!updatedReportCard) throw new Error('Published report card could not be reloaded after ranking');
     await writeAuditLog({ request, actorId: request.user!.id, action: 'report_card.published', entityType: 'ReportCard', entityId: updatedReportCard.id, after: updatedReportCard.toObject() });
+    await resultAlert(updatedReportCard);
     response.status(201).json({ reportCard: updatedReportCard });
   } catch (error) { next(error); }
 });

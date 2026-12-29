@@ -1,3 +1,4 @@
+import { paymentAlert } from '../services/school-alerts.js';
 import { remittances } from './remittances.js';
 import { activeFee, submitInvoice, approvalConflict } from '../services/technology-fee.js';
 import { currentSchool, originalSchool } from '../config/school.js';
@@ -419,6 +420,7 @@ router.post('/payments/verify', authenticate, async (request: AuthenticatedReque
         invoice.balance = invoice.amount - invoice.amountPaid;
         invoice.status = invoice.balance === 0 ? 'paid' : invoice.amountPaid === 0 ? 'unpaid' : 'partial';
         await invoice.save();
+        await paymentAlert(payment);
       }
     }
 
@@ -616,6 +618,7 @@ router.post('/payments/profile', authenticate, async (request: AuthenticatedRequ
         hasNotes: Boolean(input.notes)
       }
     });
+    await paymentAlert(payment);
     response.status(201).json({
       payment: { _id: payment.id, amount: payment.amount, provider: payment.provider, transactionReference: payment.transactionReference, paidAt: payment.paidAt },
       invoice: { _id: String(updatedInvoice._id), amountPaid: updatedInvoice.amountPaid, balance: updatedInvoice.balance, status: updatedInvoice.status }
@@ -683,6 +686,7 @@ router.patch('/payments/:id/approval', authenticate, requirePermission('finance:
         return;
       }
     }
+    await paymentAlert(payment);
     await writeAuditLog({ request, actorId: request.user!.id, action: `payment.offline_${input.status}`, entityType: 'Payment', entityId: payment.id, after: { approvalStatus: payment.approvalStatus, hasReviewNote: Boolean(input.reviewNote) } });
     response.json({ payment });
   } catch (error) { next(error); }
@@ -713,6 +717,7 @@ router.post('/webhooks/payment', async (request, response, next) => {
         invoice.balance = invoice.amount - invoice.amountPaid;
         invoice.status = invoice.balance === 0 ? 'paid' : invoice.amountPaid === 0 ? 'unpaid' : 'partial';
         await invoice.save();
+        await paymentAlert(payment);
       }
     }
     response.json({ received: true });

@@ -231,7 +231,13 @@ it.skipIf(!process.env.RECORD_TEST_PORT)(
       expect(await mine(learner)).toEqual([]);
       await publish(5, true, token(learner)).expect(403);
       await publish(4).expect(409);
+      expect(await col('Notification').countDocuments()).toBe(0);
       await publish(5).expect(200);
+      expect(
+        await col('Notification').countDocuments({
+          type: 'timetable.published',
+        }),
+      ).toBe(2);
       expect(await mine(guardian)).toEqual([]);
       await col('StudentGuardian').insertOne({
         studentId: child,
@@ -254,9 +260,19 @@ it.skipIf(!process.env.RECORD_TEST_PORT)(
       }).expect(200);
       expect((await mine(third))[0].lessons).toHaveLength(1);
       await publish(7).expect(200);
+      expect(
+        await col('Notification').distinct('recipientId', {
+          type: 'timetable.updated',
+        }),
+      ).toEqual([third]);
       expect((await mine(third))[0].lessons).toHaveLength(2);
       expect((await mine(guardian))[0].lessons).toHaveLength(1);
       await publish(8, false).expect(200);
+      expect(
+        await col('Notification').countDocuments({
+          type: 'timetable.withdrawn',
+        }),
+      ).toBe(3);
       expect(await mine(learner)).toEqual([]);
       expect((await get()).body.slots).toHaveLength(3);
       await col('SchoolYear').updateOne(
