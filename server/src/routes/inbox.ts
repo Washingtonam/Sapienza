@@ -1,3 +1,4 @@
+import { AuditLog } from '../models/AuditLog.js';
 import { requirePermission } from '../middleware/auth.js';
 import { User } from '../models/User.js';
 import alertPreferences from './alert-preferences.js';
@@ -62,6 +63,13 @@ router.use((req: AuthenticatedRequest, res, next) => {
   next();
 });
 router.use('/preferences', alertPreferences);
+function liveFilter(now: Date) {
+  return {
+    status: 'published',
+    publishAt: { $lte: now },
+    $or: [{ expiresAt: { $exists: false } }, { expiresAt: { $gt: now } }],
+  };
+}
 const id = z.string().regex(/^[0-9a-f]{24}$/);
 router.get(
   '/engagement/:id',
@@ -72,13 +80,8 @@ router.get(
       if (!key.success)
         return res.status(400).json({ error: 'Invalid notice ID' });
       const now = new Date();
-      const notice = await Notice.findOne({
-        _id: key.data,
-        status: 'published',
-        publishAt: { $lte: now },
-        $or: [{ expiresAt: { $exists: false } }, { expiresAt: { $gt: now } }],
-      })
-        .select('audience')
+      const notice = await Notice.findOne({ _id: key.data, ...liveFilter(now) })
+        .select('audience +remindedAt')
         .lean();
       if (!notice)
         return res
@@ -125,7 +128,102 @@ router.get(
         },
       ]);
       const { total, read } = summary ?? { total: 0, read: 0 };
-      res.json({ total, read, unread: total - read });
+      res.json({
+        total,
+        read,
+        unread: total - read,
+        remindedAt: notice.remindedAt,
+      });
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+router.post(
+  '/engagement/:id/remind',
+  requirePermission('content:manage'),
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const key = id.safeParse(req.params.id);
+      const input = z
+        .object({ maximum: z.number().int().positive() })
+        .strict()
+        .safeParse(req.body);
+      if (!key.success || !input.success)
+        return res
+          .status(400)
+          .json({ error: 'Confirm the unread count first.' });
+      const result = await schoolConnection().transaction(async (session) => {
+        const now = new Date();
+        const notice = await Notice.findOne({
+          _id: key.data,
+          ...liveFilter(now),
+        })
+          .select('title audience +remindedAt')
+          .session(session);
+        if (!notice)
+          return { status: 404, error: 'This announcement is no longer live.' };
+        if (notice.remindedAt)
+          return { status: 409, error: 'A reminder has already been sent.' };
+        const roles =
+          notice.audience === 'public'
+            ? null
+            : await Role.find({
+                name: { $in: audienceRoles[notice.audience] ?? [] },
+              })
+                .session(session)
+                .distinct('_id');
+        const read = await Receipt.find({ noticeId: notice._id })
+          .session(session)
+          .distinct('recipientId');
+        const accounts = await User.find({
+          status: 'active',
+          _id: { $nin: read },
+          ...(roles && { roleIds: { $in: roles } }),
+        })
+          .session(session)
+          .distinct('_id');
+        if (accounts.length > input.data.maximum)
+          return {
+            status: 409,
+            error: 'The audience grew. Refresh counts and confirm again.',
+          };
+        if (!accounts.length) return { sent: 0 };
+        // The notice write serializes competing sends. All inbox writes commit together.
+        await Notice.updateOne(
+          { _id: notice._id },
+          { $set: { remindedAt: now } },
+          { session },
+        );
+        await Notification.insertMany(
+          accounts.map((recipientId) => ({
+            recipientId,
+            type: 'notice.reminder',
+            title: 'Announcement reminder',
+            message: 'Please check “' + notice.title + '” in Announcements.',
+            data: { noticeId: notice._id },
+            deliveredAt: now,
+            dedupeKey: 'notice:' + notice.id + ':' + recipientId,
+          })),
+          { session },
+        );
+        await AuditLog.create(
+          [
+            {
+              actorId: req.user!.id,
+              action: 'notice.reminded',
+              entityType: 'Notice',
+              entityId: notice.id,
+              after: { sent: accounts.length },
+            },
+          ],
+          { session },
+        );
+        return { sent: accounts.length };
+      });
+      if (result.error)
+        return res.status(result.status!).json({ error: result.error });
+      res.json(result);
     } catch (error) {
       next(error);
     }

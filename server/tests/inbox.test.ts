@@ -195,6 +195,28 @@ it.skipIf(!process.env.RECORD_TEST_PORT)(
       expect((await get(parent, { tab: 'count' })).body.unread).toBe(25);
       expect((await get(student, { tab: 'count' })).body.unread).toBe(0);
       await change(live.updatedAt, 'draft').expect(409);
+      const remind = (key: unknown, who = staff, maximum = 1) =>
+        request(app)
+          .post(path + '/engagement/' + key + '/remind')
+          .set('Authorization', token(who))
+          .send({ maximum });
+      await remind(live._id, parent).expect(403);
+      await remind(scheduledId).expect(404);
+      await remind(all).expect(409);
+      await remind(alumniId).expect(200, { sent: 0 });
+      await remind(live._id).expect(200, { sent: 1 });
+      await remind(live._id).expect(409);
+      expect((await engagement(live._id)).body.remindedAt).toBeTruthy();
+      await remind(all, staff, 3).expect(200, { sent: 2 });
+      const reminders = await col('Notification')
+        .find({ type: 'notice.reminder' })
+        .toArray();
+      expect(reminders.map((n) => String(n.recipientId)).sort()).toEqual(
+        [parent, parent, staff].map(String).sort(),
+      );
+      expect(
+        await col('AuditLog').countDocuments({ action: 'notice.reminded' }),
+      ).toBe(2);
     } finally {
       await mongoose.connection.dropDatabase();
       await mongoose.disconnect();

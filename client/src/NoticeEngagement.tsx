@@ -1,10 +1,50 @@
 import { useState } from 'react';
-import { noticeEngagement, type NoticeCounts, type NoticeRecord } from './api';
+import {
+  remindUnread,
+  noticeEngagement,
+  type NoticeCounts,
+  type NoticeRecord,
+} from './api';
 
 export function NoticeEngagement({ notice }: { notice: NoticeRecord }) {
   const [counts, setCounts] = useState<NoticeCounts>();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [sending, setSending] = useState(false);
+  const [feedback, setFeedback] = useState('');
+  async function remind() {
+    if (!counts?.unread || sending || loading || counts.remindedAt) return;
+    if (
+      !window.confirm(
+        'Send an in-app reminder for “' +
+          notice.title +
+          '” to up to ' +
+          counts.unread +
+          ' eligible unread ' +
+          (counts.unread === 1 ? 'account' : 'accounts') +
+          '? You can send this reminder only once.',
+      )
+    )
+      return;
+    setSending(true);
+    try {
+      const { sent } = await remindUnread(notice._id, counts.unread);
+      setFeedback(
+        sent
+          ? 'Reminder sent to ' + sent + (sent === 1 ? ' inbox.' : ' inboxes.')
+          : 'No unread recipients remain.',
+      );
+    } catch (e) {
+      setFeedback(
+        e instanceof Error
+          ? e.message
+          : 'Unable to confirm delivery. Refresh counts.',
+      );
+    } finally {
+      await load();
+      setSending(false);
+    }
+  }
   async function load() {
     if (loading) return;
     setLoading(true);
@@ -20,19 +60,77 @@ export function NoticeEngagement({ notice }: { notice: NoticeRecord }) {
   }
 
   return (
-    <details className="notice-stats" onToggle={event => {
-      if (event.currentTarget.open) void load();
-    }}>
+    <details
+      className="notice-stats"
+      onToggle={(event) => {
+        if (event.currentTarget.open && !sending) {
+          setFeedback('');
+          void load();
+        }
+      }}
+    >
       <summary>View engagement</summary>
       <div role="status">
-        {loading ? 'Checking inboxes…' : error || (counts && (counts.total ? <>
-          <strong>{Math.round(counts.read * 100 / counts.total)}% marked as read</strong>
-          <progress aria-label="Marked as read" value={counts.read} max={counts.total} />
-          <span>{counts.read} marked as read · {counts.unread} unread</span>
-          <small>Based on {counts.total} currently eligible active {counts.total === 1 ? 'account' : 'accounts'}. Includes “Mark all as read”.{notice.audience === 'public' && ' Anonymous visits are excluded.'}</small>
-        </> : 'No active accounts in this audience.'))}
+        {loading
+          ? 'Checking inboxes…'
+          : error ||
+            (counts &&
+              (counts.total ? (
+                <>
+                  <strong>
+                    {Math.round((counts.read * 100) / counts.total)}% marked as
+                    read
+                  </strong>
+                  <progress
+                    aria-label="Marked as read"
+                    value={counts.read}
+                    max={counts.total}
+                  />
+                  <span>
+                    {counts.read} marked as read · {counts.unread} unread
+                  </span>
+                  <small>
+                    Based on {counts.total} currently eligible active{' '}
+                    {counts.total === 1 ? 'account' : 'accounts'}. Includes
+                    “Mark all as read”.
+                    {notice.audience === 'public' &&
+                      ' Anonymous visits are excluded.'}
+                  </small>
+                </>
+              ) : (
+                'No active accounts in this audience.'
+              )))}
       </div>
-      <button type="button" disabled={loading} onClick={load}>Refresh counts</button>
+      <button
+        type="button"
+        disabled={loading || sending}
+        onClick={() => {
+          setFeedback('');
+          void load();
+        }}
+      >
+        Refresh counts
+      </button>
+      {!loading &&
+        counts &&
+        (counts.remindedAt ? (
+          <p>
+            Reminder sent ·{' '}
+            {new Date(counts.remindedAt).toLocaleString('en-GB', {
+              dateStyle: 'medium',
+              timeStyle: 'short',
+              timeZone: 'Africa/Lagos',
+            })}{' '}
+            WAT
+          </p>
+        ) : (
+          counts.unread > 0 && (
+            <button type="button" disabled={sending} onClick={remind}>
+              {sending ? 'Sending…' : 'Remind unread recipients'}
+            </button>
+          )
+        ))}
+      {feedback && <p role="status">{feedback}</p>}
     </details>
   );
 }

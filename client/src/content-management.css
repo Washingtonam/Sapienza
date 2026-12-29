@@ -82,3 +82,4 @@
 .notice-stats summary{cursor:pointer;font-weight:600;color:#17573e}
 .notice-stats div{display:grid;gap:7px;margin:12px 0;overflow-wrap:anywhere}
 .notice-stats progress{width:100%;height:10px;accent-color:#187550}
+.notice-stats button{margin:4px 6px 4px 0;max-width:100%;white-space:normal}

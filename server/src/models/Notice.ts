@@ -20,6 +20,7 @@ const noticeSchema = new Schema({
   audience: { type: String, enum: ['public', 'students', 'parents', 'staff', 'alumni'], default: 'public' },
   publishAt: { type: Date, required: true },
   expiresAt: Date,
+  remindedAt: { type: Date, select: false },
   status: { type: String, enum: ['draft', 'published', 'archived'], default: 'draft' },
   createdBy: { type: Schema.Types.ObjectId, ref: 'User', required: true }
 }, { timestamps: true });

@@ -410,3 +410,7 @@ Under Content management → Notices, users with content:manage can save a draft
 ### Announcement engagement
 
 In Content management → Notices, open View engagement on a live announcement. Refresh counts to recalculate the audience. The school’s content managers see totals only. Each currently active account matching the inbox audience counts once, even with multiple roles. Public notices include all active school accounts. Anonymous visits are excluded. Counts can change with account status and role assignments. Marked as read includes bulk actions and does not confirm comprehension.
+
+### Targeted announcement reminders
+
+In Content management → Notices → View engagement, content managers can confirm one in-app reminder per live announcement. The displayed unread count caps the send. If more accounts qualify, refresh counts and confirm again. The server rechecks active roles and original read receipts in the school database. A successful send records the time and an audit entry with the sender and count. A zero-recipient attempt leaves the option available. Reading a reminder alone does not mark the announcement as read. No SMS or email is sent.

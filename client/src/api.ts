@@ -1435,7 +1435,12 @@ export const retryDelivery = (row: AlertDelivery) =>
     method: 'POST', body: JSON.stringify({ attempts: row.attempts }),
   });
 
-export type NoticeCounts = { total: number; read: number; unread: number };
+export type NoticeCounts = { remindedAt?: string; total: number; read: number; unread: number };
 export function noticeEngagement(id: string) {
   return request<NoticeCounts>('/operations/inbox/engagement/' + id);
+}
+export function remindUnread(id: string, maximum: number) {
+  return request<{ sent: number }>('/operations/inbox/engagement/' + id + '/remind', {
+    method: 'POST', body: JSON.stringify({ maximum }),
+  });
 }
