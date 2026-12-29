@@ -1370,3 +1370,10 @@ export function academicReadiness(year: string) {
     review: {source:string|null;groups:Array<{id:string;name:string;count:number}>}|null;
   }>('/academics/readiness/' + encodeURIComponent(year));
 }
+
+export type PeriodInput = {day:number; start:string; end:string; staffId:string; assignmentId?:string};
+export type WeeklyPeriod = PeriodInput & {key:string; classId?:string; subjectId?:string};
+export type Week = {revision:number; slots:WeeklyPeriod[]};
+export function timetable(term:string, change?:{revision:number;replace?:string;slot?:PeriodInput}) {
+  return request<Week>('/academics/timetable/'+encodeURIComponent(term), change ? {method:'POST',body:JSON.stringify(change)} : {});
+}

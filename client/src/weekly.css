@@ -1,0 +1,136 @@
+.week-plan {
+  min-width: 0;
+  border: 1px solid #cbded3;
+  border-radius: 16px;
+  padding: 0 clamp(14px, 2vw, 24px);
+  color: #173f33;
+  background: white;
+}
+.week-plan summary {
+  cursor: pointer;
+  padding: 18px 0;
+  font-size: 18px;
+  font-weight: 700;
+}
+.week-plan summary span {
+  display: inline-block;
+  margin-left: 8px;
+  color: #567366;
+  font-weight: 500;
+  font-size: 14px;
+}
+.week-plan label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.week-plan > label {
+  max-width: 300px;
+}
+.week-plan select,
+.week-plan input,
+.week-plan button {
+  font: inherit;
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid #c2d5ca;
+  border-radius: 8px;
+  background: white;
+  color: #174938;
+  padding: 10px;
+}
+.week-plan button {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 13px;
+}
+.week-plan button:hover {
+  background: #e2f5eb;
+}
+.week-plan button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.week-tools {
+  display: flex;
+  align-items: end;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 12px 0;
+}
+.week-plan form {
+  padding: 16px;
+  background: #eff7f2;
+  border-radius: 12px;
+}
+.week-plan .week-save,
+.week-plan .week-save:hover {
+  background: #17583f;
+  color: white;
+}
+.week-plan p {
+  font-size: 14px;
+  line-height: 1.5;
+}
+.week-plan [role="alert"] {
+  color: #952b22;
+}
+.week-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr));
+  align-items: start;
+  gap: 8px;
+  margin: 18px 0;
+}
+.week-grid section {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  border-radius: 10px;
+  background: #f3f6f5;
+  padding: 12px;
+  overflow-wrap: anywhere;
+}
+.week-grid article {
+  background: white;
+  border-left: 3px solid #287761;
+  border-radius: 6px;
+  font-size: 13px;
+  padding: 9px;
+  line-height: 1.45;
+}
+.week-grid article.week-block {
+  border-color: #b67335;
+  background: #fff6ea;
+}
+.week-grid b {
+  display: block;
+  font-size: 15px;
+}
+.week-grid small {
+  font-size: 12px;
+  font-weight: 600;
+}
+.week-grid article button {
+  font-size: 12px;
+  margin: 6px 6px 0 0;
+  padding: 4px;
+  border: none;
+  background: transparent;
+  text-decoration: underline;
+}
+@media (max-width: 650px) {
+  .week-tools label,
+  .week-tools button {
+    width: 100%;
+  }
+  .week-grid {
+    grid-template-columns: 1fr;
+  }
+  .week-plan summary span {
+    display: block;
+    margin: 5px 0 0;
+  }
+}

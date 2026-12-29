@@ -1,3 +1,4 @@
+import { WeeklyTimetable } from './WeeklyTimetable';
 import { AcademicReadiness } from './AcademicReadiness';
 import { SessionPreparation } from './SessionPreparation';
 import { AcademicWizard } from './AcademicWizard';
@@ -105,6 +106,7 @@ export function AcademicSetupPage() {
     <AcademicWizard sections={sections} library={library} years={years} subjects={subjects} saved={id=>{setSelectedYear(id);setEditingTermId('');setEditingYearId('');setReloadKey(k=>k+1)}}/>
     <div className="academic-year-picker"><label htmlFor="academic-year">School year</label><select id="academic-year" value={selectedYear} onChange={(event) => setSelectedYear(event.target.value)}><option value="">Select a school year</option>{years.map((year) => <option key={year._id} value={year._id}>{year.name}</option>)}</select></div>
     {years.filter(y=>y._id===selectedYear && y.status!=='closed').map(year=><AcademicReadiness key={year._id+reloadKey} year={year} />)}
+    {years.filter(y=>y._id===selectedYear).map(year=><WeeklyTimetable key={selectedYear+reloadKey} year={year} terms={selectedYearTerms} classes={selectedYearClasses} teachers={teachers} assignments={teachingAssignmentsList} subjects={subjects} />)}
     <CalendarPlanner key={selectedYear + ':' + reloadKey} selected={years.find(y=>y._id===selectedYear)} terms={selectedYearTerms} saved={id=>{setSelectedYear(id);setEditingTermId('');setEditingYearId('');setReloadKey(k=>k+1)}} />
     {years.filter(y=>y._id===selectedYear).map(target=><SessionPreparation key={target._id} years={years} target={target} refresh={()=>setReloadKey(k=>k+1)} />)}
     <SessionSwitch key={selectedYear} years={years} selected={selectedYear} terms={selectedYearTerms.length} classes={selectedYearClasses.length} refresh={()=>{setEditingYearId('');setReloadKey(k=>k+1)}}/>

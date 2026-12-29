@@ -350,3 +350,9 @@ Select a planned or active session in Academic Setup. Section filters apply to c
 Promotion review covers the latest prior active or closed session ending before the selected session. It counts active students whose current class matches that session’s register. It stays school-wide when filtering classes. Refresh checks after making changes elsewhere.
 
 The read-only endpoint requires academics:manage. Finance checks require finance:read or finance:manage. Promotion counts require academics:enroll. The checks do not prevent activation or change records.
+
+### Phase 6J — Weekly timetable
+
+In Academic Setup, select the session and expand Weekly timetable. Choose a term and class. Add lessons using existing teaching assignments. In Teacher view, add recurring unavailable periods or inspect lessons across classes. Times are local Nigerian time. The weekly pattern uses configured school days, defaulting to Monday through Friday. It does not create attendance or calendar events.
+
+The school-scoped timetable requires academics:manage. Each term has one versioned schedule. Changes are audited. Concurrent edits require a refresh. Periods may touch but cannot overlap for the same class or teacher. Missing assignments, inactive teachers and days removed from the calendar are marked for review. Closed sessions are read-only. Changes to teaching access remain separate from scheduling.
