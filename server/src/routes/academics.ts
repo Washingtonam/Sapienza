@@ -319,7 +319,7 @@ router.delete('/terms/:id', requirePermission('academics:manage'), async (reques
   try {
     const term = await Term.findById(request.params.id);
     if (!term) { response.status(404).json({ error: 'Term not found' }); return; }
-    if (await Timetable.exists({_id:term._id,'slots.0':{$exists:true}})) { response.status(409).json({error:'Remove weekly periods before deleting this term.'}); return; }
+    if (await Timetable.exists({_id:term._id,$or:[{'slots.0':{$exists:true}},{publishedAt:{$ne:null}}]})) { response.status(409).json({error:'Withdraw the timetable and remove weekly periods before deleting this term.'}); return; }
     if (await StudentEnrollment.exists({ $or:[{termId:term._id},{additionalTerms:term._id}] })) { response.status(409).json({ error: 'This term has student enrollments and cannot be deleted' }); return; }
     await term.deleteOne();
     await writeAuditLog({ request, actorId: request.user!.id, action: 'term.deleted', entityType: 'Term', entityId: term.id, before: { name: term.name, schoolYearId: term.schoolYearId } });

@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { ClassOptions } from './ClassOptions';
 import {
   timetable,
+  publishTimetable,
   type SchoolYear,
   type SchoolClass,
   type SchoolTerm,
@@ -167,6 +168,29 @@ function Schedule({
       wait(false);
     }
   }
+  async function release(publish: boolean) {
+    if (
+      !week ||
+      busy ||
+      !window.confirm(
+        publish
+          ? 'Publish all saved lessons for this term across every class? Teachers, students and linked parents will see this version.'
+          : 'Withdraw the entire term timetable from all portals? Saved periods will remain.',
+      )
+    )
+      return;
+    wait(true);
+    fail('');
+    tell('');
+    try {
+      setWeek(await publishTimetable(term, week.revision, publish));
+      tell(publish ? 'Term timetable published.' : 'Timetable withdrawn.');
+    } catch (e) {
+      fail(e instanceof Error ? e.message : 'Unable to update publication.');
+    } finally {
+      wait(false);
+    }
+  }
   const visible =
     week?.slots
       .filter((s) =>
@@ -270,6 +294,38 @@ function Schedule({
           Refresh timetable
         </button>
       </div>
+      {week && editable && (
+        <div className="week-tools">
+          <strong>
+            {week.publishedAt
+              ? week.publishedRevision === week.revision
+                ? 'Published'
+                : 'Published · draft changes pending'
+              : 'Draft only'}
+          </strong>
+          <span>
+            {week.slots.filter((s) => s.assignmentId).length} lessons across all
+            classes
+          </span>
+          <button
+            className="week-save"
+            disabled={
+              busy ||
+              !!draft ||
+              !week.slots.some((s) => s.assignmentId) ||
+              week.publishedRevision === week.revision
+            }
+            onClick={() => release(true)}
+          >
+            {week.publishedAt ? 'Publish changes' : 'Publish term'}
+          </button>
+          {week.publishedAt && (
+            <button disabled={busy || !!draft} onClick={() => release(false)}>
+              Withdraw timetable
+            </button>
+          )}
+        </div>
+      )}
       {error && <p role="alert">{error}</p>}
       {message && <p role="status">{message}</p>}
       {week && (

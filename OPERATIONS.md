@@ -356,3 +356,9 @@ The read-only endpoint requires academics:manage. Finance checks require finance
 In Academic Setup, select the session and expand Weekly timetable. Choose a term and class. Add lessons using existing teaching assignments. In Teacher view, add recurring unavailable periods or inspect lessons across classes. Times are local Nigerian time. The weekly pattern uses configured school days, defaulting to Monday through Friday. It does not create attendance or calendar events.
 
 The school-scoped timetable requires academics:manage. Each term has one versioned schedule. Changes are audited. Concurrent edits require a refresh. Periods may touch but cannot overlap for the same class or teacher. Missing assignments, inactive teachers and days removed from the calendar are marked for review. Closed sessions are read-only. Changes to teaching access remain separate from scheduling.
+
+### Phase 6K — Publish weekly timetables
+
+In Academic Setup → Weekly timetable, select a term and use Publish term. This publishes every saved lesson across the term, excluding availability blocks. Review any invalid days or teaching assignments first. Later edits remain private until Publish changes. Withdraw timetable hides the snapshot while retaining editable periods. Both actions require academics:manage and are audited.
+
+Weekly timetable in the teacher, student and parent portals lists published schedules for active and planned sessions. Teachers only receive their own lessons on current assignments. Student access follows the active student's current class. Parents see the distinct classes of active students linked to them. Closed sessions are hidden. Refresh the page to pick up changes. Print and Download PDF apply to the selected schedule. Previously downloaded copies cannot be recalled.

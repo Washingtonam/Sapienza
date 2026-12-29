@@ -1,3 +1,4 @@
+import {PublishedTimetable} from './PublishedTimetable';
 import { Remittances } from './Remittances';
 import {Branding} from './Branding';
 import {loginBrand,type SchoolBrand} from './api';
@@ -163,7 +164,7 @@ function AuthenticatedLayout({ user, schoolLogo }: { user: SessionUser; schoolLo
   const registerLink = canEnrollStudents && !registrar && !admin ? [['Student register', '/staff/students']] : [];
   const admissionsLink = permissions.includes('admissions:manage') ? [['Admissions inquiries', admin ? '/admin/admissions' : '/staff/admissions']] : [];
   const guardianLink = permissions.includes('guardians:manage') ? [['Guardian contacts', admin ? '/admin/guardians' : '/staff/guardians']] : [];
-  const navigationLinks = [...links, ...registerLink, ...admissionsLink, ...guardianLink, ...(roles.includes('parent') || roles.some((role) => ['teacher', 'bursar', 'registrar', 'secretary', 'head_teacher', 'school_nurse', 'pta_executive'].includes(role)) ? [['Contact details', '/account/contact']] : []), ['Support desk', '/support'], ...(roles.includes('student') ? [['Student welfare', '/student/welfare']] : []), ...(permissions.includes('inventory:read') || permissions.includes('inventory:manage') ? [['Inventory', '/operations/inventory']] : []), ...(permissions.includes('maintenance:submit') || permissions.includes('maintenance:manage') ? [['Maintenance', '/operations/maintenance']] : []), ...(permissions.includes('staff:clock') ? [['My time clock', '/operations/time-clock']] : []), ...(permissions.includes('staff:attendance:read') ? [['Staff clock-in log', '/operations/staff-attendance']] : []), ...(canManageAcademics && !admin && !registrar ? [['Academic setup', '/academic-setup']] : []), ...(canManageSchoolContent ? [['Content & media', '/content-management']] : [])];
+  const navigationLinks = [...links, ...(!user.officeMode && roles.some(role=>['teacher','student','parent'].includes(role)) ? [['Weekly timetable','/timetable']] : []), ...registerLink, ...admissionsLink, ...guardianLink, ...(roles.includes('parent') || roles.some((role) => ['teacher', 'bursar', 'registrar', 'secretary', 'head_teacher', 'school_nurse', 'pta_executive'].includes(role)) ? [['Contact details', '/account/contact']] : []), ['Support desk', '/support'], ...(roles.includes('student') ? [['Student welfare', '/student/welfare']] : []), ...(permissions.includes('inventory:read') || permissions.includes('inventory:manage') ? [['Inventory', '/operations/inventory']] : []), ...(permissions.includes('maintenance:submit') || permissions.includes('maintenance:manage') ? [['Maintenance', '/operations/maintenance']] : []), ...(permissions.includes('staff:clock') ? [['My time clock', '/operations/time-clock']] : []), ...(permissions.includes('staff:attendance:read') ? [['Staff clock-in log', '/operations/staff-attendance']] : []), ...(canManageAcademics && !admin && !registrar ? [['Academic setup', '/academic-setup']] : []), ...(canManageSchoolContent ? [['Content & media', '/content-management']] : [])];
   if (user.mustChangePassword && !passwordChanged) return <PasswordChangeWorkspace onChanged={() => {
     if (admin && permissions.includes('users:manage') && !user.officeMode) {
       window.location.replace('/admin/setup');
@@ -512,6 +513,7 @@ export function App() {
       <Route path="/register" element={<Navigate to="/login" replace />} />
     </Route>
     <Route element={<ProtectedRoute user={user} schoolLogo={schoolLogo} authReady={authReady} />}>
+      <Route path="/timetable" element={<PublishedTimetable school={settings.schoolName} />} />
       <Route path="/support" element={<SupportDesk user={{ ...user!, roles: activeRoles(user) }} />} />
       <Route path="/family/welfare" element={<StudentWelfareWorkspace view="family" />} />
       <Route path="/account/contact" element={<ContactProfileWorkspace />} />

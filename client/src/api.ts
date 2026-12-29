@@ -1373,7 +1373,18 @@ export function academicReadiness(year: string) {
 
 export type PeriodInput = {day:number; start:string; end:string; staffId:string; assignmentId?:string};
 export type WeeklyPeriod = PeriodInput & {key:string; classId?:string; subjectId?:string};
-export type Week = {revision:number; slots:WeeklyPeriod[]};
+export type Week = {revision:number; slots:WeeklyPeriod[]; publishedRevision?:number; publishedAt?:string};
 export function timetable(term:string, change?:{revision:number;replace?:string;slot?:PeriodInput}) {
   return request<Week>('/academics/timetable/'+encodeURIComponent(term), change ? {method:'POST',body:JSON.stringify(change)} : {});
+}
+
+export type PublishedWeek = {
+  title:string; year:string; term:string; publishedAt:string;
+  lessons:Array<{day:number;start:string;end:string;className:string;subject:string;teacher:string}>;
+};
+export function publishedTimetables() {
+  return request<{schedules:PublishedWeek[]}>('/academics/timetable/mine');
+}
+export function publishTimetable(term:string, revision:number, publish:boolean) {
+  return request<Week>('/academics/timetable/'+encodeURIComponent(term)+'/publication',{method:'POST',body:JSON.stringify({revision,publish})});
 }

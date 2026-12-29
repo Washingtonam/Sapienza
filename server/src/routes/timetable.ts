@@ -1,3 +1,5 @@
+import { Student } from '../models/Student.js';
+import { StudentGuardian } from '../models/StudentGuardian.js';
 import { Router } from 'express';
 import { Schema, Types } from 'mongoose';
 import { z } from 'zod';
@@ -50,9 +52,130 @@ const period = new Schema(
 // A single versioned document per term serializes edits across all classes.
 export const Timetable = model(
   'Timetable',
-  new Schema({ revision: { type: Number, default: 0 }, slots: [period] }),
+  new Schema({
+    revision: { type: Number, default: 0 },
+    slots: [period],
+    publishedAt: Date,
+    publishedRevision: Number,
+    published: [
+      new Schema(
+        {
+          assignmentId: { type: String, required: true },
+          classId: { type: String, required: true },
+          staffId: String,
+          day: Number,
+          start: String,
+          end: String,
+          className: String,
+          subject: String,
+          teacher: String,
+        },
+        { _id: false },
+      ),
+    ],
+  }),
 );
 const router = Router();
+router.get('/mine', async (req: AuthenticatedRequest, res, next) => {
+  try {
+    const user = req.user!;
+    const roles = await Role.find({ _id: { $in: user.roleIds } }).distinct(
+      'name',
+    );
+    if (
+      user.officeMode ||
+      !roles.some((r) => ['parent', 'teacher', 'student'].includes(r))
+    ) {
+      res
+        .status(403)
+        .json({ error: 'A teacher, student or parent account is required.' });
+      return;
+    }
+    const staff = roles.includes('teacher')
+      ? await Staff.findOne({ userId: user.id, employmentStatus: 'active' })
+      : null;
+    const children = roles.includes('parent')
+      ? await StudentGuardian.find({ guardianId: user.id }).distinct(
+          'studentId',
+        )
+      : [];
+    const students = await Student.find({
+      enrollmentStatus: 'active',
+      $or: [
+        { _id: { $in: children } },
+        ...(roles.includes('student') ? [{ userId: user.id }] : []),
+      ],
+    })
+      .select('classId')
+      .lean();
+    const groups = new Set(students.map((s) => String(s.classId)));
+    const years = await SchoolYear.find({
+      status: { $in: ['active', 'planned'] },
+    })
+      .sort({ startsAt: 1 })
+      .lean();
+    const terms = await Term.find({
+      schoolYearId: { $in: years.map((y) => y._id) },
+    })
+      .sort({ order: 1 })
+      .lean();
+    const tables = await Timetable.find({
+      _id: { $in: terms.map((t) => t._id) },
+      publishedAt: { $ne: null },
+    })
+      .select('published publishedAt')
+      .lean();
+    const assignments = new Set(
+      staff
+        ? (
+            await TeachingAssignment.find({ staffId: staff._id }).distinct(
+              '_id',
+            )
+          ).map(String)
+        : [],
+    );
+    const schedules = [];
+    for (const year of years) {
+      for (const term of terms.filter(
+        (t) => String(t.schoolYearId) === String(year._id),
+      )) {
+        const table = tables.find((t) => String(t._id) === String(term._id));
+        if (!table) continue;
+        for (const group of [...groups, ...(staff ? ['teacher'] : [])]) {
+          const lessons = table.published.filter((s) =>
+            group === 'teacher'
+              ? s.staffId === staff?.id && assignments.has(s.assignmentId)
+              : s.classId === group,
+          );
+          if (!lessons.length) continue;
+          schedules.push({
+            year: year.name,
+            term: term.name,
+            title:
+              group === 'teacher'
+                ? 'My teaching schedule'
+                : lessons[0].className,
+            publishedAt: table.publishedAt,
+            lessons: lessons.map(
+              ({ day, start, end, className, subject, teacher }) => ({
+                day,
+                start,
+                end,
+                className,
+                subject,
+                teacher,
+              }),
+            ),
+          });
+        }
+      }
+    }
+    res.set('Cache-Control', 'private, no-store').json({ schedules });
+  } catch (e) {
+    next(e);
+  }
+});
+
 router.use(requirePermission('academics:manage'));
 class Conflict extends Error {}
 const stale = 'This timetable changed. Refresh before editing.';
@@ -187,4 +310,122 @@ router.post('/:term', async (req: AuthenticatedRequest, res, next) => {
     next(e);
   }
 });
+router.post(
+  '/:term/publication',
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const input = z
+        .object({
+          revision: z.number().int().nonnegative(),
+          publish: z.boolean(),
+        })
+        .strict()
+        .safeParse(req.body);
+      const termId = String(req.params.term);
+      if (!id.safeParse(termId).success || !input.success) {
+        res
+          .status(400)
+          .json({ error: 'Check the term and timetable version.' });
+        return;
+      }
+      const { revision, publish } = input.data;
+      const result = await schoolConnection().transaction(async (session) => {
+        const table = await Timetable.findById(termId).session(session);
+        const term = await Term.findById(termId).session(session);
+        const year =
+          term &&
+          (await SchoolYear.findById(term.schoolYearId).session(session));
+        if (!year || year.status === 'closed')
+          throw new Conflict('Select an active or planned session.');
+        if (!table || table.revision !== revision) throw new Conflict(stale);
+        const lessons = table.slots.filter((s) => s.assignmentId);
+        table.published.splice(0);
+        if (publish) {
+          if (!lessons.length)
+            throw new Conflict('Add lessons before publishing.');
+          const role = await Role.findOne({ name: 'teacher' }).session(session);
+          const users = role
+            ? await User.find({ roleIds: role._id, status: 'active' })
+                .select('firstName lastName')
+                .session(session)
+            : [];
+          const teachers = await Staff.find({
+            employmentStatus: 'active',
+            userId: { $in: users.map((u) => u._id) },
+          }).session(session);
+          const assignments = await TeachingAssignment.find({
+            _id: { $in: lessons.map((s) => s.assignmentId) },
+          }).session(session);
+          const classes = await SchoolClass.find({
+            schoolYearId: year._id,
+          }).session(session);
+          const subjects = await Subject.find().session(session);
+          for (const s of lessons) {
+            const group = classes.find((c) => c.id === s.classId);
+            const subject = subjects.find((t) => t.id === s.subjectId);
+            const staff = teachers.find((t) => t.id === s.staffId);
+            const teacher = users.find((u) => u.id === String(staff?.userId));
+            const assigned = assignments.some(
+              (a) =>
+                a.id === s.assignmentId &&
+                String(a.staffId) === s.staffId &&
+                String(a.classId) === s.classId &&
+                String(a.subjectId) === s.subjectId,
+            );
+            if (
+              !group ||
+              !teacher ||
+              !subject ||
+              !assigned ||
+              !(year.weekdays ?? [1, 2, 3, 4, 5]).includes(s.day)
+            )
+              throw new Conflict(
+                'Check teacher assignments and school days for all lessons before publishing.',
+              );
+            table.published.push({
+              day: s.day,
+              start: s.start,
+              end: s.end,
+              staffId: s.staffId,
+              assignmentId: s.assignmentId,
+              classId: s.classId,
+              className: group.name,
+              subject: subject.name,
+              teacher: [teacher.firstName, teacher.lastName]
+                .filter(Boolean)
+                .join(' '),
+            });
+          }
+        }
+        table.revision += 1;
+        table.publishedAt = publish ? new Date() : undefined;
+        table.publishedRevision = publish ? table.revision : undefined;
+        await table.save({ session });
+        await AuditLog.create(
+          [
+            {
+              actorId: req.user!.id,
+              entityType: 'Timetable',
+              entityId: termId,
+              action: publish ? 'timetable.published' : 'timetable.withdrawn',
+              after: {
+                revision: table.revision,
+                lessons: table.published.length,
+              },
+            },
+          ],
+          { session },
+        );
+        return table;
+      });
+      res.json(result);
+    } catch (e) {
+      if (e instanceof Conflict) {
+        res.status(409).json({ error: e.message });
+        return;
+      }
+      next(e);
+    }
+  },
+);
 export default router;

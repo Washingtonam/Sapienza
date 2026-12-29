@@ -384,3 +384,23 @@ export function createBroadsheetPdf(input: {
     pages.push({ width: pageWidth, height: pageHeight, content: [] });
   return pdfBlob(pages);
 }
+
+export function downloadTimetablePdf(school:string, heading:string, term:string, rows:string[][]) {
+  const pages:PdfPage[]=[];
+  const x=[34,130,242,452,618];
+  for(let i=0;i<rows.length;i+=17){
+    const page:PdfPage={width:842,height:595,content:[]};
+    pages.push(page);
+    text(page,school,34,554,16,true);
+    text(page,heading+' | '+term,34,530,12,true);
+    text(page,'WEEKLY TIMETABLE    /    WEST AFRICA TIME',34,506,9);
+    ['Day','Time','Subject','Class','Teacher'].forEach((label,j)=>text(page,label,x[j],480,10,true));
+    line(page,34,472,808,472);
+    rows.slice(i,i+17).forEach((row,n)=>row.forEach((value,j)=>{
+      const width=(x[j+1]??808)-x[j]-5;
+      text(page,value,x[j],453-n*24,Math.min(10,width/(Math.max(1,value.length)*0.78)));
+    }));
+    text(page,'Page '+pages.length+' of '+Math.ceil(rows.length/17),741,26,9);
+  }
+  download(pdfBlob(pages),safeFilename(heading+'-'+term)+'-timetable.pdf');
+}

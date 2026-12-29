@@ -178,14 +178,95 @@ it.skipIf(!process.env.RECORD_TEST_PORT)(
       await post({ revision: 0, slot }, second).expect(200);
       await post({ revision: 3, replace }).expect(200);
       expect((await get()).body.slots).toHaveLength(1);
+      const student = id(),
+        parent = id(),
+        learner = id(),
+        guardian = id(),
+        child = id();
+      await col('Role').insertMany([
+        { _id: student, name: 'student', permissions: [] },
+        { _id: parent, name: 'parent', permissions: [] },
+      ]);
+      await col('User').insertMany([
+        {
+          _id: learner,
+          email: 'l@test.org',
+          status: 'active',
+          roleIds: [student],
+        },
+        {
+          _id: guardian,
+          email: 'g@test.org',
+          status: 'active',
+          roleIds: [parent],
+        },
+      ]);
+      await col('Student').insertOne({
+        _id: child,
+        userId: learner,
+        admissionNumber: 'A',
+        classId: destination,
+        enrollmentStatus: 'active',
+      });
+      const token = (u: Types.ObjectId) =>
+        'Bearer ' +
+        createAccessToken({
+          id: String(u),
+          email: 'test@test.org',
+          roleIds: [],
+        });
+      const mine = async (u: Types.ObjectId) =>
+        (
+          await request(app)
+            .get('/api/academics/timetable/mine')
+            .set('Authorization', token(u))
+            .expect(200)
+        ).body.schedules;
+      const publish = (revision: number, publish = true, access = auth) =>
+        request(app)
+          .post('/api/academics/timetable/' + first + '/publication')
+          .set('Authorization', access)
+          .send({ revision, publish });
+      await post({ revision: 4, slot }).expect(200);
+      expect(await mine(learner)).toEqual([]);
+      await publish(5, true, token(learner)).expect(403);
+      await publish(4).expect(409);
+      await publish(5).expect(200);
+      expect(await mine(guardian)).toEqual([]);
+      await col('StudentGuardian').insertOne({
+        studentId: child,
+        guardianId: guardian,
+      });
+      for (const u of [third, learner, guardian]) {
+        const schedules = await mine(u);
+        expect(schedules).toHaveLength(1);
+        expect(schedules[0].lessons).toHaveLength(1);
+        expect(schedules[0].lessons[0]).toMatchObject({
+          subject: 'Art',
+          className: 'Gold',
+          day: 1,
+        });
+        expect(schedules[0].lessons[0]).not.toHaveProperty('staffId');
+      }
+      await post({
+        revision: 6,
+        slot: { ...slot, day: 3, assignmentId: moved },
+      }).expect(200);
+      expect((await mine(third))[0].lessons).toHaveLength(1);
+      await publish(7).expect(200);
+      expect((await mine(third))[0].lessons).toHaveLength(2);
+      expect((await mine(guardian))[0].lessons).toHaveLength(1);
+      await publish(8, false).expect(200);
+      expect(await mine(learner)).toEqual([]);
+      expect((await get()).body.slots).toHaveLength(3);
       await col('SchoolYear').updateOne(
         { _id: next },
         { $set: { status: 'closed' } },
       );
-      await post({ revision: 4, slot }).expect(409);
+      await post({ revision: 9, slot }).expect(409);
       expect(
         await col('AuditLog').countDocuments({ entityType: 'Timetable' }),
-      ).toBe(5);
+      ).toBe(10);
     } finally {
       await mongoose.connection.dropDatabase();
       await mongoose.disconnect();
