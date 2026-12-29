@@ -1,3 +1,4 @@
+import { mutedRecipients } from '../services/alert-preferences.js';
 import { afterSave, assignmentAlert, resultAlert } from '../services/school-alerts.js';
 import { attendanceInsights } from '../services/attendance-insights.js';
 import { SchoolYear } from '../models/SchoolYear.js';
@@ -123,10 +124,11 @@ async function deliverAbsenceNotifications(input: {
     }
     return [...recipients.values()];
   };
+  const muted = policy.channels?.inApp ? await mutedRecipients('attendance', [...staffById.keys(), ...guardiansById.keys()]) : new Set<string>();
   for (const alert of alerts) {
     for (const recipient of recipientsForStudent(alert.studentId)) {
       const channels = [
-        ...(policy.channels?.inApp ? ['in_app' as const] : []),
+        ...(policy.channels?.inApp && !muted.has(recipient.id) ? ['in_app' as const] : []),
         ...(!input.inAppOnly && policy.channels?.email ? ['email' as const] : []),
         ...(!input.inAppOnly && policy.channels?.sms ? ['sms' as const] : [])
       ];

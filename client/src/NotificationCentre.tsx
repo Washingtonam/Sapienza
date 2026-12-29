@@ -1,3 +1,4 @@
+import {AlertPreferences} from './AlertPreferences';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -127,10 +128,12 @@ function AlertAction({
   return null;
 }
 export function NotificationCentre({
+  permissions,
   manage,
   roles,
   records,
 }: {
+  permissions:string[];
   manage: boolean;
   roles: string[];
   records: boolean;
@@ -224,6 +227,7 @@ export function NotificationCentre({
           <Link to="/content-management#notices">Manage announcements →</Link>
         )}
       </div>
+      <AlertPreferences roles={roles} permissions={permissions}/>
       <div className="inbox-row">
         <strong aria-live="polite">
           {count === undefined ? '' : count + ' unread'}

@@ -1,3 +1,4 @@
+import { mutedRecipients, Preferences } from './alert-preferences.js';
 import { Notification } from '../models/Notification.js';
 import { Role } from '../models/Role.js';
 import { Staff } from '../models/Staff.js';
@@ -29,6 +30,8 @@ export async function afterSave(task: () => Promise<void>) {
 }
 
 async function deliver(alert: Alert) {
+  const category = alert.type.split('.')[0];
+  if (await Preferences.exists({ _id: 'school', muted: category })) return;
   const pupils = await Student.find({
     enrollmentStatus: 'active',
     ...(alert.studentId
@@ -59,9 +62,11 @@ async function deliver(alert: Alert) {
     _id: { $in: groups[role.name as keyof typeof groups] },
   }));
   if (!match.length) return;
-  const recipients = await User.find({ status: 'active', $or: match }).distinct(
+  const eligible = await User.find({ status: 'active', $or: match }).distinct(
     '_id',
   );
+  const muted = await mutedRecipients(category, eligible.map(String));
+  const recipients = eligible.filter((id) => !muted.has(String(id)));
   if (!recipients.length) return;
   const now = new Date();
   await Notification.bulkWrite(

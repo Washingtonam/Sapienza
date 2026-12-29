@@ -23,9 +23,9 @@ it.skipIf(!process.env.RECORD_TEST_PORT)(
         parentRole = id(),
         teacherRole = id();
       await col('Role').insertMany([
-        { _id: studentRole, name: 'student' },
-        { _id: parentRole, name: 'parent' },
-        { _id: teacherRole, name: 'teacher' },
+        { _id: studentRole, name: 'student', permissions: [] },
+        { _id: parentRole, name: 'parent', permissions: [] },
+        { _id: teacherRole, name: 'teacher', permissions: [] },
       ]);
       await col('User').insertMany(
         [
@@ -163,6 +163,73 @@ it.skipIf(!process.env.RECORD_TEST_PORT)(
       await absent('2026-10-06').expect(201);
       await absent('2026-10-06').expect(200);
       expect(await alerts('attendance.absence_alert')).toHaveLength(2);
+      const path = '/api/operations/inbox/preferences';
+      const prefs = (who: Types.ObjectId) =>
+        request(app).get(path).set('Authorization', token(who));
+      const update = (
+        who: Types.ObjectId,
+        scope: string,
+        muted: string[],
+        revision = 0,
+      ) =>
+        request(app)
+          .put(path + '/' + scope)
+          .set('Authorization', token(who))
+          .send({ revision, muted });
+      expect((await prefs(parent).expect(200)).body).toMatchObject({
+        personal: { revision: 0, muted: [] },
+        school: { revision: 0, muted: [] },
+        attendanceEnabled: true,
+      });
+      await update(parent, 'school', ['assignment']).expect(403);
+      await update(parent, 'personal', ['bogus']).expect(400);
+      await update(parent, 'personal', ['assignment', 'attendance']).expect(
+        200,
+      );
+      await update(parent, 'personal', []).expect(409);
+      expect((await prefs(student)).body.personal.muted).toEqual([]);
+      const publish = () =>
+        post('assignments', { ...assignment, status: 'published' }).expect(201);
+      await publish();
+      expect(await alerts('assignment.published')).toHaveLength(3);
+      expect(
+        await col('Notification').countDocuments({
+          type: 'assignment.published',
+          recipientId: parent,
+        }),
+      ).toBe(1);
+      await post('attendance', {
+        classId: group,
+        studentId: kid,
+        date: '2026-10-07',
+        status: 'present',
+      }).expect(201);
+      await absent('2026-10-08').expect(201);
+      await absent('2026-10-09').expect(201);
+      expect(await alerts('attendance.absence_alert')).toHaveLength(3);
+      expect(
+        await col('Notification').countDocuments({
+          type: 'attendance.absence_alert',
+          recipientId: parent,
+        }),
+      ).toBe(1);
+      await col('Role').updateOne(
+        { _id: teacherRole },
+        { $addToSet: { permissions: 'users:manage' } },
+      );
+      await update(staff, 'school', ['attendance']).expect(400);
+      await update(staff, 'school', ['assignment']).expect(200);
+      await update(parent, 'personal', [], 1).expect(200);
+      await publish();
+      expect(await alerts('assignment.published')).toHaveLength(3);
+      await update(staff, 'school', [], 1).expect(200);
+      await publish();
+      expect(await alerts('assignment.published')).toHaveLength(5);
+      expect(
+        await col('AuditLog').countDocuments({
+          action: 'notification_preferences.updated',
+        }),
+      ).toBe(2);
     } finally {
       await mongoose.connection.dropDatabase();
       await mongoose.disconnect();

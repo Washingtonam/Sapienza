@@ -1,3 +1,4 @@
+import alertPreferences from './alert-preferences.js';
 import { Router } from 'express';
 import { Schema, Types } from 'mongoose';
 import { z } from 'zod';
@@ -53,6 +54,7 @@ router.use((req: AuthenticatedRequest, res, next) => {
   res.set('Cache-Control', 'private, no-store');
   next();
 });
+router.use('/preferences', alertPreferences);
 const id = z.string().regex(/^[0-9a-f]{24}$/);
 const query = z.object({
   tab: z

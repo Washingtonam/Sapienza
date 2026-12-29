@@ -390,3 +390,9 @@ Timetable publication, changes and withdrawal notify affected classes, linked pa
 Attendance follows the school's existing absence notification policy. With in-app delivery enabled, both class roll calls and individual daily absence records use the same two-consecutive-absence threshold and streak deduplication for linked guardians, class teachers and schoolwide record staff. Subject attendance is excluded. No new SMS or email channels are enabled.
 
 New alerts are generated after the underlying write succeeds. Delivery is best effort. Check server logs for “In-app school alert failed” if an alert is missing. There is no automatic retry or historical backfill. Avoid resubmitting payments to trigger notifications.
+
+### Phase 6P — In-app notification preferences
+
+Open Notifications → Notification preferences. Personal controls follow the account’s roles. Users with users:manage can switch to School settings to enable or pause assignment, report card, payment confirmation and timetable alerts across that school. Attendance keeps its existing school policy under Absence notifications. Its in-app setting and master switch must both be on. Changes to the school-wide categories are audited.
+
+An alert is delivered only when the school allows the category, the recipient is eligible, and their personal setting allows it. Turning a school category off preserves personal choices. Re-enabling it affects future events only. With no saved preferences, previous delivery defaults continue. Existing inbox items, announcements, dashboard reminders, SMS and email are unchanged. If another tab updates the same preferences first, reload the settings before saving.

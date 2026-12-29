@@ -1409,3 +1409,11 @@ export const inboxCount=()=>request<{unread:number}>('/operations/inbox?tab=coun
 export function readInbox(item?:InboxItem) {
   return request<{success:true}>('/operations/inbox/read',{method:'PATCH',body:JSON.stringify(item?{source:item.source,id:item.id}:{source:'all'})});
 }
+
+export type AlertCategory = 'assignment'|'results'|'payment'|'timetable'|'attendance';
+export type AlertChoices = {revision:number;muted:AlertCategory[]};
+export type AlertSettings = {school:AlertChoices;personal:AlertChoices;attendanceEnabled:boolean};
+const preferenceUrl = '/operations/inbox/preferences';
+export const getAlertSettings=()=>request<AlertSettings>(preferenceUrl);
+export const saveAlertSettings=(scope:'school'|'personal',choices:AlertChoices)=>
+  request<AlertSettings>(preferenceUrl+'/'+scope,{method:'PUT',body:JSON.stringify(choices)});

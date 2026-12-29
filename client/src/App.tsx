@@ -518,7 +518,7 @@ export function App() {
       <Route path="/register" element={<Navigate to="/login" replace />} />
     </Route>
     <Route element={<ProtectedRoute user={user} schoolLogo={schoolLogo} authReady={authReady} />}>
-      <Route path="/notifications" element={user?.officeMode ? <Navigate to="/" replace /> : <NotificationCentre roles={roleNames(user)} records={permissionNames(user).includes('records:read')} key={user?.id} manage={permissionNames(user).includes('content:manage')} />} />
+      <Route path="/notifications" element={user?.officeMode ? <Navigate to="/" replace /> : <NotificationCentre permissions={permissionNames(user)} roles={roleNames(user)} records={permissionNames(user).includes('records:read')} key={user?.id} manage={permissionNames(user).includes('content:manage')} />} />
       <Route path="/calendar" element={<SchoolCalendar />} />
       <Route path="/timetable" element={<PublishedTimetable school={settings.schoolName} />} />
       <Route path="/support" element={<SupportDesk user={{ ...user!, roles: activeRoles(user) }} />} />
