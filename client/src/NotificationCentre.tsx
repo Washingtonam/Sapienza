@@ -1,3 +1,4 @@
+import { acknowledgeNotice } from './api';
 import { NoticeBadges } from './NoticeBadges';
 import { NoticeFiles } from './NoticeFiles';
 import {DeliveryHistory} from './DeliveryHistory';
@@ -77,6 +78,7 @@ const tabs: Record<InboxTab, string> = {
   all: 'All',
   unread: 'Unread',
   announcements: 'Announcements',
+  pending: 'Awaiting confirmation',
   personal: 'Personal alerts',
 };
 const timestamp = new Intl.DateTimeFormat('en-GB', {
@@ -190,6 +192,24 @@ export function NotificationCentre({
       wait(false);
     }
   }
+  async function confirmReceipt(item: InboxItem) {
+    if (busy || !window.confirm('Confirm that you received “' + item.title + '”? Your school will record this response.')) return;
+    wait(true);
+    fail('');
+    try {
+      const { acknowledgedAt } = await acknowledgeNotice(item.id);
+      if (tab === 'pending' || tab === 'unread') {
+        reload(n => n + 1);
+        return;
+      }
+      set(items.map(i => i.source === item.source && i.id === item.id ? { ...i, acknowledgedAt, read:true } : i));
+      change((await inboxCount()).unread);
+    } catch (e) {
+      fail(e instanceof Error ? e.message : 'Could not confirm receipt.');
+    } finally {
+      wait(false);
+    }
+  }
   async function mark(item?: InboxItem) {
     if (
       !item &&
@@ -262,7 +282,7 @@ export function NotificationCentre({
       {error && <p role="alert">{error}</p>}
       {!busy && !error && !items.length && (
         <p>
-          {tab === 'unread'
+          {tab === 'pending' ? 'No announcements are awaiting your confirmation.' : tab === 'unread'
             ? 'You’re all caught up.'
             : 'No messages in this view.'}
         </p>
@@ -285,6 +305,12 @@ export function NotificationCentre({
           <h3>{i.title}</h3>
           <p>{i.message}</p>
           <NoticeFiles files={i.files} id={i.id} scope="inbox"/>
+          {i.requireAcknowledgement && <div className="receipt-action">
+            {i.acknowledgedAt ? <span>Receipt confirmed · {timestamp.format(new Date(i.acknowledgedAt))} WAT</span> : <>
+              <strong>Acknowledgement requested</strong>
+              <button type="button" disabled={busy} onClick={()=>confirmReceipt(i)}>Confirm receipt</button>
+            </>}
+          </div>}
           <div className="alert-options">
             {i.source === 'personal' && (
               <AlertAction type={i.category} roles={roles} records={records} />

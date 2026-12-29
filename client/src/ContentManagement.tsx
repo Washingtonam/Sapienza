@@ -21,6 +21,7 @@ type SectionImageDraft = { source: 'library' | 'url' | 'upload'; url: string; fi
 type NoticeDraft = {
   pinned?: boolean;
   urgent?: boolean;
+  requireAcknowledgement?: boolean;
   existing?: NoticeRecord['files'];
   pending?: File[];
   title: string;
@@ -103,7 +104,7 @@ export function ContentManagement({ user, settings, onSettingsChange, schoolLogo
     setError('');
     setMessage('');
     setNoticeDraft({
-      id: item._id, pinned:!!item.pinned, urgent:!!item.urgent, existing:item.files, updatedAt: item.updatedAt, title: item.title, category: item.category,
+      id: item._id, pinned:!!item.pinned, urgent:!!item.urgent, requireAcknowledgement:!!item.requireAcknowledgement, existing:item.files, updatedAt: item.updatedAt, title: item.title, category: item.category,
       body: item.body, audience: item.audience, classIds:item.classIds, classTarget:item.classTarget, intent: item.status === 'draft' ? 'draft' : 'schedule',
       publishAt: item.status === 'draft' ? '' : watInput(item.publishAt),
       expiresAt: item.expiresAt ? watInput(item.expiresAt) : ''
@@ -490,6 +491,8 @@ export function ContentManagement({ user, settings, onSettingsChange, schoolLogo
             <legend>Visibility</legend>
             <label><input type="checkbox" checked={!!noticeDraft.urgent} onChange={e=>setNoticeDraft({...noticeDraft,urgent:e.target.checked})}/>Mark as urgent</label>
             <label><input type="checkbox" checked={!!noticeDraft.pinned} onChange={e=>setNoticeDraft({...noticeDraft,pinned:e.target.checked})}/>Pin to the top</label>
+            <label><input type="checkbox" checked={!!noticeDraft.requireAcknowledgement} onChange={e=>setNoticeDraft({...noticeDraft,requireAcknowledgement:e.target.checked})}/>Request acknowledgement</label>
+            {noticeDraft.requireAcknowledgement && <small>Recipients confirm receipt in their signed-in inbox. Marking a notice as read leaves confirmation pending.</small>}
             <small>Pinned notices appear first for the selected audience until unpinned or expired.</small>
           </fieldset>
           <div className="wide-field notice-upload">
@@ -520,6 +523,7 @@ export function ContentManagement({ user, settings, onSettingsChange, schoolLogo
           const state = noticeState(notice, clock);
           return <article key={notice._id} className="notice-item">
             <NoticeBadges item={notice}/>
+            {notice.requireAcknowledgement && <small>Acknowledgement requested</small>}
             <strong>{notice.title}</strong><span>{notice.category} · {notice.audience==='classes' ? (notice.classTarget==='both'?'Students and parents':notice.classTarget) + ' · ' + notice.classNames?.join(', ') : notice.audience}</span>
             <small>{state}{state !== 'Draft' && ' · ' + watLabel(notice.publishAt)}</small>
             <NoticeFiles files={notice.files} id={notice._id} scope="manage"/>

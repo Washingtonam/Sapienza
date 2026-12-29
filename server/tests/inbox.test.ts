@@ -379,6 +379,53 @@ it.skipIf(!process.env.RECORD_TEST_PORT)(
         unread: 0,
       });
       await mark('announcements', pupils._id).expect(404);
+      const ack = (key: unknown, who = student) =>
+        request(app)
+          .post(path + '/announcements/' + key + '/acknowledge')
+          .set('Authorization', token(who))
+          .send({ confirm: true });
+      const required = (
+        await request(app)
+          .post(url)
+          .set('Authorization', token(staff))
+          .send({
+            ...scheduled,
+            intent: 'now',
+            requireAcknowledgement: true,
+            audience: 'classes',
+            classTarget: 'both',
+            classIds: [b],
+          })
+          .expect(201)
+      ).body.notice;
+      await ack(all).expect(404);
+      await ack(required._id, staff).expect(404);
+      await mark('all').expect(200);
+      expect((await get(student, { tab: 'pending' })).body.items).toHaveLength(
+        1,
+      );
+      expect((await engagement(required._id)).body).toMatchObject({
+        read: 1,
+        acknowledged: 0,
+        pending: 2,
+      });
+      const receipt = (await ack(required._id).expect(200)).body;
+      expect(receipt.acknowledgedAt).toBeTruthy();
+      await ack(required._id).expect(200, receipt);
+      expect((await get(student, { tab: 'pending' })).body.items).toHaveLength(
+        0,
+      );
+      await ack(required._id, parent).expect(200);
+      expect((await engagement(required._id)).body).toMatchObject({
+        read: 2,
+        acknowledged: 2,
+        pending: 0,
+      });
+      await col('Notice').updateOne(
+        { _id: new Types.ObjectId(required._id) },
+        { $set: { expiresAt: past } },
+      );
+      await ack(required._id).expect(404);
     } finally {
       await mongoose.connection.dropDatabase();
       await mongoose.disconnect();

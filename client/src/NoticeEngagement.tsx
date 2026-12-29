@@ -77,6 +77,11 @@ export function NoticeEngagement({ notice }: { notice: NoticeRecord }) {
             (counts &&
               (counts.total ? (
                 <>
+                  {counts.acknowledged !== undefined && <div className="notice-confirmations">
+                    <strong>{counts.acknowledged} confirmed · {counts.pending} pending</strong>
+                    <progress aria-label="Confirmed receipt" value={counts.acknowledged} max={counts.total} />
+                    <small>Only explicit confirmations count. Reminders target unread accounts.</small>
+                  </div>}
                   <strong>
                     {Math.round((counts.read * 100) / counts.total)}% marked as
                     read

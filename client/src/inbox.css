@@ -179,3 +179,5 @@
 .delivery-row strong::first-letter { text-transform: uppercase }
 .delivery-row small { color:#53675e; margin-top:4px }
 .delivery-error { color:#a13921; font-weight:600 }
+.receipt-action{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;background:#edf6f1;color:#184934;border-radius:10px;padding:12px;margin-block:12px;font-size:14px}
+.receipt-action button{background:#17573e;color:white;padding:10px 14px;border-radius:8px}

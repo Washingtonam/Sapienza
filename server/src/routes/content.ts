@@ -203,6 +203,7 @@ router.patch('/notices/:id/highlights', authenticate, requirePermission('content
 });
 
 const publication = noticeInput.extend({
+  requireAcknowledgement:z.boolean().optional(),
   urgent:z.boolean().optional(),
   pinned:z.boolean().optional(),
   uploads: uploads.optional(),

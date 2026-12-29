@@ -428,3 +428,9 @@ File bytes live in the school's MongoDB notice document. Lists and audit entries
 ### Urgent and pinned announcements
 
 Under Content management → Notices, mark an announcement urgent for a visible label, pin it to move it above ordinary inbox items, or use both. Pinned notices are ordered newest first. Public pins also take precedence in the three public board slots. Content managers can change either flag on live notices without republishing, resetting read receipts or sending reminders. Visibility still follows the audience and publication window. Refresh an open inbox to see changes.
+
+### Announcement acknowledgements
+
+Select Request acknowledgement before publishing or scheduling. Recipients can confirm receipt in Notifications, including from the Awaiting confirmation filter. Confirmation also marks the notice read. Individual and bulk read actions never confirm receipt. The signed-in account’s confirmation time is retained on repeat requests. Anonymous visitors cannot confirm.
+
+View engagement reports confirmed and pending totals for currently eligible accounts while a notice is live. Reminders continue to target unread accounts only. Confirmation records receipt, without implying consent or comprehension.

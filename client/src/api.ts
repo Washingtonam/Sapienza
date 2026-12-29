@@ -351,7 +351,7 @@ export type ManagedPage = {
   status: 'draft' | 'published';
 };
 
-export type NoticeRecord = { pinned?:boolean; urgent?:boolean;
+export type NoticeRecord = { pinned?:boolean; urgent?:boolean; requireAcknowledgement?:boolean;
   files?: NoticeFile[];
   _id: string;
   title: string;
@@ -1083,7 +1083,7 @@ export function publicAlumniProfiles(graduationYear?: number) {
 
 export function publicContent() {
   return Promise.all([
-    request<{ notices: Array<{ _id:string; pinned?:boolean; urgent?:boolean; files?: NoticeFile[]; title: string; body: string; category: string }> }>('/content/notices'),
+    request<{ notices: Array<{ _id:string; pinned?:boolean; urgent?:boolean; requireAcknowledgement?:boolean; files?: NoticeFile[]; title: string; body: string; category: string }> }>('/content/notices'),
     request<{ media: Array<{ key: string; url: string; altText: string }> }>('/content/media')
   ]);
 }
@@ -1166,7 +1166,7 @@ export function saveManagedPage(page: Omit<ManagedPage, '_id'>) {
   return request<{ page: ManagedPage }>('/content/pages', { method: 'POST', body: JSON.stringify(page) });
 }
 
-export function saveNotice(input: { pinned?:boolean; urgent?:boolean; uploads?:{name:string;data:string}[]; title: string; body: string; category: string; audience: NoticeRecord['audience']; classIds?: string[]; classTarget?: NoticeRecord['classTarget']; publishAt: string; expiresAt?: string; intent: 'draft' | 'now' | 'schedule'; updatedAt?: string }, id?: string) {
+export function saveNotice(input: { pinned?:boolean; urgent?:boolean; requireAcknowledgement?:boolean; uploads?:{name:string;data:string}[]; title: string; body: string; category: string; audience: NoticeRecord['audience']; classIds?: string[]; classTarget?: NoticeRecord['classTarget']; publishAt: string; expiresAt?: string; intent: 'draft' | 'now' | 'schedule'; updatedAt?: string }, id?: string) {
   return request<{ notice: NoticeRecord }>(id ? '/content/notices/' + id : '/content/notices', { method: id ? 'PUT' : 'POST', headers: input.uploads ? {'Content-Type':'application/vnd.notice+json'} : {}, body: JSON.stringify(input) });
 }
 
@@ -1399,12 +1399,12 @@ export const schoolCalendars=()=>request<{calendars:SchoolCalendarData[]}>('/aca
 export const calendarPreview=(id:string)=>request<SchoolCalendarData & {token:string}>('/academics/calendar/preview/'+encodeURIComponent(id));
 export const shareCalendar=(id:string,token:string,publish:boolean)=>request('/academics/calendar/publish/'+encodeURIComponent(id),{method:'POST',body:JSON.stringify({token,publish})});
 
-export type InboxItem = { pinned?:boolean; urgent?:boolean;
+export type InboxItem = { acknowledgedAt?:string; pinned?:boolean; urgent?:boolean; requireAcknowledgement?:boolean;
   files?: NoticeFile[];
   id:string; source:'personal'|'announcements'; title:string; message:string;
   category:string; audience?:string; date:string; read:boolean;
 };
-export type InboxTab = 'all'|'unread'|InboxItem['source'];
+export type InboxTab = 'pending'|'all'|'unread'|InboxItem['source'];
 export function inboxPage(tab:InboxTab, after?:InboxItem) {
   const query = new URLSearchParams({tab});
   if(after){query.set('before',after.date);query.set('key',after.id);if(after.pinned)query.set('pinned','1')}
@@ -1440,7 +1440,7 @@ export const retryDelivery = (row: AlertDelivery) =>
     method: 'POST', body: JSON.stringify({ attempts: row.attempts }),
   });
 
-export type NoticeCounts = { remindedAt?: string; total: number; read: number; unread: number };
+export type NoticeCounts = { acknowledged?:number; pending?:number; remindedAt?: string; total: number; read: number; unread: number };
 export function noticeEngagement(id: string) {
   return request<NoticeCounts>('/operations/inbox/engagement/' + id);
 }
@@ -1468,5 +1468,11 @@ export async function downloadNoticeFile(scope: 'manage'|'inbox'|'public', id: s
 export function highlightNotice(id:string, field:'pinned'|'urgent', value:boolean) {
   return request<{notice:NoticeRecord}>('/content/notices/'+id+'/highlights', {
     method:'PATCH', body:JSON.stringify({field,value})
+  });
+}
+
+export function acknowledgeNotice(id:string) {
+  return request<{acknowledgedAt:string}>('/operations/inbox/announcements/'+id+'/acknowledge', {
+    method:'POST', body:JSON.stringify({confirm:true})
   });
 }

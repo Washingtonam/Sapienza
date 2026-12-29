@@ -19,6 +19,7 @@ const schema = new Schema({
   recipientId: { type: Schema.Types.ObjectId, required: true },
   noticeId: { type: Schema.Types.ObjectId, required: true },
   readAt: { type: Date, required: true },
+  acknowledgedAt: Date,
 });
 schema.index({ recipientId: 1, noticeId: 1 }, { unique: true });
 const Receipt = model('NoticeReceipt', schema);
@@ -177,7 +178,9 @@ router.get(
         return res.status(400).json({ error: 'Invalid notice ID' });
       const now = new Date();
       const notice = await Notice.findOne({ _id: key.data, ...liveFilter(now) })
-        .select('audience classIds classTarget +remindedAt')
+        .select(
+          'audience classIds classTarget requireAcknowledgement +remindedAt',
+        )
         .lean();
       if (!notice)
         return res
@@ -186,7 +189,11 @@ router.get(
 
       const recipients = await recipientFilter(notice);
       // Start with accounts so multiple matching roles still count once.
-      const [summary] = await User.aggregate<{ total: number; read: number }>([
+      const [summary] = await User.aggregate<{
+        total: number;
+        read: number;
+        acknowledged: number;
+      }>([
         {
           $match: {
             status: 'active',
@@ -204,7 +211,7 @@ router.get(
                   $expr: { $eq: ['$recipientId', '$$account'] },
                 },
               },
-              { $project: { _id: 1 } },
+              { $project: { _id: 1, acknowledgedAt: 1 } },
               { $limit: 1 },
             ],
             as: 'receipt',
@@ -215,6 +222,7 @@ router.get(
             _id: null,
             total: { $sum: 1 },
             read: { $sum: { $size: '$receipt' } },
+            acknowledged: { $sum: { $size: '$receipt.acknowledgedAt' } },
           },
         },
       ]);
@@ -223,6 +231,10 @@ router.get(
         total,
         read,
         unread: total - read,
+        ...(notice.requireAcknowledgement && {
+          acknowledged: summary?.acknowledged ?? 0,
+          pending: total - (summary?.acknowledged ?? 0),
+        }),
         remindedAt: notice.remindedAt,
       });
     } catch (error) {
@@ -313,9 +325,41 @@ router.post(
     }
   },
 );
+router.post(
+  '/announcements/:id/acknowledge',
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const key = id.safeParse(req.params.id);
+      if (!key.success || req.body?.confirm !== true)
+        return res
+          .status(400)
+          .json({ error: 'Confirm receipt of this announcement.' });
+      const { recipientId, notices, now } = await scope(req);
+      const notice = await Notice.exists({
+        ...notices,
+        _id: key.data,
+        requireAcknowledgement: true,
+      });
+      if (!notice)
+        return res
+          .status(404)
+          .json({
+            error: 'This announcement is unavailable for acknowledgement.',
+          });
+      const receipt = await Receipt.findOneAndUpdate(
+        { recipientId, noticeId: notice._id },
+        { $setOnInsert: { readAt: now }, $min: { acknowledgedAt: now } },
+        { upsert: true, new: true },
+      );
+      res.json({ acknowledgedAt: receipt.acknowledgedAt });
+    } catch (error) {
+      next(error);
+    }
+  },
+);
 const query = z.object({
   tab: z
-    .enum(['all', 'unread', 'personal', 'announcements', 'count'])
+    .enum(['all', 'unread', 'personal', 'announcements', 'pending', 'count'])
     .default('all'),
   before: z.string().datetime().optional(),
   key: id.optional(),
@@ -342,6 +386,20 @@ router.get('/', async (req: AuthenticatedRequest, res, next) => {
       res.json({ unread });
       return;
     }
+    const confirmed = await Receipt.find({
+      recipientId,
+      acknowledgedAt: { $type: 'date' },
+    })
+      .select('noticeId acknowledgedAt')
+      .lean();
+    const timestamps = new Map(
+      confirmed.map((r) => [String(r.noticeId), r.acknowledgedAt]),
+    );
+    const pending = {
+      ...notices,
+      requireAcknowledgement: true,
+      _id: { $nin: confirmed.map((r) => r.noticeId) },
+    };
     const limit = 20;
     const cursor = (field: string) =>
       before
@@ -361,18 +419,24 @@ router.get('/', async (req: AuthenticatedRequest, res, next) => {
       if (tab === 'personal' || (pinned && before && !afterPin)) return [];
       return Notice.find({
         $and: [
-          tab === 'unread' ? unreadNotices : notices,
+          tab === 'pending'
+            ? pending
+            : tab === 'unread'
+              ? unreadNotices
+              : notices,
           { pinned: pinned ? true : { $ne: true } },
           pinned === afterPin ? cursor('publishAt') : {},
         ],
       })
-        .select('title body category audience publishAt files pinned urgent')
+        .select(
+          'title body category audience publishAt files pinned urgent requireAcknowledgement',
+        )
         .sort({ publishAt: -1, _id: -1 })
         .limit(limit + 1)
         .lean();
     };
     const [messages, pins, regular] = await Promise.all([
-      tab === 'announcements'
+      tab === 'announcements' || tab === 'pending'
         ? []
         : Notification.find({
             ...(tab === 'unread' ? unreadPersonal : { recipientId }),
@@ -408,6 +472,8 @@ router.get('/', async (req: AuthenticatedRequest, res, next) => {
         files: n.files,
         pinned: !!n.pinned,
         urgent: !!n.urgent,
+        requireAcknowledgement: !!n.requireAcknowledgement,
+        acknowledgedAt: timestamps.get(String(n._id)),
         date: n.publishAt,
         read: read.has(String(n._id)),
       })),
