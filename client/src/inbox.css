@@ -165,3 +165,17 @@
   background: #17543e;
   color: white;
 }
+.delivery-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 14px 0;
+  border-top: 1px solid #d4e4da;
+  font-size: 14px;
+}
+.delivery-row strong, .delivery-row small { display:block }
+.delivery-row strong::first-letter { text-transform: uppercase }
+.delivery-row small { color:#53675e; margin-top:4px }
+.delivery-error { color:#a13921; font-weight:600 }

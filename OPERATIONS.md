@@ -396,3 +396,9 @@ New alerts are generated after the underlying write succeeds. Delivery is best e
 Open Notifications → Notification preferences. Personal controls follow the account’s roles. Users with users:manage can switch to School settings to enable or pause assignment, report card, payment confirmation and timetable alerts across that school. Attendance keeps its existing school policy under Absence notifications. Its in-app setting and master switch must both be on. Changes to the school-wide categories are audited.
 
 An alert is delivered only when the school allows the category, the recipient is eligible, and their personal setting allows it. Turning a school category off preserves personal choices. Re-enabling it affects future events only. With no saved preferences, previous delivery defaults continue. Existing inbox items, announcements, dashboard reminders, SMS and email are unchanged. If another tab updates the same preferences first, reload the settings before saving.
+
+### Notification delivery history
+
+In Notifications → Delivery history, accounts with users:manage can review the latest 50 automatic in-app batches from the last 30 days or filter to failures. Tracking starts at deployment for assignments, reports, payments and timetable changes. Counts refer to inboxes targeted successfully in the last attempt. They do not measure reads. Attendance, announcements, SMS and email use separate workflows.
+
+Failed writes may be partial. Retry within 24 hours after checking the event is still current. A retry rechecks eligibility and preferences and uses the original per-recipient deduplication keys. If the original audience was resolved, retries cannot expand it. The source event itself is never repeated. History is best effort during database outages. An interrupted process can leave a batch marked Sending.

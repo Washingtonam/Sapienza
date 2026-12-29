@@ -21,7 +21,7 @@ const router = Router();
 router.get('/config', (_, res) => {
   res
     .set('Cache-Control', 'no-store')
-    .json({ schoolCodeRequired: multipleSchools(), directoryVersion: 1, schoolSetup: true, dashboardVersion: 3, financialAgreements: true, technologyFees: true, paymentAllocations: true, remittances: true, financialDashboard: true, guidedOnboarding: true, rosterChecks: true, termRollover: true, roleReview: true, auditHistory: true, launchReview: true, classStructure: true, calendarTemplate: true, subjectLibrary: true, academicWizard: true, classAttendance: true, attendanceInsights: true, academicIntegration: true, sessionPreparation: true, academicReadiness: true, weeklyTimetable: true, timetablePublishing: true, schoolCalendar: true, notificationCentre: true, automatedAlerts: true, alertPreferences: true });
+    .json({ schoolCodeRequired: multipleSchools(), directoryVersion: 1, schoolSetup: true, dashboardVersion: 3, financialAgreements: true, technologyFees: true, paymentAllocations: true, remittances: true, financialDashboard: true, guidedOnboarding: true, rosterChecks: true, termRollover: true, roleReview: true, auditHistory: true, launchReview: true, classStructure: true, calendarTemplate: true, subjectLibrary: true, academicWizard: true, classAttendance: true, attendanceInsights: true, academicIntegration: true, sessionPreparation: true, academicReadiness: true, weeklyTimetable: true, timetablePublishing: true, schoolCalendar: true, notificationCentre: true, automatedAlerts: true, alertDeliveries: true, alertPreferences: true });
 });
 
 router.use(ownerAuth);

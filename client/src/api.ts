@@ -1417,3 +1417,20 @@ const preferenceUrl = '/operations/inbox/preferences';
 export const getAlertSettings=()=>request<AlertSettings>(preferenceUrl);
 export const saveAlertSettings=(scope:'school'|'personal',choices:AlertChoices)=>
   request<AlertSettings>(preferenceUrl+'/'+scope,{method:'PUT',body:JSON.stringify(choices)});
+
+export type AlertDelivery = {
+  _id: string;
+  type: string;
+  createdAt: string;
+  attempts: number;
+  count?: number;
+  status: 'sending' | 'failed' | 'skipped' | 'delivered';
+  canRetry: boolean;
+};
+const deliveriesUrl = preferenceUrl + '/deliveries';
+export const listDeliveries = (failed: boolean) =>
+  request<AlertDelivery[]>(deliveriesUrl + (failed ? '?failed=1' : ''));
+export const retryDelivery = (row: AlertDelivery) =>
+  request<{status: AlertDelivery['status']}>(deliveriesUrl + '/' + row._id + '/retry', {
+    method: 'POST', body: JSON.stringify({ attempts: row.attempts }),
+  });

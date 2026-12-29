@@ -1,3 +1,4 @@
+import { Delivery, retryDelivery } from '../services/school-alerts.js';
 import { Router } from 'express';
 import { z } from 'zod';
 import { schoolConnection } from '../config/school.js';
@@ -69,12 +70,10 @@ function save(school: boolean) {
         return true;
       });
       if (!changed) {
-        res
-          .status(409)
-          .json({
-            error:
-              'These preferences changed elsewhere. Reload before saving again.',
-          });
+        res.status(409).json({
+          error:
+            'These preferences changed elsewhere. Reload before saving again.',
+        });
         return;
       }
       res.json(await preferences(actorId));
@@ -89,4 +88,58 @@ function save(school: boolean) {
     }
   };
 }
+router.get(
+  '/deliveries',
+  requirePermission('users:manage'),
+  async (req, res, next) => {
+    try {
+      const rows = await Delivery.find(
+        { createdAt: { $gte: new Date(Date.now() - 30 * 86400000) },
+          ...(req.query.failed === '1' ? { status: 'failed' } : {}) },
+      )
+        .select('type createdAt updatedAt attempts status count')
+        .sort({ createdAt: -1 })
+        .limit(50)
+        .lean();
+      res.json(
+        rows.map((row) => ({
+          ...row,
+          canRetry:
+            row.status === 'failed' &&
+            row.createdAt.getTime() >= Date.now() - 86400000,
+        })),
+      );
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+router.post(
+  '/deliveries/:id/retry',
+  requirePermission('users:manage'),
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const input = z
+        .object({ attempts: z.number().int().positive() })
+        .safeParse(req.body);
+      if (!input.success || !/^[0-9a-f]{24}$/i.test(String(req.params.id)))
+        return res.status(400).json({ message: 'Invalid retry request' });
+      const status = await retryDelivery(
+        String(req.params.id),
+        req.user!.id,
+        input.data.attempts,
+      );
+      if (!status)
+        return res
+          .status(409)
+          .json({
+            message: 'Delivery changed or expired. Refresh the history.',
+          });
+      res.json({ status });
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+
 export default router;

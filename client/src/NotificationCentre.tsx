@@ -1,3 +1,4 @@
+import {DeliveryHistory} from './DeliveryHistory';
 import {AlertPreferences} from './AlertPreferences';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -228,6 +229,7 @@ export function NotificationCentre({
         )}
       </div>
       <AlertPreferences roles={roles} permissions={permissions}/>
+      {permissions.includes('users:manage') && <DeliveryHistory/>}
       <div className="inbox-row">
         <strong aria-live="polite">
           {count === undefined ? '' : count + ' unread'}

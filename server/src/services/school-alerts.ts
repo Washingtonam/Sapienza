@@ -1,3 +1,5 @@
+import { Schema } from 'mongoose';
+import { model } from '../config/school.js';
 import { mutedRecipients, Preferences } from './alert-preferences.js';
 import { Notification } from '../models/Notification.js';
 import { Role } from '../models/Role.js';
@@ -29,9 +31,68 @@ export async function afterSave(task: () => Promise<void>) {
   }
 }
 
+const schema = new Schema(
+  {
+    type: { type: String, required: true },
+    payload: Schema.Types.Mixed,
+    audience: { type: [String], default: undefined },
+    status: { type: String, default: 'sending' },
+    count: Number,
+    attempts: { type: Number, default: 1 },
+    retriedBy: String,
+  },
+  { timestamps: true },
+);
+schema.index({ createdAt: 1 }, { expireAfterSeconds: 30 * 86400 });
+export const Delivery = model('AlertDelivery', schema);
+
 async function deliver(alert: Alert) {
+  // Logging outages should never suppress an otherwise deliverable alert.
+  const job = await Delivery.create({ type: alert.type, payload: alert }).catch(
+    () => null,
+  );
+  if (!job) {
+    await send(alert);
+    return;
+  }
+  await attempt(job);
+}
+
+async function attempt(job: InstanceType<typeof Delivery>) {
+  try {
+    const count = await send(job.payload, job);
+    job.status = count ? 'delivered' : 'skipped';
+    job.count = count;
+    job.payload = undefined;
+    job.audience = undefined;
+  } catch {
+    job.status = 'failed';
+  }
+  await job.save();
+  return job.status;
+}
+
+export async function retryDelivery(
+  id: string,
+  userId: string,
+  attempts: number,
+) {
+  const job = await Delivery.findOneAndUpdate(
+    {
+      _id: id,
+      attempts,
+      status: 'failed',
+      createdAt: { $gte: new Date(Date.now() - 86400000) },
+    },
+    { $set: { status: 'sending', retriedBy: userId }, $inc: { attempts: 1 } },
+    { new: true },
+  );
+  return job && attempt(job);
+}
+
+async function send(alert: Alert, job?: InstanceType<typeof Delivery>) {
   const category = alert.type.split('.')[0];
-  if (await Preferences.exists({ _id: 'school', muted: category })) return;
+  if (await Preferences.exists({ _id: 'school', muted: category })) return 0;
   const pupils = await Student.find({
     enrollmentStatus: 'active',
     ...(alert.studentId
@@ -61,13 +122,17 @@ async function deliver(alert: Alert) {
     roleIds: role._id,
     _id: { $in: groups[role.name as keyof typeof groups] },
   }));
-  if (!match.length) return;
+  if (!match.length) return 0;
   const eligible = await User.find({ status: 'active', $or: match }).distinct(
     '_id',
   );
   const muted = await mutedRecipients(category, eligible.map(String));
-  const recipients = eligible.filter((id) => !muted.has(String(id)));
-  if (!recipients.length) return;
+  const original = job?.audience && new Set(job.audience);
+  const recipients = eligible.filter(
+    (id) => !muted.has(String(id)) && (!original || original.has(String(id))),
+  );
+  if (job && !original) job.audience = recipients.map(String);
+  if (!recipients.length) return 0;
   const now = new Date();
   await Notification.bulkWrite(
     recipients.map((recipientId) => {
@@ -96,6 +161,7 @@ async function deliver(alert: Alert) {
     }),
     { ordered: false },
   );
+  return recipients.length;
 }
 
 export function paymentAlert(payment: {

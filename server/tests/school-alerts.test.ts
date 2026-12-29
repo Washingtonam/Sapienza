@@ -1,4 +1,4 @@
-import { it, expect } from 'vitest';
+import { it, expect, vi } from 'vitest';
 import mongoose, { Types } from 'mongoose';
 import request from 'supertest';
 import { app } from '../src/app.js';
@@ -230,6 +230,41 @@ it.skipIf(!process.env.RECORD_TEST_PORT)(
           action: 'notification_preferences.updated',
         }),
       ).toBe(2);
+      const history = path + '/deliveries';
+      await request(app)
+        .get(history)
+        .set('Authorization', token(parent))
+        .expect(403);
+      const write = vi
+        .spyOn(mongoose.model('Notification'), 'bulkWrite')
+        .mockRejectedValueOnce(new Error('offline'));
+      try {
+        await publish();
+      } finally {
+        write.mockRestore();
+      }
+      const failed = await request(app)
+        .get(history + '?failed=1')
+        .set('Authorization', token(staff))
+        .expect(200);
+      expect(failed.body).toHaveLength(1);
+      const [row] = failed.body;
+      expect(row).toMatchObject({
+        status: 'failed',
+        canRetry: true,
+        attempts: 1,
+      });
+      expect(row.payload).toBeUndefined();
+      const retry = (who: Types.ObjectId) =>
+        request(app)
+          .post(history + '/' + row._id + '/retry')
+          .set('Authorization', token(who))
+          .send({ attempts: 1 });
+      await retry(parent).expect(403);
+      await update(parent, 'personal', ['assignment'], 2).expect(200);
+      await retry(staff).expect(200, { status: 'delivered' });
+      await retry(staff).expect(409);
+      expect(await alerts('assignment.published')).toHaveLength(6);
     } finally {
       await mongoose.connection.dropDatabase();
       await mongoose.disconnect();
