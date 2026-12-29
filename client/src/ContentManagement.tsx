@@ -44,7 +44,7 @@ export function ContentManagement({ user, settings, onSettingsChange, schoolLogo
   const schoolAdmin=user.roles?.some(r=>['admin','super_admin'].includes(r.name));
   const canManageContent = permissions.has('content:manage');
   const canManageMedia = permissions.has('media:manage');
-  const [tab, setTab] = useState<'pages' | 'notices' | 'media'>(canManageContent ? 'pages' : 'media');
+  const [tab, setTab] = useState<'pages' | 'notices' | 'media'>(canManageContent ? (window.location.hash === '#notices' ? 'notices' : 'pages') : 'media');
   const [pages, setPages] = useState<ManagedPage[]>([]);
   const [notices, setNotices] = useState<NoticeRecord[]>([]);
   const [mediaAssets, setMediaAssets] = useState<ManagedMedia[]>([]);

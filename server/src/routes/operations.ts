@@ -1,3 +1,4 @@
+import inbox from './inbox.js';
 import { schoolInsights } from '../services/school-insights.js';
 import { Router } from 'express';
 import { z } from 'zod';
@@ -22,6 +23,7 @@ import type { AuthenticatedRequest } from '../types/auth.js';
 
 const router = Router();
 router.use(authenticate);
+router.use('/inbox', inbox);
 
 const notificationInput = z.object({ recipientId: z.string(), type: z.string().min(1), title: z.string().min(1), message: z.string().min(1), data: z.unknown().optional() });
 const absenceNotificationPolicyInput = z.object({

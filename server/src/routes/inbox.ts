@@ -1,0 +1,213 @@
+import { Router } from 'express';
+import { Schema, Types } from 'mongoose';
+import { z } from 'zod';
+import { model, schoolConnection } from '../config/school.js';
+import type { AuthenticatedRequest } from '../types/auth.js';
+import { Notification } from '../models/Notification.js';
+import { Notice } from '../models/Notice.js';
+import { Role } from '../models/Role.js';
+
+const schema = new Schema({
+  recipientId: { type: Schema.Types.ObjectId, required: true },
+  noticeId: { type: Schema.Types.ObjectId, required: true },
+  readAt: { type: Date, required: true },
+});
+schema.index({ recipientId: 1, noticeId: 1 }, { unique: true });
+const Receipt = model('NoticeReceipt', schema);
+const router = Router();
+const staff = [
+  'super_admin',
+  'admin',
+  'teacher',
+  'head_teacher',
+  'school_nurse',
+  'secretary',
+  'bursar',
+  'registrar',
+  'pta_executive',
+];
+async function scope(req: AuthenticatedRequest) {
+  const recipientId = new Types.ObjectId(req.user!.id);
+  const names = await Role.find({ _id: { $in: req.user!.roleIds } }).distinct(
+    'name',
+  );
+  const audience = ['public'];
+  if (names.includes('student')) audience.push('students');
+  if (names.includes('parent')) audience.push('parents');
+  if (names.includes('alumni')) audience.push('alumni');
+  if (names.some((n) => staff.includes(n))) audience.push('staff');
+  const now = new Date();
+  const notices = {
+    audience: { $in: audience },
+    status: 'published',
+    publishAt: { $lte: now },
+    $or: [{ expiresAt: { $exists: false } }, { expiresAt: { $gt: now } }],
+  };
+  return { recipientId, notices, now };
+}
+router.use((req: AuthenticatedRequest, res, next) => {
+  if (req.user!.officeMode) {
+    res.status(403).json({ error: 'Leave office preview to open your inbox.' });
+    return;
+  }
+  res.set('Cache-Control', 'private, no-store');
+  next();
+});
+const id = z.string().regex(/^[0-9a-f]{24}$/);
+const query = z.object({
+  tab: z
+    .enum(['all', 'unread', 'personal', 'announcements', 'count'])
+    .default('all'),
+  before: z.string().datetime().optional(),
+  key: id.optional(),
+});
+router.get('/', async (req: AuthenticatedRequest, res, next) => {
+  try {
+    const parsed = query.safeParse(req.query);
+    if (!parsed.success || !!parsed.data.before !== !!parsed.data.key) {
+      res.status(400).json({ error: 'Invalid inbox filter' });
+      return;
+    }
+    const { tab, before, key } = parsed.data;
+    const { recipientId, notices } = await scope(req);
+    const seen = await Receipt.find({ recipientId }).distinct('noticeId');
+    const unreadNotices = { ...notices, _id: { $nin: seen } };
+    const unreadPersonal = { recipientId, readAt: null };
+    const [direct, shared] = await Promise.all([
+      Notification.countDocuments(unreadPersonal),
+      Notice.countDocuments(unreadNotices),
+    ]);
+    const unread = direct + shared;
+    if (tab === 'count') {
+      res.json({ unread });
+      return;
+    }
+    const limit = 20;
+    const cursor = (field: string) =>
+      before
+        ? {
+            $or: [
+              { [field]: { $lt: new Date(before) } },
+              {
+                [field]: new Date(before),
+                _id: { $lt: new Types.ObjectId(key) },
+              },
+            ],
+          }
+        : {};
+    const [messages, posts] = await Promise.all([
+      tab === 'announcements'
+        ? []
+        : Notification.find({
+            ...(tab === 'unread' ? unreadPersonal : { recipientId }),
+            ...cursor('createdAt'),
+          })
+            .select('title message type createdAt readAt')
+            .sort({ createdAt: -1, _id: -1 })
+            .limit(limit + 1)
+            .lean(),
+      tab === 'personal'
+        ? []
+        : Notice.find({
+            $and: [
+              tab === 'unread' ? unreadNotices : notices,
+              cursor('publishAt'),
+            ],
+          })
+            .select('title body category audience publishAt')
+            .sort({ publishAt: -1, _id: -1 })
+            .limit(limit + 1)
+            .lean(),
+    ]);
+    const read = new Set(seen.map(String));
+    const items = [
+      ...messages.map((m) => ({
+        id: String(m._id),
+        source: 'personal',
+        title: m.title,
+        message: m.message,
+        category: m.type,
+        date: m.createdAt,
+        read: !!m.readAt,
+      })),
+      ...posts.map((n) => ({
+        id: String(n._id),
+        source: 'announcements',
+        title: n.title,
+        message: n.body,
+        category: n.category,
+        audience: n.audience,
+        date: n.publishAt,
+        read: read.has(String(n._id)),
+      })),
+    ].sort(
+      (a, b) => b.date.getTime() - a.date.getTime() || b.id.localeCompare(a.id),
+    );
+    res.json({
+      unread,
+      items: items.slice(0, limit),
+      more: items.length > limit,
+    });
+  } catch (e) {
+    next(e);
+  }
+});
+const change = z.discriminatedUnion('source', [
+  z.object({ source: z.literal('all') }),
+  z.object({ source: z.literal('personal'), id }),
+  z.object({ source: z.literal('announcements'), id }),
+]);
+router.patch('/read', async (req: AuthenticatedRequest, res, next) => {
+  try {
+    const input = change.safeParse(req.body);
+    if (!input.success) {
+      res.status(400).json({ error: 'Choose an inbox item.' });
+      return;
+    }
+    const item = input.data;
+    const { recipientId, notices, now } = await scope(req);
+    const found = await schoolConnection().transaction(async (session) => {
+      if (item.source === 'personal') {
+        const result = await Notification.updateOne(
+          { _id: item.id, recipientId },
+          { $set: { readAt: now } },
+          { session },
+        );
+        return !!result.matchedCount;
+      }
+      const ids = await Notice.find({
+        ...notices,
+        ...(item.source === 'announcements' ? { _id: item.id } : {}),
+      })
+        .session(session)
+        .distinct('_id');
+      if (item.source === 'announcements' && !ids.length) return false;
+      if (ids.length)
+        await Receipt.bulkWrite(
+          ids.map((noticeId) => ({
+            updateOne: {
+              filter: { recipientId, noticeId },
+              update: { $setOnInsert: { recipientId, noticeId, readAt: now } },
+              upsert: true,
+            },
+          })),
+          { session },
+        );
+      if (item.source === 'all')
+        await Notification.updateMany(
+          { recipientId, readAt: null, createdAt: { $lte: now } },
+          { $set: { readAt: now } },
+          { session },
+        );
+      return true;
+    });
+    if (!found) {
+      res.status(404).json({ error: 'This message is no longer available.' });
+      return;
+    }
+    res.json({ success: true });
+  } catch (e) {
+    next(e);
+  }
+});
+export default router;

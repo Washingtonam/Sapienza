@@ -1,3 +1,4 @@
+import {InboxBell, NotificationCentre} from './NotificationCentre';
 import { AcademicReminders } from './AcademicReminders';
 import {SchoolCalendar} from './SchoolCalendar';
 import {PublishedTimetable} from './PublishedTimetable';
@@ -166,7 +167,7 @@ function AuthenticatedLayout({ user, schoolLogo }: { user: SessionUser; schoolLo
   const registerLink = canEnrollStudents && !registrar && !admin ? [['Student register', '/staff/students']] : [];
   const admissionsLink = permissions.includes('admissions:manage') ? [['Admissions inquiries', admin ? '/admin/admissions' : '/staff/admissions']] : [];
   const guardianLink = permissions.includes('guardians:manage') ? [['Guardian contacts', admin ? '/admin/guardians' : '/staff/guardians']] : [];
-  const navigationLinks = [...links, ['School calendar','/calendar'], ...(!user.officeMode && roles.some(role=>['teacher','student','parent'].includes(role)) ? [['Weekly timetable','/timetable']] : []), ...registerLink, ...admissionsLink, ...guardianLink, ...(roles.includes('parent') || roles.some((role) => ['teacher', 'bursar', 'registrar', 'secretary', 'head_teacher', 'school_nurse', 'pta_executive'].includes(role)) ? [['Contact details', '/account/contact']] : []), ['Support desk', '/support'], ...(roles.includes('student') ? [['Student welfare', '/student/welfare']] : []), ...(permissions.includes('inventory:read') || permissions.includes('inventory:manage') ? [['Inventory', '/operations/inventory']] : []), ...(permissions.includes('maintenance:submit') || permissions.includes('maintenance:manage') ? [['Maintenance', '/operations/maintenance']] : []), ...(permissions.includes('staff:clock') ? [['My time clock', '/operations/time-clock']] : []), ...(permissions.includes('staff:attendance:read') ? [['Staff clock-in log', '/operations/staff-attendance']] : []), ...(canManageAcademics && !admin && !registrar ? [['Academic setup', '/academic-setup']] : []), ...(canManageSchoolContent ? [['Content & media', '/content-management']] : [])];
+  const navigationLinks = [...links, ...(!user.officeMode?[['Notifications','/notifications']]:[]), ['School calendar','/calendar'], ...(!user.officeMode && roles.some(role=>['teacher','student','parent'].includes(role)) ? [['Weekly timetable','/timetable']] : []), ...registerLink, ...admissionsLink, ...guardianLink, ...(roles.includes('parent') || roles.some((role) => ['teacher', 'bursar', 'registrar', 'secretary', 'head_teacher', 'school_nurse', 'pta_executive'].includes(role)) ? [['Contact details', '/account/contact']] : []), ['Support desk', '/support'], ...(roles.includes('student') ? [['Student welfare', '/student/welfare']] : []), ...(permissions.includes('inventory:read') || permissions.includes('inventory:manage') ? [['Inventory', '/operations/inventory']] : []), ...(permissions.includes('maintenance:submit') || permissions.includes('maintenance:manage') ? [['Maintenance', '/operations/maintenance']] : []), ...(permissions.includes('staff:clock') ? [['My time clock', '/operations/time-clock']] : []), ...(permissions.includes('staff:attendance:read') ? [['Staff clock-in log', '/operations/staff-attendance']] : []), ...(canManageAcademics && !admin && !registrar ? [['Academic setup', '/academic-setup']] : []), ...(canManageSchoolContent ? [['Content & media', '/content-management']] : [])];
   if (user.mustChangePassword && !passwordChanged) return <PasswordChangeWorkspace onChanged={() => {
     if (admin && permissions.includes('users:manage') && !user.officeMode) {
       window.location.replace('/admin/setup');
@@ -246,7 +247,7 @@ function AuthenticatedLayout({ user, schoolLogo }: { user: SessionUser; schoolLo
   };
   const officeLabel = (name: string) => officeLabels[name] ?? name.replace(/_/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
   const navGroups: Array<[string, string[]]> = [
-    ['Daily', ['/admin','/admin/setup','/admin/attendance','/admin/finance','/admin/reports']],
+    ['Daily', ['/admin','/notifications','/admin/setup','/admin/attendance','/admin/finance','/admin/reports']],
     ['Students & families', ['/admin/student-profiles','/admin/students','/admin/admissions','/admin/guardians']],
     ['Staff & registers', ['/admin/staff-contacts','/admin/registers','/operations/staff-attendance','/operations/time-clock']],
     ['Academics', ['/admin/academics','/calendar','/admin/report-cards','/admin/attendance-notifications']],
@@ -321,6 +322,7 @@ function AuthenticatedLayout({ user, schoolLogo }: { user: SessionUser; schoolLo
               </div>}
             </div>}
             </>}
+            {!user.officeMode && <InboxBell key={user.id}/>}
             <span className="header-avatar" title={`${user.firstName} ${user.lastName}`}>{user.firstName[0]}{user.lastName[0]}</span>
           </div>
         </div>
@@ -516,6 +518,7 @@ export function App() {
       <Route path="/register" element={<Navigate to="/login" replace />} />
     </Route>
     <Route element={<ProtectedRoute user={user} schoolLogo={schoolLogo} authReady={authReady} />}>
+      <Route path="/notifications" element={user?.officeMode ? <Navigate to="/" replace /> : <NotificationCentre key={user?.id} manage={permissionNames(user).includes('content:manage')} />} />
       <Route path="/calendar" element={<SchoolCalendar />} />
       <Route path="/timetable" element={<PublishedTimetable school={settings.schoolName} />} />
       <Route path="/support" element={<SupportDesk user={{ ...user!, roles: activeRoles(user) }} />} />

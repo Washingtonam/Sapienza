@@ -1394,3 +1394,18 @@ export type SchoolCalendarData = {_id?:string;name:string;items:SchoolDate[];pub
 export const schoolCalendars=()=>request<{calendars:SchoolCalendarData[]}>('/academics/calendar/published');
 export const calendarPreview=(id:string)=>request<SchoolCalendarData & {token:string}>('/academics/calendar/preview/'+encodeURIComponent(id));
 export const shareCalendar=(id:string,token:string,publish:boolean)=>request('/academics/calendar/publish/'+encodeURIComponent(id),{method:'POST',body:JSON.stringify({token,publish})});
+
+export type InboxItem = {
+  id:string; source:'personal'|'announcements'; title:string; message:string;
+  category:string; audience?:string; date:string; read:boolean;
+};
+export type InboxTab = 'all'|'unread'|InboxItem['source'];
+export function inboxPage(tab:InboxTab, after?:InboxItem) {
+  const query = new URLSearchParams({tab});
+  if(after){query.set('before',after.date);query.set('key',after.id)}
+  return request<{unread:number;more:boolean;items:InboxItem[]}>('/operations/inbox?'+query);
+}
+export const inboxCount=()=>request<{unread:number}>('/operations/inbox?tab=count');
+export function readInbox(item?:InboxItem) {
+  return request<{success:true}>('/operations/inbox/read',{method:'PATCH',body:JSON.stringify(item?{source:item.source,id:item.id}:{source:'all'})});
+}

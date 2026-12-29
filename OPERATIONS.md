@@ -374,3 +374,9 @@ The signed-in School calendar page shows only published snapshots for this schoo
 The administrator, registrar, bursar, staff, student and family dashboards use the school’s published calendars. The two nearest entries appear first. Expand the list for additional dates. Each entry opens the corresponding session and day in School calendar.
 
 Reminders include ongoing events through their last day and events starting within 14 days, inclusive, based on Africa/Lagos. The dashboard refreshes published calendars on opening, on returning to a visible tab and about every five minutes while visible. The panel disappears when no reminders are due. These are in-app reminders only.
+
+### Phase 6N — Notification centre
+
+Open the header bell or Notifications. Personal alerts are addressed to the signed-in user. Announcements include published public notices and notices for the user's current school roles. Scheduled, expired, draft and archived notices are excluded. History loads in pages of 20. The bell refreshes every minute while visible and when the tab becomes visible. Use Refresh to reload the inbox.
+
+Read status is private to each recipient. Mark all as read covers all eligible messages, including earlier pages and other filters. Office previews do not expose the inbox. Users with content:manage can open Manage announcements to use the existing notice editor. No email or SMS is triggered by viewing or marking items.
