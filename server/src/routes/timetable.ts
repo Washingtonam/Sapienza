@@ -35,9 +35,14 @@ const change = z
     revision: z.number().int().nonnegative(),
     replace: id.optional(),
     slot: slot.optional(),
+    lessons: z
+      .array(slot.refine((s) => !!s.assignmentId))
+      .min(1)
+      .max(5000)
+      .optional(),
   })
   .strict()
-  .refine((v) => v.replace || v.slot);
+  .refine((v) => (v.lessons ? !v.replace && !v.slot : v.replace || v.slot));
 const period = new Schema(
   {
     key: { type: String, required: true },
@@ -291,7 +296,7 @@ router.post('/:term', async (req: AuthenticatedRequest, res, next) => {
         .json({ error: 'Choose a valid day, teacher and time range.' });
       return;
     }
-    const { revision, replace, slot } = input.data;
+    const { revision, replace, slot, lessons } = input.data;
     const result = await schoolConnection().transaction(async (session) => {
       const term = await Term.findById(termId).session(session);
       const year =
@@ -308,65 +313,94 @@ router.post('/:term', async (req: AuthenticatedRequest, res, next) => {
         throw new Conflict('Awaiting review. Return the draft before editing.');
       table.editor = req.user!.id;
       if (before) table.slots.splice(table.slots.indexOf(before), 1);
-      const key = replace ?? new Types.ObjectId().toHexString();
-      if (slot) {
-        if (!(year.weekdays ?? [1, 2, 3, 4, 5]).includes(slot.day))
-          throw new Conflict('Choose a school day for this session.');
-        const staff = await Staff.findOne({
-          _id: slot.staffId,
-          employmentStatus: 'active',
-        }).session(session);
+      const additions = lessons ?? (slot ? [slot] : []);
+      if (additions.length) {
         const role = await Role.findOne({ name: 'teacher' }).session(session);
-        if (
-          !staff ||
-          !role ||
-          !(await User.exists({
-            _id: staff.userId,
-            status: 'active',
-            roleIds: role._id,
-          }).session(session))
-        )
-          throw new Conflict('Choose an active teacher.');
-        const assignment = slot.assignmentId
-          ? await TeachingAssignment.findOne({
-              _id: slot.assignmentId,
-              staffId: staff._id,
-            }).session(session)
-          : null;
-        if (
-          slot.assignmentId &&
-          (!assignment ||
-            !(await SchoolClass.exists({
-              _id: assignment.classId,
-              schoolYearId: year._id,
-            }).session(session)) ||
-            !(await Subject.exists({ _id: assignment.subjectId }).session(
-              session,
-            )))
-        )
-          throw new Conflict(
-            'Choose a current teaching assignment in this session.',
-          );
-        const classId = assignment?.classId.toString();
-        for (const other of table.slots) {
+        if (!role) throw new Conflict('Choose an active teacher.');
+        const staff = await Staff.find({
+          _id: { $in: additions.map((s) => s.staffId) },
+          employmentStatus: 'active',
+        })
+          .select('userId')
+          .session(session);
+        const users = new Set(
+          (
+            await User.find({
+              _id: { $in: staff.map((t) => t.userId) },
+              roleIds: role._id,
+              status: 'active',
+            })
+              .distinct('_id')
+              .session(session)
+          ).map(String),
+        );
+        const active = new Set(
+          staff
+            .filter((t) => users.has(String(t.userId)))
+            .map((t) => String(t._id)),
+        );
+        const assigned = await TeachingAssignment.find({
+          _id: {
+            $in: additions.flatMap((s) =>
+              s.assignmentId ? [s.assignmentId] : [],
+            ),
+          },
+        }).session(session);
+        const byId = new Map(assigned.map((a) => [String(a._id), a]));
+        const groups = new Set(
+          (
+            await SchoolClass.find({ schoolYearId: year._id })
+              .distinct('_id')
+              .session(session)
+          ).map(String),
+        );
+        const subjects = new Set(
+          (await Subject.find().distinct('_id').session(session)).map(String),
+        );
+        const periods = [...table.slots.map((s) => s.toObject())];
+        for (const slot of additions) {
+          const key = replace ?? new Types.ObjectId().toHexString();
+          if (!(year.weekdays ?? [1, 2, 3, 4, 5]).includes(slot.day))
+            throw new Conflict('Choose a school day for this session.');
+          if (!active.has(slot.staffId))
+            throw new Conflict('Choose an active teacher.');
+          const assignment = slot.assignmentId
+            ? byId.get(slot.assignmentId)
+            : undefined;
           if (
-            other.day !== slot.day ||
-            other.end <= slot.start ||
-            other.start >= slot.end
+            slot.assignmentId &&
+            (!assignment ||
+              String(assignment.staffId) !== slot.staffId ||
+              !groups.has(String(assignment.classId)) ||
+              !subjects.has(String(assignment.subjectId)))
           )
-            continue;
-          const range = other.start + '–' + other.end;
-          if (classId && other.classId === classId)
-            throw new Conflict('Class already has a lesson at ' + range + '.');
-          if (other.staffId === slot.staffId)
-            throw new Conflict('Teacher is unavailable at ' + range + '.');
+            throw new Conflict(
+              'Check the teaching assignments for this session.',
+            );
+          const classId = assignment?.classId.toString();
+          for (const other of periods) {
+            if (
+              other.day !== slot.day ||
+              other.end <= slot.start ||
+              other.start >= slot.end
+            )
+              continue;
+            const range = other.start + '–' + other.end;
+            if (classId && other.classId === classId)
+              throw new Conflict(
+                'Class already has a lesson at ' + range + '.',
+              );
+            if (other.staffId === slot.staffId)
+              throw new Conflict('Teacher is unavailable at ' + range + '.');
+          }
+          table.slots.push({
+            ...slot,
+            key,
+            classId,
+            subjectId: assignment?.subjectId.toString(),
+          });
+          periods.push(table.slots.at(-1)!.toObject());
         }
-        table.slots.push({
-          ...slot,
-          key,
-          classId,
-          subjectId: assignment?.subjectId.toString(),
-        });
       }
       table.revision += 1;
       await table.save({ session });
@@ -376,13 +410,17 @@ router.post('/:term', async (req: AuthenticatedRequest, res, next) => {
             actorId: req.user!.id,
             entityType: 'Timetable',
             entityId: termId,
-            action: slot
-              ? replace
-                ? 'timetable.updated'
-                : 'timetable.created'
-              : 'timetable.removed',
+            action: lessons
+              ? 'timetable.generated'
+              : slot
+                ? replace
+                  ? 'timetable.updated'
+                  : 'timetable.created'
+                : 'timetable.removed',
             before: before?.toObject(),
-            after: slot && table.slots.at(-1)?.toObject(),
+            after: lessons
+              ? { count: lessons.length, revision: table.revision }
+              : slot && table.slots.at(-1)?.toObject(),
           },
         ],
         { session },

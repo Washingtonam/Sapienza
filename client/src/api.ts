@@ -1378,7 +1378,7 @@ export function academicReadiness(year: string) {
 export type PeriodInput = {day:number; start:string; end:string; staffId:string; assignmentId?:string};
 export type WeeklyPeriod = PeriodInput & {key:string; classId?:string; subjectId?:string};
 export type Week = {mode?:"admin"|"head"|"direct";admin?:boolean;submittedBy?:string;feedback?:string;revision:number; slots:WeeklyPeriod[]; publishedRevision?:number; publishedAt?:string};
-export function timetable(term:string, change?:{revision:number;replace?:string;slot?:PeriodInput}) {
+export function timetable(term:string, change?:{revision:number;replace?:string;slot?:PeriodInput;lessons?:PeriodInput[]}) {
   return request<Week>('/academics/timetable/'+encodeURIComponent(term), change ? {method:'POST',body:JSON.stringify(change)} : {});
 }
 

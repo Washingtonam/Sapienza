@@ -40,16 +40,11 @@ function teacherName(t?: TeacherStaff) {
     : 'Unavailable teacher';
 }
 export function WeeklyTimetable(props: Props) {
-  const [open, show] = useState(true);
   const [selected, select] = useState(props.initialTerm ?? '');
   const terms = [...props.terms].sort((a, b) => a.order - b.order);
   const term = terms.find((t) => t._id === selected) ?? terms[0];
   return (
-    <details
-      open
-      className="week-plan"
-      onToggle={(e) => show(e.currentTarget.open)}
-    >
+    <details open className="week-plan">
       <summary>
         Weekly timetable <span>Classes &amp; teacher availability</span>
       </summary>
@@ -58,21 +53,19 @@ export function WeeklyTimetable(props: Props) {
           <a href="#setup-terms">Add a term</a> to start scheduling.
         </p>
       ) : (
-        open && (
-          <>
-            <label>
-              Timetable term
-              <select value={term._id} onChange={(e) => select(e.target.value)}>
-                {terms.map((t) => (
-                  <option key={t._id} value={t._id}>
-                    {t.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <Schedule key={term._id} {...props} term={term._id} />
-          </>
-        )
+        <>
+          <label>
+            Timetable term
+            <select value={term._id} onChange={(e) => select(e.target.value)}>
+              {terms.map((t) => (
+                <option key={t._id} value={t._id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <Schedule key={term._id} {...props} term={term._id} />
+        </>
       )}
     </details>
   );
@@ -87,6 +80,7 @@ function Schedule({
   term,
 }: Props & { term: string }) {
   const days = year.weekdays ?? [1, 2, 3, 4, 5];
+  const [preview, setPreview] = useState(false);
   const [week, setWeek] = useState<Week>();
   const [reload, refresh] = useState(0);
   const [error, fail] = useState('');
@@ -248,7 +242,7 @@ function Schedule({
   return (
     <>
       <div className="week-tools">
-        {week && (
+        {week && !preview && (
           <>
             <label>
               View by
@@ -314,6 +308,12 @@ function Schedule({
           disabled={busy}
           onClick={() => {
             reset();
+            if (
+              preview &&
+              !confirm('Discard the preview and reload the saved week?')
+            )
+              return;
+            setPreview(false);
             refresh((n) => n + 1);
           }}
         >
@@ -340,10 +340,22 @@ function Schedule({
           term={term}
           busy={busy}
           wait={wait}
-          update={setWeek}
+          selected={group}
+          preview={setPreview}
+          update={(data, id) => {
+            setWeek(data);
+            choose(id);
+            view('class');
+            reset();
+            requestAnimationFrame(() =>
+              document
+                .getElementById('saved-week')
+                ?.scrollIntoView({ block: 'start' }),
+            );
+          }}
         />
       )}
-      {week && editable && (
+      {week && editable && !preview && (
         <div className="week-tools">
           <strong>
             {week.publishedAt
@@ -382,13 +394,54 @@ function Schedule({
       )}
       {error && <p role="alert">{error}</p>}
       {message && <p role="status">{message}</p>}
-      {week && (
+      {week && !preview && (
         <>
+          <div id="saved-week">
+            <h3>
+              Saved week ·{' '}
+              {mode === 'class'
+                ? classes.find((c) => c._id === group)?.name
+                : teacherName(staff(teacher))}
+            </h3>
+            <p>
+              {visible.filter((s) => s.assignmentId).length} lessons ·{' '}
+              {
+                columns.filter((d) =>
+                  visible.some((s) => s.day === d && s.assignmentId),
+                ).length
+              }{' '}
+              of {columns.length} days with lessons
+            </p>
+            <div className="week-counts">
+              {columns.map((d) => (
+                <a
+                  key={d}
+                  href={'#period-' + d}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    document
+                      .getElementById('period-' + d)
+                      ?.scrollIntoView({ block: 'center' });
+                  }}
+                >
+                  <b>{names[d].slice(0, 3)}</b>
+                  <span>
+                    {
+                      visible.filter((s) => s.day === d && s.assignmentId)
+                        .length
+                    }
+                  </span>
+                </a>
+              ))}
+            </div>
+          </div>
           <p>
             Repeats weekly · West Africa Time ·{' '}
             {editable
               ? 'Use Teacher view to block unavailable times.'
-              : 'Closed session · read only'}
+              : week.submittedBy
+                ? 'Under review'
+                : 'Closed session · read only'}
           </p>
           {editable && !options.length && (
             <p>
@@ -506,8 +559,11 @@ function Schedule({
           )}
           <div className="week-grid">
             {columns.map((day) => (
-              <section key={day}>
+              <section id={'period-' + day} key={day}>
                 <strong>{names[day]}</strong>
+                {!visible.some((s) => s.day === day && s.assignmentId) && (
+                  <small>No lessons scheduled</small>
+                )}
                 {visible
                   .filter((s) => s.day === day)
                   .map((s) => (

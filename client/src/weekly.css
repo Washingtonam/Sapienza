@@ -74,7 +74,7 @@
   font-size: 14px;
   line-height: 1.5;
 }
-.week-plan [role="alert"] {
+.week-plan [role='alert'] {
   color: #952b22;
 }
 .week-grid {
@@ -133,4 +133,71 @@
     display: block;
     margin: 5px 0 0;
   }
+}
+.week-counts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(48px, 1fr));
+  gap: 5px;
+  margin: 12px 0;
+}
+.week-counts > * {
+  display: grid;
+  gap: 4px;
+  text-align: center;
+  color: #15533f;
+  background: #f1faf6;
+  border: 1px solid #bbdbce;
+  border-radius: 10px;
+  font-size: 13px;
+  text-decoration: none;
+  padding: 10px 0;
+}
+.week-plan .auto-plan .week-counts > div {
+  background: white;
+}
+.week-plan .week-gaps {
+  padding: 0 12px;
+  background: #fff8ea;
+  color: #69461a;
+  border-radius: 10px;
+  margin-bottom: 12px;
+}
+.week-plan .week-gaps summary {
+  font-size: 14px;
+  padding: 12px 0;
+}
+.week-plan .auto-list > div > strong {
+  display: block;
+  padding: 12px 0;
+  color: #176249;
+  position: sticky;
+  top: 0;
+  background: white;
+}
+#saved-week {
+  scroll-margin-top: 100px;
+}
+.week-plan .auto-plan p:empty {
+  display: none;
+}
+@media (min-width: 1150px) {
+  .week-grid {
+    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  }
+}
+#academic-top .auto-plan .week-counts button {
+  display: grid;
+  gap: 4px;
+  justify-content: center;
+  background: #fff;
+  color: #145643;
+  border: 1px solid #adcebf;
+  font-weight: 500;
+  padding: 10px 0;
+  margin: 0;
+  font-size: 12px;
+}
+#academic-top .auto-plan .week-counts button[aria-pressed='true'] {
+  background: #11664e;
+  color: white;
 }

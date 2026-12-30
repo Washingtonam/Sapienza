@@ -391,6 +391,30 @@ it.skipIf(!process.env.RECORD_TEST_PORT)(
       expect(
         await col('AuditLog').countDocuments({ entityType: 'Timetable' }),
       ).toBe(17);
+      await col('SchoolYear').updateOne(
+        { _id: next },
+        { $set: { status: 'planned' } },
+      );
+      const lessons = [1, 2, 3, 4, 5].flatMap((day) =>
+        [9, 10, 11, 12, 13, 14].map((hour) => ({
+          ...slot,
+          day,
+          start: String(hour).padStart(2, '0') + ':00',
+          end: String(hour).padStart(2, '0') + ':40',
+        })),
+      );
+      await post(
+        {
+          revision: 1,
+          lessons: [...lessons, { ...lessons[29], assignmentId: moved }],
+        },
+        second,
+      ).expect(409);
+      const batch = (await post({ revision: 1, lessons }, second).expect(200))
+        .body;
+      expect(batch.slots).toHaveLength(31);
+      expect(batch.revision).toBe(2);
+      await post({ revision: 1, lessons }, second).expect(409);
     } finally {
       await mongoose.connection.dropDatabase();
       await mongoose.disconnect();

@@ -274,8 +274,8 @@ export function AutoTeachers(
           </p>
           <details className="ta-load">
             <summary>
-              Teacher workload · {totals[totals.length-1]?.total}–{totals[0]?.total}{' '}
-              assignments per teacher
+              Teacher workload · {totals[totals.length - 1]?.total}–
+              {totals[0]?.total} assignments per teacher
             </summary>
             <p>
               Counts saved and proposed class–subject pairs. Review teachers
@@ -431,7 +431,9 @@ export function AutoWeek(
     available: Assignment[];
     week: Week;
     term: string;
-    update: (week: Week) => void;
+    update: (week: Week, group: string) => void;
+    preview: (active: boolean) => void;
+    selected: string;
   },
 ) {
   const { days, classes, available, week, term, busy, update } = props;
@@ -439,8 +441,26 @@ export function AutoWeek(
   const [times, change] = useState('08:00, 08:40, 09:20, 10:30, 11:10, 11:50');
   const [length, duration] = useState(40);
   const [rows, set] = useState<Lesson[]>([]);
-  const [omitted, count] = useState(0);
-  const { run, say, status } = useBatch(props);
+  const [message, say] = useState('');
+  const [dayFilter, filterDay] = useState<number>();
+  const [focus, select] = useState('');
+  const [saving, mark] = useState(false);
+  const [removed, remove] = useState(0);
+  function finish() {
+    set([]);
+    props.preview(false);
+    remove(0);
+  }
+  const setPreview = (next: Lesson[]) => {
+    set(next);
+    props.preview(!!next.length);
+  };
+  const className = (id: string) => classes.find((c) => c._id === id)?.name;
+  const focusClass = scope || focus || groupsDefault();
+  function groupsDefault() {
+    return props.selected || classes[0]?._id || '';
+  }
+
   const starts = [...new Set(times.split(',').map((t) => t.trim()))].sort();
   function end(t: string) {
     return time(+t.slice(0, 2) * 60 + +t.slice(3) + length);
@@ -450,6 +470,8 @@ export function AutoWeek(
     if (
       !Number.isInteger(length) ||
       length < 1 ||
+      length > 1439 ||
+      !days.length ||
       starts.some(
         (t, i) =>
           !/^([01]\d|2[0-3]):[0-5]\d$/.test(t) ||
@@ -469,85 +491,206 @@ export function AutoWeek(
         counts.set(k, (counts.get(k) ?? 0) + 1);
     }
     all.forEach(track);
-    let missed = 0;
+    if (!groups.length) return say('Set up classes in this session first.');
+    const prior = new Map(
+      rows.map((r) => [
+        r.classId + '/' + r.day + '/' + r.start,
+        r.assignmentId,
+      ]),
+    );
+    const coverage = new Map(
+      groups.map((c) => [
+        c._id,
+        week.slots.filter((s) => s.classId === c._id).length,
+      ]),
+    );
     for (const day of days)
-      for (const start of starts)
+      for (const start of starts) {
+        const stop = end(start);
+        const occupied = week.slots.filter(
+          (b) => b.day === day && start < b.end && stop > b.start,
+        );
+        const choices = new Map<string, Lesson[]>();
         for (const c of shuffle(groups)) {
-          if (
-            all.some(
-              (b) =>
-                b.classId === c._id &&
-                b.day === day &&
-                start < b.end &&
-                end(start) > b.start,
-            )
-          )
-            continue;
+          if (occupied.some((b) => b.classId === c._id)) continue;
           const candidates = shuffle(
-            available.filter((a) => a.classId._id === c._id),
-          )
-            .map((a) => ({
-              day,
-              start,
-              end: end(start),
-              staffId: a.staffId._id,
-              assignmentId: a._id,
-              classId: c._id,
-              subjectId: a.subjectId._id,
-            }))
-            .filter((x) => !all.some((b) => conflict(x, b)));
-          const previous = rows.find(
-            (x) => x.classId === c._id && x.day === day && x.start === start,
-          );
+            available.filter(
+              (a) =>
+                a.classId._id === c._id &&
+                !occupied.some((b) => b.staffId === a.staffId._id),
+            ),
+          ).map((a) => ({
+            day,
+            start,
+            end: stop,
+            staffId: a.staffId._id,
+            assignmentId: a._id,
+            classId: c._id,
+            subjectId: a.subjectId._id,
+          }));
+          const previous = prior.get(c._id + '/' + day + '/' + start);
           const score = (x: Lesson) => {
             const key = x.classId + '/' + x.subjectId;
             return (
               (counts.get(key + '/' + day) ?? 0) * 100 +
               (counts.get(key) ?? 0) +
-              (previous?.assignmentId === x.assignmentId ? 0.5 : 0)
+              (previous === x.assignmentId ? 0.5 : 0)
             );
           };
-          const best = candidates.sort((a, b) => score(a) - score(b))[0];
-          if (best) {
-            next.push(best);
-            all.push(best);
-            track(best);
-          } else missed++;
+          choices.set(
+            c._id,
+            candidates.sort((a, b) => score(a) - score(b)),
+          );
         }
-    count(missed);
-    set(next);
+        // Re-route a flexible class to a free teacher before leaving another class empty.
+        const used = new Map<string, Lesson>();
+        function place(id: string, seen: Set<string>): boolean {
+          const options = choices.get(id) ?? [];
+          for (const x of options)
+            if (!used.has(x.staffId)) {
+              used.set(x.staffId, x);
+              return true;
+            }
+          for (const x of options) {
+            if (seen.has(x.staffId)) continue;
+            seen.add(x.staffId);
+            const old = used.get(x.staffId)!;
+            if (place(old.classId, seen)) {
+              used.set(x.staffId, x);
+              return true;
+            }
+          }
+          return false;
+        }
+        for (const id of [...choices.keys()].sort(
+          (a, b) =>
+            coverage.get(a)! - coverage.get(b)! ||
+            choices.get(a)!.length - choices.get(b)!.length,
+        ))
+          place(id, new Set());
+        for (const best of used.values()) {
+          next.push(best);
+          track(best);
+          coverage.set(best.classId, coverage.get(best.classId)! + 1);
+        }
+      }
+    remove(0);
+    filterDay(undefined);
+    setPreview(next);
+    const preferred = scope || focus || props.selected;
+    select(
+      next.some((r) => r.classId === preferred)
+        ? preferred
+        : (next[0]?.classId ?? ''),
+    );
     say(
       next.length
         ? ''
-        : missed
-          ? 'No available teachers for these periods. Check teaching assignments and blocks.'
-          : 'No open periods in this selection.',
+        : groups.some((c) =>
+              starts.some((start) =>
+                days.some(
+                  (day) =>
+                    !week.slots.some(
+                      (s) =>
+                        s.classId === c._id &&
+                        s.day === day &&
+                        start < s.end &&
+                        end(start) > s.start,
+                    ),
+                ),
+              ),
+            )
+          ? 'No available teacher for the remaining periods. Check subject assignments and teacher availability.'
+          : 'All selected periods already have lessons. See the saved week below.',
     );
   }
-  const clashes = rows.some(
-    (r, i) =>
-      week.slots.some((b) => conflict(r, b)) ||
-      rows.some((b, j) => i !== j && conflict(r, b)),
+  const conflicting = new Set(
+    rows.filter(
+      (r, i) =>
+        week.slots.some((b) => conflict(r, b)) ||
+        rows.some((b, j) => i !== j && conflict(r, b)),
+    ),
   );
+  const clashes = conflicting.size > 0;
+  const gaps = rows.length
+    ? groups
+        .map((c) => {
+          const missing = days.flatMap((d) =>
+            starts
+              .filter(
+                (t) =>
+                  !week.slots.some(
+                    (s) =>
+                      s.classId === c._id &&
+                      s.day === d &&
+                      t < s.end &&
+                      end(t) > s.start,
+                  ) &&
+                  !rows.some(
+                    (s) => s.classId === c._id && s.day === d && s.start === t,
+                  ),
+              )
+              .map((t) => names[d] + ' ' + t),
+          );
+          return {
+            name: c.name,
+            missing,
+            assigned: available.some((a) => a.classId._id === c._id),
+          };
+        })
+        .filter((g) => g.missing.length)
+    : [];
   async function save() {
-    let latest = week;
-    await run(rows.length, async (i) => {
-      const { day, start, end, staffId, assignmentId } = rows[i];
-      latest = await timetable(term, {
-        revision: latest.revision,
-        slot: { day, start, end, staffId, assignmentId },
+    props.wait(true);
+    mark(true);
+    say('');
+    try {
+      if (rows.length > 5000)
+        throw Error(
+          'Choose individual classes to save up to 5,000 lessons at once.',
+        );
+      const result = await timetable(term, {
+        revision: week.revision,
+        lessons: rows.map(({ day, start, end, staffId, assignmentId }) => ({
+          day,
+          start,
+          end,
+          staffId,
+          assignmentId,
+        })),
       });
-    });
-    update(latest);
-    set([]);
+      update(result, focusClass);
+      finish();
+      say(
+        'Saved ' +
+          rows.length +
+          ' lessons across ' +
+          new Set(rows.map((r) => r.day)).size +
+          ' days. Review the saved timetable below.',
+      );
+    } catch (e) {
+      say(
+        (e instanceof Error ? e.message : 'Could not confirm save.') +
+          ' Preview retained. Retry or refresh the timetable to check the saved version.',
+      );
+    } finally {
+      props.wait(false);
+      mark(false);
+    }
   }
   return (
     <section className="auto-plan">
-      <strong>Fill open periods</strong>
+      <strong>Plan the week · {days.map((d) => names[d]).join(' / ')}</strong>
       <p>
         Use saved teaching assignments across school days. Leave breaks out of
         the start times. Existing lessons and teacher blocks stay in place.
       </p>
+      {days.length === 1 && (
+        <p role="alert">
+          Only {names[days[0]]} is enabled. Check{' '}
+          <a href="#calendar">Session and terms</a> to add more school days.
+        </p>
+      )}
       <fieldset disabled={busy || !!rows.length}>
         <label>
           Classes
@@ -577,72 +720,163 @@ export function AutoWeek(
       <button disabled={busy} onClick={generate}>
         {rows.length ? 'Randomize' : 'Auto-assign lessons'}
       </button>
+      <p role="status">
+        {saving ? 'Saving the entire draft together…' : message}
+      </p>
       {!!rows.length && (
         <>
+          <h3>
+            Preview · {rows.length} new lessons across {groups.length}{' '}
+            {groups.length === 1 ? 'class' : 'classes'}
+          </h3>
           <p>
-            {rows.length} proposed lessons · {omitted} periods without an
-            available teacher. Change a lesson or remove it to leave the period
-            free.
+            Choose a day to filter the preview. Select it again to see the full
+            week.
           </p>
-          <div className="auto-list">
-            {rows.map((r, i) => (
-              <label
-                data-clash={
-                  week.slots.some((b) => conflict(r, b)) ||
-                  rows.some((b, j) => i !== j && conflict(r, b))
-                }
-                key={r.classId + r.day + r.start}
+          <div className="week-counts">
+            {days.map((d) => (
+              <button
+                type="button"
+                aria-pressed={dayFilter === d}
+                onClick={() => filterDay(dayFilter === d ? undefined : d)}
+                key={d}
               >
-                {names[r.day]} {r.start} ·{' '}
-                {classes.find((c) => c._id === r.classId)?.name}
-                <select
-                  disabled={busy}
-                  value={r.assignmentId}
-                  onChange={(e) => {
-                    const a = available.find((x) => x._id === e.target.value);
-                    set(
-                      a
-                        ? rows.map((x, j) =>
-                            i === j
-                              ? {
-                                  ...x,
-                                  assignmentId: a._id,
-                                  staffId: a.staffId._id,
-                                  subjectId: a.subjectId._id,
-                                }
-                              : x,
-                          )
-                        : rows.filter((_, j) => j !== i),
-                    );
-                  }}
-                >
-                  <option value="">Remove lesson</option>
-                  {available
-                    .filter((a) => a.classId._id === r.classId)
-                    .map((a) => (
-                      <option value={a._id} key={a._id}>
-                        {a.subjectId.name} · {a.staffId.userId.firstName}{' '}
-                        {a.staffId.userId.lastName}
-                      </option>
-                    ))}
-                </select>
-              </label>
+                <b>{names[d]}</b>
+                <span>{rows.filter((r) => r.day === d).length} new</span>
+              </button>
             ))}
+          </div>
+          {!!gaps.length && (
+            <details className="week-gaps">
+              <summary>
+                {gaps.reduce((n, g) => n + g.missing.length, 0)} open periods in{' '}
+                {gaps.length} classes
+              </summary>
+              <p>
+                Check teacher availability, subject assignments and any lessons
+                removed from this preview.
+              </p>
+              {gaps.map((g) => (
+                <p key={g.name}>
+                  <b>{g.name}</b> ·{' '}
+                  {g.assigned
+                    ? g.missing.join(', ')
+                    : 'No active teaching assignments'}
+                </p>
+              ))}
+            </details>
+          )}
+          <label>
+            Preview class
+            <select value={focusClass} onChange={(e) => select(e.target.value)}>
+              {groups.map((c) => (
+                <option key={c._id} value={c._id}>
+                  {c.name} · {rows.filter((r) => r.classId === c._id).length}{' '}
+                  new
+                </option>
+              ))}
+            </select>
+          </label>
+          <p>
+            {dayFilter === undefined ? 'Full week' : names[dayFilter]} · Saving
+            includes all days and classes in this preview.
+            {removed > 0
+              ? ' Removed ' + removed + ' lessons from this preview.'
+              : ''}
+          </p>
+          <div className="auto-list" key={focusClass + dayFilter}>
+            {days
+              .filter((d) => dayFilter === undefined || dayFilter === d)
+              .map((d) => (
+                <div key={d}>
+                  <strong>
+                    {names[d]} ·{' '}
+                    {
+                      rows.filter(
+                        (r) => r.classId === focusClass && r.day === d,
+                      ).length
+                    }{' '}
+                    new ·{' '}
+                    {
+                      week.slots.filter(
+                        (r) => r.classId === focusClass && r.day === d,
+                      ).length
+                    }{' '}
+                    saved
+                  </strong>
+                  {rows.map(
+                    (r, i) =>
+                      r.classId === focusClass &&
+                      r.day === d && (
+                        <label
+                          data-clash={conflicting.has(r)}
+                          key={r.classId + r.day + r.start}
+                        >
+                          {r.start}–{r.end}
+                          <select
+                            disabled={busy}
+                            value={r.assignmentId}
+                            onChange={(e) => {
+                              const a = available.find(
+                                (x) => x._id === e.target.value,
+                              );
+                              if (!a) remove(removed + 1);
+                              setPreview(
+                                a
+                                  ? rows.map((x, j) =>
+                                      i === j
+                                        ? {
+                                            ...x,
+                                            assignmentId: a._id,
+                                            staffId: a.staffId._id,
+                                            subjectId: a.subjectId._id,
+                                          }
+                                        : x,
+                                    )
+                                  : rows.filter((_, j) => j !== i),
+                              );
+                            }}
+                          >
+                            <option value="">Remove lesson</option>
+                            {available
+                              .filter((a) => a.classId._id === r.classId)
+                              .map((a) => (
+                                <option value={a._id} key={a._id}>
+                                  {a.subjectId.name} ·{' '}
+                                  {a.staffId.userId.firstName}{' '}
+                                  {a.staffId.userId.lastName}
+                                </option>
+                              ))}
+                          </select>
+                        </label>
+                      ),
+                  )}
+                </div>
+              ))}
           </div>
           {clashes && (
             <p role="alert">
-              Teacher clash. Change the highlighted lessons or randomize again.
+              Teacher clash in{' '}
+              {[
+                ...new Set([...conflicting].map((r) => className(r.classId))),
+              ].join(', ')}
+              . Change the highlighted lessons or randomize again.
             </p>
           )}
           <button disabled={busy || clashes} onClick={save}>
             Save draft timetable
           </button>
-          <button disabled={busy} onClick={() => set([])}>
+          <button
+            disabled={busy}
+            onClick={() => {
+              finish();
+              say('');
+            }}
+          >
             Discard preview
           </button>
         </>
       )}
-      {status}
     </section>
   );
 }
