@@ -1,3 +1,4 @@
+import { band, distribute, family, type Mode } from './teacher-planner';
 import { useEffect, useRef, useState } from 'react';
 import {
   createTeachingAssignment,
@@ -97,20 +98,25 @@ export function AutoTeachers(
   const [query, search] = useState('');
   const [limit, more] = useState(20);
   const section = (c: SchoolClass) => c.section || c.level || c._id;
-  const specialty = (c: SchoolClass, s: string) => section(c) + '/' + s;
-  const profiles = new Map<string, Set<string>>();
-  for (const a of assignments) {
-    const c = classes.find((c) => c._id === a.classId?._id);
-    if (!c || !a.staffId || !a.subjectId) continue;
-    const list = profiles.get(a.staffId._id) ?? new Set<string>();
-    list.add(specialty(c, a.subjectId._id));
-    profiles.set(a.staffId._id, list);
-  }
-  const keyOf = (r: Pair) =>
-    specialty(
-      classes.find((c) => c._id === r.classId)!,
-      r.subjectId,
-    );
+  const [mode, setMode] = useState<Mode>('Balanced');
+  const [maximum, setMaximum] = useState('');
+  const cap = maximum ? Number(maximum) : Infinity;
+  const sections = new Map(classes.map((c) => [c._id, section(c)]));
+  const families = new Map(subjects.map((s) => [s._id, family(s.name)]));
+  const sectionOf = (r: Pair) => sections.get(r.classId) ?? r.classId;
+  const area = (r: Pair) => families.get(r.subjectId) ?? r.subjectId;
+  const saved: Pair[] = assignments.flatMap((a) =>
+    a.staffId && a.classId && a.subjectId
+      ? [
+          {
+            staffId: a.staffId._id,
+            classId: a.classId._id,
+            subjectId: a.subjectId._id,
+          },
+        ]
+      : [],
+  );
+  const profiles = new Set(saved.map((r) => r.staffId));
   const matches = rows.filter((r) => {
     const c = classes.find((c) => c._id === r.classId)!;
     const t = teachers.find((t) => t._id === r.staffId);
@@ -129,43 +135,23 @@ export function AutoTeachers(
   });
   function generate() {
     if (!teachers.length) return say('Add active teachers first.');
-    const next: Pair[] = [];
-    const pending = new Map<string, Pair[]>();
+    if (maximum && (!Number.isInteger(cap) || cap < 1))
+      return say('Enter a whole number above zero or leave the limit blank.');
+    const jobs: Pair[] = [];
     for (const c of classes)
       for (const subjectId of new Set(c.plannedSubjects)) {
-        if (
-          !subjects.some((s) => s._id === subjectId) ||
-          covered(assignments, c._id, subjectId)
-        )
-          continue;
-        const key = specialty(c, subjectId);
-        const group = pending.get(key) ?? [];
-        group.push({ classId: c._id, subjectId, staffId: '' });
-        pending.set(key, group);
+        if (families.has(subjectId) && !covered(assignments, c._id, subjectId))
+          jobs.push({ classId: c._id, subjectId, staffId: '' });
       }
-    const free = shuffle(teachers.filter((t) => !profiles.has(t._id)));
-    const load = new Map(
-      teachers.map((t) => [
-        t._id,
-        assignments.filter((a) => a.staffId?._id === t._id).length,
-      ]),
+    const next = distribute(
+      jobs,
+      saved,
+      teachers.map((t) => t._id),
+      mode,
+      cap,
+      sectionOf,
+      area,
     );
-    for (const [key, group] of shuffle([...pending])) {
-      const pool = teachers.filter((t) => profiles.get(t._id)?.has(key));
-      if (!pool.length && free.length) pool.push(free.pop()!);
-      for (const row of shuffle(group)) {
-        const t = shuffle(pool).sort(
-          (a, b) => load.get(a._id)! - load.get(b._id)!,
-        )[0];
-        if (t) {
-          row.staffId = t._id;
-          load.set(t._id, load.get(t._id)! + 1);
-        }
-        next.push(row);
-      }
-    }
-    search('');
-    more(20);
     next.sort((a, b) => Number(!!b.staffId) - Number(!!a.staffId));
     set(next);
     say(
@@ -177,17 +163,30 @@ export function AutoTeachers(
     );
   }
   const chosen = rows.filter((r) => r.staffId);
-  const proposedKeys = new Map<string, Set<string>>();
-  for (const r of chosen) {
-    const keys = proposedKeys.get(r.staffId) ?? new Set<string>();
-    keys.add(keyOf(r));
-    proposedKeys.set(r.staffId, keys);
-  }
+  const totals = teachers
+    .map((t) => ({
+      ...t,
+      total: [...saved, ...chosen].filter((r) => r.staffId === t._id).length,
+    }))
+    .sort((a, b) => b.total - a.total);
+  const average = (saved.length + chosen.length) / Math.max(1, teachers.length);
+  const high = (n: number) => n > cap || n > Math.ceil(average * 1.25);
+  const gaps = [...new Set(rows.filter((r) => !r.staffId).map(sectionOf))];
+  const history = new Map(
+    teachers.map((t) => [t._id, saved.filter((r) => r.staffId === t._id)]),
+  );
+  for (const r of chosen)
+    if (!history.get(r.staffId)?.length) history.set(r.staffId, [r]);
   function exception(r: Pair, id: string) {
-    const p = profiles.get(id);
-    return p
-      ? !p.has(keyOf(r))
-      : [...(proposedKeys.get(id) ?? [])].some((k) => k !== keyOf(r));
+    const prior = history.get(id) ?? [];
+    return (
+      !!prior.length &&
+      !prior.some((h) =>
+        mode === 'Strict'
+          ? sectionOf(h) === sectionOf(r) && h.subjectId === r.subjectId
+          : band(sectionOf(h)) === band(sectionOf(r)) && area(h) === area(r),
+      )
+    );
   }
   const exceptions = chosen.filter((r) => exception(r, r.staffId)).length;
   async function save() {
@@ -225,10 +224,44 @@ export function AutoTeachers(
   return (
     <section className="auto-plan">
       <strong>Fill unassigned subjects</strong>
+      <fieldset disabled={busy || !!rows.length}>
+        <label>
+          Assignment mode
+          <select
+            value={mode}
+            onChange={(e) => {
+              setMode(e.target.value as Mode);
+              say('');
+            }}
+          >
+            <option>Balanced</option>
+            <option>Strict</option>
+            <option>Flexible</option>
+          </select>
+        </label>
+        <label>
+          Maximum assignments per teacher
+          <input
+            type="number"
+            min="1"
+            placeholder="No limit"
+            value={maximum}
+            onChange={(e) => setMaximum(e.target.value)}
+          />
+        </label>
+      </fieldset>
       <p>
-        Match saved subjects and sections first. Check new teachers’
-        qualifications before saving.
+        {mode === 'Balanced'
+          ? 'Prefer related subjects and share the workload. Review unrelated matches before saving.'
+          : mode === 'Strict'
+            ? 'Keep each teacher with one subject in one section.'
+            : 'Give the lightest workload priority, even across unrelated subjects.'}{' '}
+        {mode !== 'Strict' &&
+          'Junior and senior secondary can share teachers. Primary stays separate.'}
       </p>
+      {rows.length > 0 && (
+        <small>Discard the preview to change these settings.</small>
+      )}
       <button disabled={busy} onClick={generate}>
         {rows.length ? 'Randomize' : 'Auto-assign teachers'}
       </button>
@@ -239,9 +272,39 @@ export function AutoTeachers(
             Randomize replaces unsaved suggestions. Saving includes all proposed
             rows, even when filtered.
           </p>
+          <details className="ta-load">
+            <summary>
+              Teacher workload · {totals[totals.length-1]?.total}–{totals[0]?.total}{' '}
+              assignments per teacher
+            </summary>
+            <p>
+              Counts saved and proposed class–subject pairs. Review teachers
+              more than 25% above the average, rounded up. Lesson hours may
+              vary.
+            </p>
+            {totals.map((t) => (
+              <div key={t._id}>
+                <span>
+                  {t.userId.firstName} {t.userId.lastName}
+                </span>
+                <strong>
+                  {t.total} {high(t.total) && ' · Review'}
+                </strong>
+              </div>
+            ))}
+          </details>
+          {totals.some((t) => high(t.total)) && (
+            <p role="status">
+              Uneven workload. Review the highest totals before saving or
+              consider additional teaching staff.
+            </p>
+          )}
           {rows.length > chosen.length && (
             <p>
-              Some subjects have no available specialist.{' '}
+              Gaps in {gaps.join(', ')}.{' '}
+              {mode === 'Strict'
+                ? 'Try Balanced mode or add specialist teachers.'
+                : 'Consider hiring more teachers for these sections or reviewing staff availability.'}{' '}
               <button
                 onClick={() => {
                   search('unassigned');
@@ -251,6 +314,13 @@ export function AutoTeachers(
                 Show unassigned
               </button>{' '}
               or choose another teacher manually.
+            </p>
+          )}
+          {totals.some(
+            (t) => t.total > cap && chosen.some((r) => r.staffId === t._id),
+          ) && (
+            <p role="alert">
+              A manual selection exceeds your limit. Reassign it before saving.
             </p>
           )}
           {exceptions > 0 && (
@@ -318,7 +388,16 @@ export function AutoTeachers(
               </button>
             )}
           </div>
-          <button disabled={busy || !chosen.length} onClick={save}>
+          <button
+            disabled={
+              busy ||
+              !chosen.length ||
+              totals.some(
+                (t) => t.total > cap && chosen.some((r) => r.staffId === t._id),
+              )
+            }
+            onClick={save}
+          >
             Save {chosen.length}{' '}
             {chosen.length === 1 ? 'assignment' : 'assignments'}
           </button>
