@@ -1,3 +1,5 @@
+import { schoolConnection } from '../config/school.js';
+import { AuditLog } from '../models/AuditLog.js';
 import timetable, {Timetable} from './timetable.js';
 import { readiness } from './readiness.js';
 import subjectLibrary, { library } from "./subject-library.js";
@@ -407,6 +409,29 @@ router.post('/teaching-assignments', requirePermission('academics:manage'), asyn
     }
     next(error);
   }
+});
+
+router.post('/teaching-assignments/reset', requirePermission('academics:manage'), async (request:AuthenticatedRequest,response,next)=>{
+ try {
+  const {year,confirm}=z.object({year:objectIdInput,confirm:z.string().length(64).optional()}).strict().parse(request.body);
+  const result=await schoolConnection().transaction(async session=>{
+    const schoolYear=await SchoolYear.findById(year).session(session);
+    if(!schoolYear||schoolYear.status==='closed')return {error:'Choose an active or planned session.'};
+    const classes=await SchoolClass.find({schoolYearId:year}).distinct('_id').session(session);
+    const rows=await TeachingAssignment.find({classId:{$in:classes}}).select('staffId subjectId classId').sort({_id:1}).session(session).lean();
+    const tables=await Timetable.find({}).select('slots.assignmentId published.assignmentId').session(session).lean();
+    const locked=new Set(tables.flatMap(t=>[...t.slots,...t.published].map(s=>s.assignmentId)));
+    const removable=rows.filter(r=>!locked.has(String(r._id)));
+    const token=createHash('sha256').update(JSON.stringify([year,rows,removable])).digest('hex');
+    if(confirm===undefined)return {token,count:removable.length,protectedCount:rows.length-removable.length};
+    if(confirm!==token||!removable.length)return {error:'Assignments changed. Refresh and review the reset again.'};
+    const {deletedCount}=await TeachingAssignment.deleteMany({_id:{$in:removable.map(r=>r._id)}}).session(session);
+    if(deletedCount!==removable.length)throw Error('Reset interrupted');
+    await AuditLog.create([{actorId:request.user!.id,action:'teaching_assignment.reset',entityType:'SchoolYear',entityId:year,before:removable,after:{deletedCount}}],{session});
+    return {deletedCount};
+  });
+  response.status('error' in result?409:200).json(result);
+ }catch(e){next(e)}
 });
 
 router.patch('/teaching-assignments/:id', requirePermission('academics:manage'), async (request: AuthenticatedRequest, response, next) => {

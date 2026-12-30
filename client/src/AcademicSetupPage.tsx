@@ -1,3 +1,4 @@
+import { TeachingReset } from './TeachingReset';
 import { reassignTeacher } from './api';
 import { AutoTeachers } from './AutoPlan';
 import { CalendarSharing } from './SchoolCalendar';
@@ -987,12 +988,38 @@ export function AcademicSetupPage() {
                   id="teaching"
                   className="academic-panel academic-panel-wide"
                 >
-                  <header>
-                    <h2>Teaching assignments</h2>
-                  </header>
+                  <div className="ta-heading">
+                    <div>
+                      <h2>Subject teachers</h2>
+                      <p>
+                        {teachers.length} active teachers ·{' '}
+                        {selectedYearClasses.length} classes
+                      </p>
+                    </div>
+                    {year.status !== 'closed' && (
+                      <TeachingReset
+                        key={selectedYear}
+                        year={year}
+                        busy={busy}
+                        wait={setBusy}
+                        reload={() => setReloadKey((k) => k + 1)}
+                      />
+                    )}
+                  </div>
+                  {!teachers.length && (
+                    <p role="status">
+                      No active teachers found. Ask the administrator to check
+                      staff profiles, active accounts and Teacher roles.
+                    </p>
+                  )}
                   {year.status !== 'closed' && (
                     <AutoTeachers
-                      key={selectedYear}
+                      key={
+                        selectedYear +
+                        sessionAssignments
+                          .map((a) => a._id + a.staffId?._id)
+                          .join()
+                      }
                       classes={selectedYearClasses}
                       teachers={teachers}
                       subjects={subjects}
@@ -1002,223 +1029,241 @@ export function AcademicSetupPage() {
                       reload={() => setReloadKey((k) => k + 1)}
                     />
                   )}
-                  {assignmentClassId && planned.length > 0 && (
-                    <p>
-                      Still to assign:{' '}
-                      {subjects
-                        .filter(
-                          (s) =>
-                            planned.includes(s._id) &&
-                            !sessionAssignments.some(
-                              (a) =>
-                                a.classId._id === assignmentClassId &&
-                                teachers.some(
-                                  (t) => t._id === a.staffId?._id,
-                                ) &&
-                                a.subjectId?._id === s._id,
-                            ),
-                        )
-                        .map((s) => s.name)
-                        .join(', ') || 'All planned subjects covered'}
-                    </p>
-                  )}
-                  <p className="muted">
-                    Teachers can access records and assessments only for the
-                    class and subject assignments listed here. Class teachers
-                    retain class-register access for their assigned class.
-                  </p>
-                  <form
-                    className="academic-class-form"
-                    onSubmit={(event) =>
-                      submit(event, async () => {
-                        if (
-                          !assignmentStaffId ||
-                          !assignmentClassId ||
-                          !assignmentSubjectId
-                        )
-                          throw new Error(
-                            'Select a teacher, class, and subject',
-                          );
-                        await createTeachingAssignment({
-                          staffId: assignmentStaffId,
-                          classId: assignmentClassId,
-                          subjectId: assignmentSubjectId,
-                        });
-                      })
-                    }
-                  >
-                    <label>
-                      Teacher
-                      <select
-                        value={assignmentStaffId}
-                        onChange={(event) =>
-                          setAssignmentStaffId(event.target.value)
-                        }
-                        required
-                      >
-                        <option value="">Select a teacher</option>
-                        {teachers.map((teacher) => (
-                          <option key={teacher._id} value={teacher._id}>
-                            {teacher.userId.firstName} {teacher.userId.lastName}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label>
-                      Class
-                      <select
-                        value={assignmentClassId}
-                        onChange={(event) => {
-                          setAssignmentClassId(event.target.value);
-                          setAssignmentSubjectId('');
-                        }}
-                        required
-                      >
-                        <option value="">Select a class</option>
-                        {selectedYearClasses.map((schoolClass) => (
-                          <option key={schoolClass._id} value={schoolClass._id}>
-                            {schoolClass.name} · {schoolClass.level}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label>
-                      Subject
-                      <select
-                        value={assignmentSubjectId}
-                        onChange={(event) =>
-                          setAssignmentSubjectId(event.target.value)
-                        }
-                        required
-                      >
-                        <option value="">Select a subject</option>
-                        {[...subjects]
-                          .sort(
-                            (a, b) =>
-                              Number(planned.includes(b._id)) -
-                              Number(planned.includes(a._id)),
-                          )
-                          .map((subject) => (
-                            <option key={subject._id} value={subject._id}>
-                              {subject.name} · {subject.code}
-                              {planned.includes(subject._id)
-                                ? ' · Planned'
-                                : ''}
-                            </option>
-                          ))}
-                      </select>
-                    </label>
-                    <button
-                      className="primary"
-                      disabled={
-                        busy ||
-                        !teachers.length ||
-                        !selectedYearClasses.length ||
-                        !subjects.length
-                      }
-                    >
-                      {busy ? 'Saving...' : 'Assign subject'}
-                    </button>
-                  </form>
-                  <h3>Saved assignments ({filtered.length})</h3>
-                  <label>
-                    Search saved assignments
-                    <input
-                      type="search"
-                      placeholder="Teacher, employee number, class or subject"
-                      value={query}
-                      onChange={(e) => {
-                        setQuery(e.target.value);
-                        more(20);
-                      }}
-                    />
-                  </label>
-                  {query && !filtered.length && <p>No matching assignments.</p>}
-                  <ul className="academic-record-list">
-                    {filtered.slice(0, limit).map((assignment) => (
-                      <li key={assignment._id}>
-                        <span>
-                          <strong>
-                            {assignment.staffId.userId.firstName}{' '}
-                            {assignment.staffId.userId.lastName}
-                          </strong>
-                          <small>
-                            {assignment.classId.name} ·{' '}
-                            {assignment.subjectId.name}
-                          </small>
-                        </span>
-                        {year.status !== 'closed' &&
-                          (replacement === assignment._id ? (
-                            <select
-                              aria-label="Replacement teacher"
-                              disabled={busy}
-                              value=""
-                              onChange={(e) => {
-                                const staffId = e.target.value;
-                                if (staffId === 'cancel') {
-                                  replace('');
-                                  return;
-                                }
-                                if (
-                                  !confirm(
-                                    'Transfer teaching access for this class and subject to the selected teacher?',
-                                  )
-                                )
-                                  return;
-                                void submit(e, async () => {
-                                  await reassignTeacher(
-                                    assignment._id,
-                                    assignment.staffId._id,
-                                    staffId,
-                                  );
-                                  replace('');
-                                });
-                              }}
-                            >
-                              <option value="" disabled>
-                                Choose teacher
-                              </option>
-                              <option value="cancel">Cancel</option>
-                              {teachers
-                                .filter((t) => t._id !== assignment.staffId._id)
-                                .map((t) => (
-                                  <option key={t._id} value={t._id}>
-                                    {t.userId.firstName} {t.userId.lastName} ·{' '}
-                                    {t.employeeNumber}
-                                  </option>
-                                ))}
-                            </select>
-                          ) : (
-                            <button
-                              disabled={busy}
-                              onClick={() => replace(assignment._id)}
-                            >
-                              Reassign
-                            </button>
-                          ))}
-                        <button
-                          type="button"
-                          className="danger"
-                          disabled={busy}
-                          onClick={() =>
-                            void removeRecord(() =>
-                              deleteTeachingAssignment(assignment._id),
+                  {year.status !== 'closed' && (
+                    <details className="ta-manual" open={!!assignmentClassId}>
+                      <summary>Assign a teacher manually</summary>
+                      {assignmentClassId && planned.length > 0 && (
+                        <p>
+                          Still to assign:{' '}
+                          {subjects
+                            .filter(
+                              (s) =>
+                                planned.includes(s._id) &&
+                                !sessionAssignments.some(
+                                  (a) =>
+                                    a.classId._id === assignmentClassId &&
+                                    teachers.some(
+                                      (t) => t._id === a.staffId?._id,
+                                    ) &&
+                                    a.subjectId?._id === s._id,
+                                ),
                             )
+                            .map((s) => s.name)
+                            .join(', ') || 'All planned subjects covered'}
+                        </p>
+                      )}
+                      <p className="muted">
+                        Teachers can access records and assessments only for the
+                        class and subject assignments listed here. Class
+                        teachers retain class-register access for their assigned
+                        class.
+                      </p>
+                      <form
+                        className="academic-class-form"
+                        onSubmit={(event) =>
+                          submit(event, async () => {
+                            if (
+                              !assignmentStaffId ||
+                              !assignmentClassId ||
+                              !assignmentSubjectId
+                            )
+                              throw new Error(
+                                'Select a teacher, class, and subject',
+                              );
+                            await createTeachingAssignment({
+                              staffId: assignmentStaffId,
+                              classId: assignmentClassId,
+                              subjectId: assignmentSubjectId,
+                            });
+                          })
+                        }
+                      >
+                        <label>
+                          Teacher
+                          <select
+                            value={assignmentStaffId}
+                            onChange={(event) =>
+                              setAssignmentStaffId(event.target.value)
+                            }
+                            required
+                          >
+                            <option value="">Select a teacher</option>
+                            {teachers.map((teacher) => (
+                              <option key={teacher._id} value={teacher._id}>
+                                {teacher.userId.firstName}{' '}
+                                {teacher.userId.lastName}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <label>
+                          Class
+                          <select
+                            value={assignmentClassId}
+                            onChange={(event) => {
+                              setAssignmentClassId(event.target.value);
+                              setAssignmentSubjectId('');
+                            }}
+                            required
+                          >
+                            <option value="">Select a class</option>
+                            {selectedYearClasses.map((schoolClass) => (
+                              <option
+                                key={schoolClass._id}
+                                value={schoolClass._id}
+                              >
+                                {schoolClass.name} · {schoolClass.level}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <label>
+                          Subject
+                          <select
+                            value={assignmentSubjectId}
+                            onChange={(event) =>
+                              setAssignmentSubjectId(event.target.value)
+                            }
+                            required
+                          >
+                            <option value="">Select a subject</option>
+                            {[...subjects]
+                              .sort(
+                                (a, b) =>
+                                  Number(planned.includes(b._id)) -
+                                  Number(planned.includes(a._id)),
+                              )
+                              .map((subject) => (
+                                <option key={subject._id} value={subject._id}>
+                                  {subject.name} · {subject.code}
+                                  {planned.includes(subject._id)
+                                    ? ' · Planned'
+                                    : ''}
+                                </option>
+                              ))}
+                          </select>
+                        </label>
+                        <button
+                          className="primary"
+                          disabled={
+                            busy ||
+                            !teachers.length ||
+                            !selectedYearClasses.length ||
+                            !subjects.length
                           }
                         >
-                          Remove
+                          {busy ? 'Saving...' : 'Assign subject'}
                         </button>
-                      </li>
-                    ))}
-                  </ul>
-                  {filtered.length > limit && (
-                    <button onClick={() => more(limit + 20)}>
-                      Load more ({filtered.length - limit} remaining)
-                    </button>
+                      </form>
+                    </details>
                   )}
-                  {!sessionAssignments.length && (
-                    <p className="muted">No class-subject assignments yet.</p>
-                  )}
+                  <div className="ta-saved">
+                    <h3>
+                      Saved assignments <span>{filtered.length}</span>
+                    </h3>
+                    <label>
+                      Search saved assignments
+                      <input
+                        type="search"
+                        placeholder="Teacher, ID, class or subject"
+                        value={query}
+                        onChange={(e) => {
+                          setQuery(e.target.value);
+                          more(20);
+                        }}
+                      />
+                    </label>
+                    {query && !filtered.length && (
+                      <p>No matching assignments.</p>
+                    )}
+                    <ul className="ta-list">
+                      {filtered.slice(0, limit).map((assignment) => (
+                        <li key={assignment._id}>
+                          <span className="ta-name">
+                            <strong>
+                              {assignment.staffId.userId.firstName}{' '}
+                              {assignment.staffId.userId.lastName}
+                            </strong>
+                            <small>
+                              {assignment.classId.name} ·{' '}
+                              {assignment.subjectId.name}
+                            </small>
+                          </span>
+                          {year.status !== 'closed' &&
+                            (replacement === assignment._id ? (
+                              <select
+                                aria-label="Replacement teacher"
+                                disabled={busy}
+                                value=""
+                                onChange={(e) => {
+                                  const staffId = e.target.value;
+                                  if (staffId === 'cancel') {
+                                    replace('');
+                                    return;
+                                  }
+                                  if (
+                                    !confirm(
+                                      'Transfer teaching access for this class and subject to the selected teacher?',
+                                    )
+                                  )
+                                    return;
+                                  void submit(e, async () => {
+                                    await reassignTeacher(
+                                      assignment._id,
+                                      assignment.staffId._id,
+                                      staffId,
+                                    );
+                                    replace('');
+                                  });
+                                }}
+                              >
+                                <option value="" disabled>
+                                  Choose teacher
+                                </option>
+                                <option value="cancel">Cancel</option>
+                                {teachers
+                                  .filter(
+                                    (t) => t._id !== assignment.staffId._id,
+                                  )
+                                  .map((t) => (
+                                    <option key={t._id} value={t._id}>
+                                      {t.userId.firstName} {t.userId.lastName} ·{' '}
+                                      {t.employeeNumber}
+                                    </option>
+                                  ))}
+                              </select>
+                            ) : (
+                              <button
+                                disabled={busy}
+                                onClick={() => replace(assignment._id)}
+                              >
+                                Reassign
+                              </button>
+                            ))}
+                          <button
+                            type="button"
+                            className="danger"
+                            disabled={busy || year.status === 'closed'}
+                            onClick={() =>
+                              void removeRecord(() =>
+                                deleteTeachingAssignment(assignment._id),
+                              )
+                            }
+                          >
+                            Remove
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                    {filtered.length > limit && (
+                      <button onClick={() => more(limit + 20)}>
+                        Load more ({filtered.length - limit} remaining)
+                      </button>
+                    )}
+                    {!sessionAssignments.length && (
+                      <p className="muted">No class-subject assignments yet.</p>
+                    )}
+                  </div>
                 </section>
               </>
             )}

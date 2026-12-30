@@ -359,6 +359,30 @@ it.skipIf(!process.env.RECORD_TEST_PORT)(
       await publish(14, true, token(registrar)).expect(200);
       await decide(15, 'approve', token(registrar)).expect(409);
       await decide(15, 'approve', auth).expect(200);
+      const reset = (confirm?: string, access = auth) =>
+        request(app)
+          .post('/api/academics/teaching-assignments/reset')
+          .set('Authorization', access)
+          .send({ year: next, confirm });
+      await reset(undefined, token(learner)).expect(403);
+      const extra = id(),
+        outside = id();
+      await col('TeachingAssignment').insertMany([
+        { _id: extra, staffId: staff, classId: destination, subjectId: id() },
+        { _id: outside, staffId: staff, classId: classId, subjectId: id() },
+      ]);
+      const preview = (await reset().expect(200)).body;
+      expect(preview).toMatchObject({ count: 1, protectedCount: 2 });
+      await reset('a'.repeat(64)).expect(409);
+      expect((await reset(preview.token).expect(200)).body.deletedCount).toBe(
+        1,
+      );
+      expect(
+        await col('TeachingAssignment').countDocuments({
+          _id: { $in: [outside, pupil, moved] },
+        }),
+      ).toBe(3);
+      await reset(preview.token).expect(409);
       await col('SchoolYear').updateOne(
         { _id: next },
         { $set: { status: 'closed' } },

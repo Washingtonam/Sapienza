@@ -151,9 +151,7 @@ export function AutoTeachers(
       ]),
     );
     for (const [key, group] of shuffle([...pending])) {
-      const pool = teachers.filter(
-        (t) => profiles.get(t._id)?.size === 1 && profiles.get(t._id)?.has(key),
-      );
+      const pool = teachers.filter((t) => profiles.get(t._id)?.has(key));
       if (!pool.length && free.length) pool.push(free.pop()!);
       for (const row of shuffle(group)) {
         const t = shuffle(pool).sort(
@@ -168,34 +166,53 @@ export function AutoTeachers(
     }
     search('');
     more(20);
+    next.sort((a, b) => Number(!!b.staffId) - Number(!!a.staffId));
     set(next);
     say(
       next.length
         ? ''
-        : 'No uncovered subjects found. Check your class subject plans.',
+        : classes.some((c) => c.plannedSubjects?.length)
+          ? 'No open subjects found. Use Reassign below to change a teacher or Reset assignments to start over.'
+          : 'Add subjects to your class plans first.',
     );
   }
   const chosen = rows.filter((r) => r.staffId);
+  const proposedKeys = new Map<string, Set<string>>();
+  for (const r of chosen) {
+    const keys = proposedKeys.get(r.staffId) ?? new Set<string>();
+    keys.add(keyOf(r));
+    proposedKeys.set(r.staffId, keys);
+  }
+  function exception(r: Pair, id: string) {
+    const p = profiles.get(id);
+    return p
+      ? !p.has(keyOf(r))
+      : [...(proposedKeys.get(id) ?? [])].some((k) => k !== keyOf(r));
+  }
+  const exceptions = chosen.filter((r) => exception(r, r.staffId)).length;
   async function save() {
+    if (
+      exceptions &&
+      !confirm(
+        'Save ' +
+          exceptions +
+          ' assignments outside the suggested specialty? Verify the teachers are qualified for these subjects and sections.',
+      )
+    )
+      return;
     let current: Assignment[] = [];
     await run(chosen.length, async (i) => {
       if (!i) {
         current = (await teachingAssignments()).assignments;
-        const session = new Set(classes.map((c) => c._id));
-        for (const a of current) {
-          if (!session.has(a.classId?._id)) continue;
-          const c = classes.find((c) => c._id === a.classId._id)!;
-          if (
-            chosen.some(
-              (r) =>
-                r.staffId === a.staffId?._id &&
-                keyOf(r) !== specialty(c, a.subjectId?._id),
-            )
-          )
-            throw Error(
-              'Teacher specialties changed. Refresh and generate a new preview.',
-            );
-        }
+        const ids = new Set(classes.map((c) => c._id));
+        const signature = (list: Assignment[]) =>
+          list
+            .filter((a) => ids.has(a.classId?._id))
+            .map((a) => a._id + '-' + a.staffId?._id)
+            .sort()
+            .join(',');
+        if (signature(current) !== signature(assignments))
+          throw Error('Assignments changed. Refresh before generating again.');
       }
       const row = chosen[i];
       if (covered(current, row.classId, row.subjectId))
@@ -209,9 +226,8 @@ export function AutoTeachers(
     <section className="auto-plan">
       <strong>Fill unassigned subjects</strong>
       <p>
-        Use one subject per teacher within one section. Saved assignments guide
-        matching. Teachers without a saved specialty receive provisional
-        suggestions. Verify qualifications before granting access.
+        Match saved subjects and sections first. Check new teachers’
+        qualifications before saving.
       </p>
       <button disabled={busy} onClick={generate}>
         {rows.length ? 'Randomize' : 'Auto-assign teachers'}
@@ -220,9 +236,29 @@ export function AutoTeachers(
         <>
           <p>
             {chosen.length} proposed · {rows.length - chosen.length} unassigned.
-            Randomize resets the preview. Saving includes all proposed rows,
-            even when filtered.
+            Randomize replaces unsaved suggestions. Saving includes all proposed
+            rows, even when filtered.
           </p>
+          {rows.length > chosen.length && (
+            <p>
+              Some subjects have no available specialist.{' '}
+              <button
+                onClick={() => {
+                  search('unassigned');
+                  more(20);
+                }}
+              >
+                Show unassigned
+              </button>{' '}
+              or choose another teacher manually.
+            </p>
+          )}
+          {exceptions > 0 && (
+            <p role="alert">
+              {exceptions} outside the suggested specialty. Verify before
+              saving.
+            </p>
+          )}
           <label>
             Search preview
             <input
@@ -254,21 +290,21 @@ export function AutoTeachers(
                     }
                   >
                     <option value="">Unassigned</option>
-                    {teachers
-                      .filter((t) => {
-                        const p = profiles.get(t._id);
-                        return (
-                          (!p || (p.size === 1 && p.has(keyOf(r)))) &&
-                          !rows.some(
-                            (x) => x.staffId === t._id && keyOf(x) !== keyOf(r),
-                          )
-                        );
-                      })
+                    {[...teachers]
+                      .sort(
+                        (a, b) =>
+                          Number(exception(r, a._id)) -
+                          Number(exception(r, b._id)),
+                      )
                       .map((t) => (
                         <option key={t._id} value={t._id}>
                           {t.userId.firstName} {t.userId.lastName} ·{' '}
                           {t.employeeNumber}
-                          {profiles.has(t._id) ? '' : ' · Verify specialty'}
+                          {exception(r, t._id)
+                            ? ' · Outside specialty'
+                            : profiles.has(t._id)
+                              ? ''
+                              : ' · Verify specialty'}
                         </option>
                       ))}
                   </select>

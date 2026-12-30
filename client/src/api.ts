@@ -1492,3 +1492,9 @@ export function timetableReviews(){return request<{items:ReviewItem[]}>('/academ
 export function reassignTeacher(id:string,previous:string,staffId:string){
  return request('/academics/teaching-assignments/'+encodeURIComponent(id),{method:'PATCH',body:JSON.stringify({previous,staffId})})
 }
+export function previewTeachingReset(year:string){
+ return request<{token:string;count:number;protectedCount:number}>('/academics/teaching-assignments/reset',{method:'POST',body:JSON.stringify({year})})
+}
+export function confirmTeachingReset(year:string,confirm:string){
+ return request<{deletedCount:number}>('/academics/teaching-assignments/reset',{method:'POST',body:JSON.stringify({year,confirm})})
+}
