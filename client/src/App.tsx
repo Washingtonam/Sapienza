@@ -1,3 +1,4 @@
+import {OfficeHelp} from './OfficeHelp';
 import { NoticeBadges } from './NoticeBadges';
 import { NoticeFiles } from './NoticeFiles';
 import {InboxBell, NotificationCentre} from './NotificationCentre';
@@ -333,6 +334,7 @@ function AuthenticatedLayout({ user, schoolLogo }: { user: SessionUser; schoolLo
         {user.officeMode && <legend>Read-only office preview</legend>}
         {admin && location.state?.setup && <Link className="guide-return" to="/admin/setup">← Return to school setup</Link>}
         {['/admin','/student','/staff','/bursar','/registrar','/family/welfare'].includes(location.pathname.replace(/\/+$/, '')) && <AcademicReminders key={user.id+location.pathname} />}
+        {admin && !user.officeMode && permissions.includes("users:read") && <OfficeHelp userId={user.id} />}
         <Outlet />
       </fieldset>
     </section>

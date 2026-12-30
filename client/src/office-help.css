@@ -1,0 +1,43 @@
+.office-help {
+  background: #f2f8f5;
+  color: #22483e;
+  border: 1px solid #d8e7df;
+  border-radius: 12px;
+  padding: 13px 16px;
+  margin-bottom: 16px;
+  font-size: 14px;
+  line-height: 1.5;
+  min-width: 0;
+}
+.office-help summary {
+  cursor: pointer;
+  color: #11604b;
+  font-weight: 650;
+}
+.office-help textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  font: inherit;
+  padding: 10px;
+  border-radius: 8px;
+  border: 1px solid #b7cdc3;
+  margin: 6px 0;
+}
+.office-help > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  padding-top: 12px;
+  margin-top: 12px;
+  border-top: 1px solid #d8e7df;
+}
+.office-help strong {
+  margin-right: auto;
+}
+.office-help a {
+  color: #086349;
+  font-weight: 650;
+  text-decoration: underline;
+}
