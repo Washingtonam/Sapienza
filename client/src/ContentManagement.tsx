@@ -532,7 +532,7 @@ export function ContentManagement({ user, settings, onSettingsChange, schoolLogo
               <button type="button" disabled={saving} onClick={()=>toggleHighlight(notice,'pinned')}>{notice.pinned?'Unpin':'Pin to top'}</button>
               <button type="button" disabled={saving} onClick={()=>toggleHighlight(notice,'urgent')}>{notice.urgent?'Clear urgency':'Mark urgent'}</button>
             </div>}
-            {state === 'Live' && <NoticeEngagement notice={notice} />}
+            {state === 'Live' && <NoticeEngagement notice={notice} canReport={permissions.has('users:read')} />}
             {(state === 'Draft' || state === 'Scheduled') && <button type="button" disabled={saving} onClick={() => editNotice(notice)}>{state === 'Draft' ? 'Edit draft' : 'Edit schedule'}</button>}
           </article>;
         }) : <p className="muted">No notices saved yet.</p>}

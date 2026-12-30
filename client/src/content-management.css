@@ -89,3 +89,10 @@
 .notice-editor .notice-classes input[type=checkbox]{width:18px;height:18px;accent-color:#17573e}
 .notice-classes small button{padding:6px 9px}
 .notice-upload{min-width:0;overflow-wrap:anywhere;display:grid;gap:8px}.notice-upload label,.notice-upload input{min-width:0;width:100%}.notice-upload button{justify-self:start}
+.confirmation-report{border-top:1px solid #cbdcd4;padding-top:10px;margin-top:12px}
+.confirmation-report fieldset{min-width:0;border:0;padding:0;display:grid;gap:9px}
+.confirmation-report fieldset>*{min-width:0;max-width:100%}
+.confirmation-report label{display:flex;flex-direction:row;align-items:center;gap:10px;border-bottom:1px solid #d2dcd2;padding:8px 0}
+.confirmation-report input[type=checkbox]{width:18px;height:18px;accent-color:#17573e}
+.confirmation-report small{display:block;margin-top:4px}
+.confirmation-report button{white-space:normal}

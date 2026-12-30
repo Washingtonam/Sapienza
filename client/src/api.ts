@@ -1476,3 +1476,10 @@ export function acknowledgeNotice(id:string) {
     method:'POST', body:JSON.stringify({confirm:true})
   });
 }
+
+export type ConfirmationRow = { id: string; name: string; acknowledgedAt?: string; remindedAt?: string };
+const confirmationPath = (id:string) => '/operations/inbox/engagement/' + id + '/confirmations';
+export const confirmationReport = (id:string) => request<{rows:ConfirmationRow[]}>(confirmationPath(id));
+export const followUp = (id:string, recipients:string[]) => request<{sent:number}>(confirmationPath(id)+'/remind', {
+  method:'POST', body:JSON.stringify({recipients})
+});

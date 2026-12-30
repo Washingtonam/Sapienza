@@ -1,3 +1,4 @@
+import {ConfirmationReport} from './ConfirmationReport';
 import { useState } from 'react';
 import {
   remindUnread,
@@ -6,7 +7,7 @@ import {
   type NoticeRecord,
 } from './api';
 
-export function NoticeEngagement({ notice }: { notice: NoticeRecord }) {
+export function NoticeEngagement({ notice, canReport }: { notice: NoticeRecord; canReport:boolean }) {
   const [counts, setCounts] = useState<NoticeCounts>();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -80,7 +81,7 @@ export function NoticeEngagement({ notice }: { notice: NoticeRecord }) {
                   {counts.acknowledged !== undefined && <div className="notice-confirmations">
                     <strong>{counts.acknowledged} confirmed · {counts.pending} pending</strong>
                     <progress aria-label="Confirmed receipt" value={counts.acknowledged} max={counts.total} />
-                    <small>Only explicit confirmations count. Reminders target unread accounts.</small>
+                    <small>Only explicit confirmations count. Unread reminders are separate from confirmation reminders.</small>
                   </div>}
                   <strong>
                     {Math.round((counts.read * 100) / counts.total)}% marked as
@@ -135,6 +136,7 @@ export function NoticeEngagement({ notice }: { notice: NoticeRecord }) {
             </button>
           )
         ))}
+      {canReport && notice.requireAcknowledgement && <ConfirmationReport notice={notice} />}
       {feedback && <p role="status">{feedback}</p>}
     </details>
   );

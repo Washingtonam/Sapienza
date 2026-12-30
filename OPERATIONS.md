@@ -434,3 +434,7 @@ Under Content management → Notices, mark an announcement urgent for a visible 
 Select Request acknowledgement before publishing or scheduling. Recipients can confirm receipt in Notifications, including from the Awaiting confirmation filter. Confirmation also marks the notice read. Individual and bulk read actions never confirm receipt. The signed-in account’s confirmation time is retained on repeat requests. Anonymous visitors cannot confirm.
 
 View engagement reports confirmed and pending totals for currently eligible accounts while a notice is live. Reminders continue to target unread accounts only. Confirmation records receipt, without implying consent or comprehension.
+
+### Acknowledgement reports and follow-up
+
+For live notices requesting confirmation, open View engagement → View acknowledgement report. The school account needs both content:manage and users:read. The report lists currently eligible active accounts with confirmation or follow-up times in WAT. Search by name and filter by response. Changing page, filter or search clears the selection. Confirm a selection of up to 20 people per page. The server rechecks eligibility and skips confirmed accounts. Each account can receive one confirmation reminder per announcement, separate from the unread reminder. Only in-app reminders are sent.

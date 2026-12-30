@@ -25,7 +25,11 @@ it.skipIf(!process.env.RECORD_TEST_PORT)(
       await col('Role').insertMany([
         { _id: studentRole, name: 'student' },
         { _id: parentRole, name: 'parent', permissions: [] },
-        { _id: teacherRole, name: 'teacher', permissions: ['content:manage'] },
+        {
+          _id: teacherRole,
+          name: 'teacher',
+          permissions: ['content:manage', 'users:read'],
+        },
       ]);
       await col('User').insertMany(
         [
@@ -34,6 +38,7 @@ it.skipIf(!process.env.RECORD_TEST_PORT)(
           [staff, teacherRole],
         ].map(([user, role]) => ({
           _id: user,
+          firstName: user === student ? 'Ada' : 'Tunde',
           email: user + '@test.org',
           roleIds: [role],
           status: 'active',
@@ -409,12 +414,54 @@ it.skipIf(!process.env.RECORD_TEST_PORT)(
         acknowledged: 0,
         pending: 2,
       });
+      const reportPath =
+        path + '/engagement/' + required._id + '/confirmations';
+      const report = () =>
+        request(app).get(reportPath).set('Authorization', token(staff));
+      const send = (who = staff) =>
+        request(app)
+          .post(reportPath + '/remind')
+          .set('Authorization', token(who))
+          .send({ recipients: [student, parent, staff, parent] });
+      await send(parent).expect(403);
+      await request(app)
+        .get(reportPath)
+        .set('Authorization', token(parent))
+        .expect(403);
+      const rows = (await report().expect(200)).body.rows;
+      expect(rows).toHaveLength(2);
+      expect(rows.find((r: { name: string }) => r.name === 'Ada')).toEqual({
+        name: 'Ada',
+        id: String(student),
+      });
       const receipt = (await ack(required._id).expect(200)).body;
       expect(receipt.acknowledgedAt).toBeTruthy();
       await ack(required._id).expect(200, receipt);
       expect((await get(student, { tab: 'pending' })).body.items).toHaveLength(
         0,
       );
+      await send().expect(200, { sent: 1 });
+      await send().expect(200, { sent: 0 });
+      expect(
+        (await get(parent, { tab: 'personal' })).body.items.some(
+          (item: { category: string; date: string }) =>
+            item.category === 'notice.confirmation' && !!item.date,
+        ),
+      ).toBe(true);
+      const followups = await col('Notification')
+        .find({ type: 'notice.confirmation' })
+        .toArray();
+      expect(followups.map((x) => String(x.recipientId))).toEqual([
+        String(parent),
+      ]);
+      const updated = (await report()).body.rows;
+      expect(
+        updated.find((r: { id: string }) => r.id === String(student))
+          .acknowledgedAt,
+      ).toBeTruthy();
+      expect(
+        updated.find((r: { id: string }) => r.id === String(parent)).remindedAt,
+      ).toBeTruthy();
       await ack(required._id, parent).expect(200);
       expect((await engagement(required._id)).body).toMatchObject({
         read: 2,
@@ -426,6 +473,8 @@ it.skipIf(!process.env.RECORD_TEST_PORT)(
         { $set: { expiresAt: past } },
       );
       await ack(required._id).expect(404);
+      await report().expect(404);
+      await send().expect(404);
     } finally {
       await mongoose.connection.dropDatabase();
       await mongoose.disconnect();

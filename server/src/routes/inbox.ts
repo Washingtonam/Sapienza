@@ -341,17 +341,180 @@ router.post(
         requireAcknowledgement: true,
       });
       if (!notice)
-        return res
-          .status(404)
-          .json({
-            error: 'This announcement is unavailable for acknowledgement.',
-          });
+        return res.status(404).json({
+          error: 'This announcement is unavailable for acknowledgement.',
+        });
       const receipt = await Receipt.findOneAndUpdate(
         { recipientId, noticeId: notice._id },
         { $setOnInsert: { readAt: now }, $min: { acknowledgedAt: now } },
         { upsert: true, new: true },
       );
       res.json({ acknowledgedAt: receipt.acknowledgedAt });
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+const reportPermissions = [
+  requirePermission('content:manage'),
+  requirePermission('users:read'),
+];
+const followupKey = (notice: string, user: string) =>
+  'ack:' + notice + ':' + user;
+
+router.get(
+  '/engagement/:id/confirmations',
+  ...reportPermissions,
+  async (req, res, next) => {
+    try {
+      const key = id.safeParse(req.params.id);
+      if (!key.success)
+        return res.status(400).json({ error: 'Invalid notice ID' });
+      const notice = await Notice.findOne({
+        _id: key.data,
+        ...liveFilter(new Date()),
+        requireAcknowledgement: true,
+      })
+        .select('audience classIds classTarget')
+        .lean();
+      if (!notice)
+        return res
+          .status(404)
+          .json({ error: 'No live acknowledgement request found.' });
+      const eligible = await recipientFilter(notice);
+      const users = await User.find({ status: 'active', ...eligible })
+        .select('firstName lastName middleName')
+        .sort({ lastName: 1, firstName: 1, _id: 1 })
+        .lean();
+      const [receipts, sent] = await Promise.all([
+        Receipt.find({
+          noticeId: notice._id,
+          acknowledgedAt: { $type: 'date' },
+        })
+          .select('recipientId acknowledgedAt')
+          .lean(),
+        Notification.find({
+          dedupeKey: {
+            $in: users.map((u) => followupKey(key.data, String(u._id))),
+          },
+        })
+          .select('recipientId deliveredAt')
+          .lean(),
+      ]);
+      const confirmed = new Map(
+        receipts.map((r) => [String(r.recipientId), r.acknowledgedAt]),
+      );
+      const reminders = new Map(
+        sent.map((r) => [String(r.recipientId), r.deliveredAt]),
+      );
+      res.json({
+        rows: users.map((u) => {
+          const account = String(u._id);
+          return {
+            id: account,
+            name:
+              [u.firstName, u.middleName, u.lastName]
+                .filter(Boolean)
+                .join(' ') || 'Unnamed account',
+            acknowledgedAt: confirmed.get(account),
+            remindedAt: reminders.get(account),
+          };
+        }),
+      });
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+
+router.post(
+  '/engagement/:id/confirmations/remind',
+  ...reportPermissions,
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const key = id.safeParse(req.params.id);
+      const input = z
+        .object({ recipients: z.array(id).min(1).max(100) })
+        .strict()
+        .safeParse(req.body);
+      if (!key.success || !input.success)
+        return res
+          .status(400)
+          .json({ error: 'Choose 1 to 100 pending recipients.' });
+      const result = await schoolConnection().transaction(async (session) => {
+        const now = new Date();
+        const notice = await Notice.findOne({
+          _id: key.data,
+          ...liveFilter(now),
+          requireAcknowledgement: true,
+        })
+          .select('title audience classIds classTarget')
+          .session(session);
+        if (!notice) return null;
+        const eligible = await recipientFilter(notice, session);
+        const selected = input.data.recipients;
+        const confirmed = await Receipt.find({
+          noticeId: notice._id,
+          recipientId: { $in: selected },
+          acknowledgedAt: { $type: 'date' },
+        })
+          .session(session)
+          .distinct('recipientId');
+        const accounts = await User.find({
+          status: 'active',
+          ...eligible,
+          _id: { $in: selected, $nin: confirmed },
+        })
+          .session(session)
+          .distinct('_id');
+        if (!accounts.length) return { sent: 0 };
+        const result = await Notification.bulkWrite(
+          accounts.map((recipientId) => {
+            const dedupeKey = followupKey(key.data, String(recipientId));
+            return {
+              updateOne: {
+                filter: { dedupeKey },
+                upsert: true,
+                update: {
+                  $setOnInsert: {
+                    dedupeKey,
+                    recipientId,
+                    type: 'notice.confirmation',
+                    title: 'Please confirm receipt',
+                    message:
+                      'Open Awaiting confirmation in Notifications to confirm receipt of “' +
+                      notice.title +
+                      '”.',
+                    data: { noticeId: notice._id },
+                    deliveredAt: now,
+                  },
+                },
+              },
+            };
+          }),
+          { session },
+        );
+        const sent = result.upsertedCount;
+        if (sent)
+          await AuditLog.create(
+            [
+              {
+                actorId: req.user!.id,
+                action: 'notice.confirmation_reminded',
+                entityType: 'Notice',
+                entityId: notice.id,
+                after: { sent },
+              },
+            ],
+            { session },
+          );
+        return { sent };
+      });
+      if (!result)
+        return res
+          .status(404)
+          .json({ error: 'No live acknowledgement request found.' });
+      res.json(result);
     } catch (error) {
       next(error);
     }
