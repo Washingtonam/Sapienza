@@ -1,3 +1,4 @@
+import { AutoWeek } from './AutoPlan';
 import { useState, useEffect, useRef } from 'react';
 import { ClassOptions } from './ClassOptions';
 import {
@@ -40,11 +41,15 @@ function teacherName(t?: TeacherStaff) {
 }
 export function WeeklyTimetable(props: Props) {
   const [open, show] = useState(true);
-  const [selected, select] = useState(props.initialTerm??'');
+  const [selected, select] = useState(props.initialTerm ?? '');
   const terms = [...props.terms].sort((a, b) => a.order - b.order);
   const term = terms.find((t) => t._id === selected) ?? terms[0];
   return (
-    <details open className="week-plan" onToggle={(e) => show(e.currentTarget.open)}>
+    <details
+      open
+      className="week-plan"
+      onToggle={(e) => show(e.currentTarget.open)}
+    >
       <summary>
         Weekly timetable <span>Classes &amp; teacher availability</span>
       </summary>
@@ -295,6 +300,18 @@ function Schedule({
           Refresh timetable
         </button>
       </div>
+      {week && editable && !draft && (
+        <AutoWeek
+          days={days}
+          classes={classes}
+          available={available}
+          week={week}
+          term={term}
+          busy={busy}
+          wait={wait}
+          update={setWeek}
+        />
+      )}
       {week && editable && (
         <div className="week-tools">
           <strong>

@@ -1,0 +1,79 @@
+.auto-plan {
+  padding: 16px;
+  border: 1px solid #c8e1d6;
+  border-radius: 14px;
+  background: #f2faf6;
+  color: #173e32;
+  margin: 14px 0;
+  font-size: 14px;
+  min-width: 0;
+}
+.auto-plan p {
+  line-height: 1.5;
+  margin: 7px 0 12px;
+}
+#academic-top .auto-plan button {
+  padding: 10px 14px;
+  border-radius: 9px;
+  border: 1px solid #11664e;
+  background: #11664e;
+  color: white;
+  cursor: pointer;
+  margin: 6px 6px 6px 0;
+  font-weight: 600;
+}
+#academic-top .auto-plan button:not(:first-of-type):last-of-type {
+  background: white;
+  color: #11664e;
+}
+#academic-top .auto-plan button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.auto-plan fieldset {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  border: 0;
+  padding: 0;
+  min-width: 0;
+  margin: 8px 0;
+}
+#academic-top .auto-plan label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 135px;
+}
+.auto-plan fieldset label:nth-child(2) {
+  flex-basis: 320px !important;
+}
+#academic-top .auto-plan :is(input, select) {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  padding: 9px;
+  border-radius: 8px;
+  background: white;
+  border: 1px solid #bdcec5;
+  font: inherit;
+  color: #18382e;
+}
+.auto-list {
+  max-height: 360px;
+  overflow: auto;
+  margin: 8px 0;
+  background: white;
+  border-radius: 10px;
+  padding: 0 12px;
+}
+#academic-top .auto-list label {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  align-items: center;
+  padding: 9px 0;
+  border-bottom: 1px solid #e1ebe6;
+}
+.auto-list [data-clash='true'] {
+  background: #ffe4dc;
+  color: #882c12;
+}

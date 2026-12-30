@@ -1,3 +1,4 @@
+import { AutoTeachers } from './AutoPlan';
 import { CalendarSharing } from './SchoolCalendar';
 import { WeeklyTimetable } from './WeeklyTimetable';
 import { AcademicReadiness } from './AcademicReadiness';
@@ -970,6 +971,18 @@ export function AcademicSetupPage() {
                   <header>
                     <h2>Teaching assignments</h2>
                   </header>
+                  {year.status !== 'closed' && (
+                    <AutoTeachers
+                      key={selectedYear}
+                      classes={selectedYearClasses}
+                      teachers={teachers}
+                      subjects={subjects}
+                      assignments={sessionAssignments}
+                      busy={busy}
+                      wait={setBusy}
+                      reload={() => setReloadKey((k) => k + 1)}
+                    />
+                  )}
                   {assignmentClassId && planned.length > 0 && (
                     <p>
                       Still to assign:{' '}
