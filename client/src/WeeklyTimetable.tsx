@@ -16,6 +16,7 @@ import {
 import './weekly.css';
 
 type Props = {
+  initialTerm?: string;
   year: SchoolYear;
   terms: SchoolTerm[];
   classes: SchoolClass[];
@@ -38,12 +39,12 @@ function teacherName(t?: TeacherStaff) {
     : 'Unavailable teacher';
 }
 export function WeeklyTimetable(props: Props) {
-  const [open, show] = useState(false);
-  const [selected, select] = useState('');
+  const [open, show] = useState(true);
+  const [selected, select] = useState(props.initialTerm??'');
   const terms = [...props.terms].sort((a, b) => a.order - b.order);
   const term = terms.find((t) => t._id === selected) ?? terms[0];
   return (
-    <details className="week-plan" onToggle={(e) => show(e.currentTarget.open)}>
+    <details open className="week-plan" onToggle={(e) => show(e.currentTarget.open)}>
       <summary>
         Weekly timetable <span>Classes &amp; teacher availability</span>
       </summary>

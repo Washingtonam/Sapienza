@@ -79,7 +79,7 @@ export function CalendarSharing({ year }: { year: string }) {
     }
   }
   return (
-    <details className="sc-share">
+    <details open className="sc-share">
       <summary>Publish school calendar</summary>
       <p>
         Save your dates in the calendar planner first. Everyone signed in at

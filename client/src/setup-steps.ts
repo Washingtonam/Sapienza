@@ -16,7 +16,7 @@ export const steps = [
   [
     'calendar',
     'Session and terms',
-    'Add a session, edit its status to Active and add at least one term.',
+    'Review your saved session and terms. Activate it when the school is ready.',
     '/admin/academics',
     'academics:manage',
   ],

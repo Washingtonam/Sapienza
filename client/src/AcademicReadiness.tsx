@@ -119,7 +119,7 @@ export function AcademicReadiness({ year }: { year: SchoolYear }) {
               </summary>
               {teachers.map((c) => (
                 <p key={c.id}>
-                  {c.name} · <a href="#classes">Assign an active teacher</a>
+                  {c.name} · <a href="#teachers">Assign an active teacher</a>
                 </p>
               ))}
             </details>

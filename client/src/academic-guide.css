@@ -1,0 +1,163 @@
+#academic-top {
+  gap: 16px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  scroll-margin-top: 90px;
+}
+#academic-top .academic-setup-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+#academic-top .academic-setup-grid:empty {
+  display: none;
+}
+.guide-picker,
+.guide-heading,
+.academic-panel .guide-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-direction: row;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.guide-picker {
+  justify-content: flex-start;
+  font-weight: 600;
+}
+.guide-picker select,
+.guide-row select {
+  padding: 10px 14px;
+  background: white;
+  border: 1px solid #ccdcd5;
+  border-radius: 10px;
+  max-width: 100%;
+  color: #173b32;
+  font: inherit;
+}
+.guide-picker button,
+.guide-note button,
+.guide-heading button {
+  border: none;
+  background: transparent;
+  color: #096853;
+  padding: 5px 0;
+  font-weight: 650;
+  cursor: pointer;
+}
+.guide-picker button {
+  margin-left: auto;
+}
+.guide-next {
+  background: linear-gradient(110deg, #e2f5ec, #f1faf6);
+  border: 1px solid #c4e6d6;
+  border-radius: 18px;
+  padding: clamp(18px, 2vw, 28px);
+}
+.guide-next small {
+  font-weight: 750;
+  color: #14644e;
+  letter-spacing: 0.12em;
+}
+.guide-next h2 {
+  margin: 8px 0;
+  font-size: clamp(21px, 2vw, 27px);
+}
+.guide-next p {
+  margin: 0 0 16px;
+  max-width: 68ch;
+  line-height: 1.55;
+  color: #35584f;
+}
+.guide-next button,
+.guide-next a {
+  display: inline-block;
+  background: #09634e;
+  color: white;
+  border: 0;
+  border-radius: 10px;
+  padding: 12px 18px;
+  text-decoration: none;
+  cursor: pointer;
+  font-weight: 650;
+}
+.guide-next button:hover,
+.guide-next a:hover {
+  background: #064938;
+}
+.guide-heading h2 {
+  font-size: 19px;
+  margin: 0;
+}
+.guide-tasks {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.guide-tasks button {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px 10px;
+  align-items: center;
+  background: white;
+  border: 1px solid #d8e4de;
+  color: #193c33;
+  text-align: left;
+  border-radius: 14px;
+  padding: 16px;
+  cursor: pointer;
+  font-size: 15px;
+}
+.guide-tasks button:hover,
+.guide-tasks button[data-next='true'] {
+  border-color: #34997b;
+  background: #f6fffb;
+}
+.guide-tasks span,
+.guide-note {
+  color: #516960;
+  font-size: 13px;
+  line-height: 1.5;
+  font-weight: 400;
+  margin: 0;
+}
+.guide-tasks b {
+  grid-column: 2;
+  grid-row: 1/3;
+  font-size: 22px;
+  color: #28705b;
+}
+.academic-panel .guide-row {
+  padding: 12px 0;
+  border-bottom: 1px solid #d8e4de;
+}
+.academic-panel .guide-row select {
+  width: min(100%, 340px);
+}
+#academic-top .academic-panel > details > summary {
+  cursor: pointer;
+  padding: 12px 0;
+  color: #096853;
+  font-weight: 600;
+}
+@media (max-width: 1020px) {
+  .guide-tasks {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 600px) {
+  .guide-tasks {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+  .guide-tasks button {
+    padding: 10px 14px;
+    gap: 3px;
+  }
+  .guide-picker label {
+    width: 100%;
+  }
+  .guide-picker select {
+    min-width: 0;
+    flex: 1;
+  }
+}
