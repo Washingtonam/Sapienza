@@ -462,6 +462,28 @@ it.skipIf(!process.env.RECORD_TEST_PORT)(
       expect(
         updated.find((r: { id: string }) => r.id === String(parent)).remindedAt,
       ).toBeTruthy();
+      const dashboard = (who = staff) =>
+        request(app)
+          .get(path + '/communications')
+          .set('Authorization', token(who));
+      await dashboard(parent).expect(403);
+      const dashboardRows = (await dashboard().expect(200)).body.rows;
+      const row = dashboardRows.find(
+        (n: { _id: string }) => n._id === required._id,
+      );
+      expect(row).toMatchObject({
+        total: 2,
+        read: 1,
+        unread: 1,
+        acknowledged: 1,
+        pending: 1,
+      });
+      expect(row.body).toBeUndefined();
+      expect(
+        dashboardRows.some(
+          (n: { _id: string }) => n._id === String(scheduledId),
+        ),
+      ).toBe(false);
       await ack(required._id, parent).expect(200);
       expect((await engagement(required._id)).body).toMatchObject({
         read: 2,
@@ -473,6 +495,11 @@ it.skipIf(!process.env.RECORD_TEST_PORT)(
         { $set: { expiresAt: past } },
       );
       await ack(required._id).expect(404);
+      expect(
+        (await dashboard()).body.rows.some(
+          (n: { _id: string }) => n._id === required._id,
+        ),
+      ).toBe(false);
       await report().expect(404);
       await send().expect(404);
     } finally {

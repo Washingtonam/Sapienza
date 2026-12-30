@@ -1483,3 +1483,6 @@ export const confirmationReport = (id:string) => request<{rows:ConfirmationRow[]
 export const followUp = (id:string, recipients:string[]) => request<{sent:number}>(confirmationPath(id)+'/remind', {
   method:'POST', body:JSON.stringify({recipients})
 });
+
+export type Communication = Omit<NoticeRecord,'body'|'category'|'status'> & NoticeCounts;
+export const communications = () => request<{asOf:string; rows:Communication[]}>('/operations/inbox/communications');

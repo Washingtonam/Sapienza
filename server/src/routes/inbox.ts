@@ -22,6 +22,7 @@ const schema = new Schema({
   acknowledgedAt: Date,
 });
 schema.index({ recipientId: 1, noticeId: 1 }, { unique: true });
+schema.index({ noticeId: 1, recipientId: 1 });
 const Receipt = model('NoticeReceipt', schema);
 const router = Router();
 const staff = [
@@ -515,6 +516,101 @@ router.post(
           .status(404)
           .json({ error: 'No live acknowledgement request found.' });
       res.json(result);
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+router.get(
+  '/communications',
+  requirePermission('content:manage'),
+  async (_req, res, next) => {
+    try {
+      const asOf = new Date();
+      const notices = await Notice.find(liveFilter(asOf))
+        .select(
+          'title audience classIds classNames classTarget publishAt requireAcknowledgement urgent pinned',
+        )
+        .sort({ publishAt: -1, _id: -1 })
+        .lean();
+      // Resolve each shared audience only once, including class combinations.
+      const groups = new Map<string, typeof notices>();
+      for (const n of notices) {
+        const key = JSON.stringify([
+          n.audience,
+          n.classTarget,
+          (n.classIds ?? []).map(String).sort(),
+        ]);
+        const group = groups.get(key);
+        if (group) group.push(n);
+        else groups.set(key, [n]);
+      }
+      const counts = new Map<
+        string,
+        { total: number; read: number; acknowledged: number }
+      >();
+      for (const group of groups.values()) {
+        const eligible = await recipientFilter(group[0]);
+        const accounts = await User.find({
+          status: 'active',
+          ...eligible,
+        }).distinct('_id');
+        const receipts = await Receipt.aggregate<{
+          _id: Types.ObjectId;
+          read: number;
+          acknowledged: number;
+        }>([
+          {
+            $match: {
+              noticeId: { $in: group.map((n) => n._id) },
+              recipientId: { $in: accounts },
+            },
+          },
+          {
+            $group: {
+              _id: '$noticeId',
+              read: { $sum: 1 },
+              acknowledged: {
+                $sum: {
+                  $cond: [
+                    { $eq: [{ $type: '$acknowledgedAt' }, 'date'] },
+                    1,
+                    0,
+                  ],
+                },
+              },
+            },
+          },
+        ]);
+        for (const n of group)
+          counts.set(String(n._id), {
+            total: accounts.length,
+            read: 0,
+            acknowledged: 0,
+          });
+        for (const r of receipts)
+          counts.set(String(r._id), {
+            total: accounts.length,
+            read: r.read,
+            acknowledged: r.acknowledged,
+          });
+      }
+      res.json({
+        asOf,
+        rows: notices.map((n) => {
+          const { total, read, acknowledged } = counts.get(String(n._id))!;
+          return {
+            ...n,
+            total,
+            read,
+            unread: total - read,
+            ...(n.requireAcknowledgement && {
+              acknowledged,
+              pending: total - acknowledged,
+            }),
+          };
+        }),
+      });
     } catch (error) {
       next(error);
     }

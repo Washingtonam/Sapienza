@@ -1,3 +1,4 @@
+import { reportCsv } from './reportCsv';
 import { useState } from 'react';
 import {
   confirmationReport,
@@ -12,7 +13,11 @@ const stamp = (date: string) =>
     timeStyle: 'short',
     timeZone: 'Africa/Lagos',
   }) + ' WAT';
-export function ConfirmationReport({ notice }: { notice: NoticeRecord }) {
+export function ConfirmationReport({
+  notice,
+}: {
+  notice: Pick<NoticeRecord, 'title' | '_id'>;
+}) {
   const [rows, setRows] = useState<ConfirmationRow[]>();
   const [confirmed, setConfirmed] = useState(false);
   const [search, setSearch] = useState('');
@@ -109,6 +114,31 @@ export function ConfirmationReport({ notice }: { notice: NoticeRecord }) {
               reset();
             }}
           />
+          <button
+            type="button"
+            disabled={!filtered.length}
+            onClick={() =>
+              reportCsv(confirmed ? 'confirmed' : 'pending', [
+                [
+                  'Notice',
+                  'Recipient',
+                  'Status',
+                  'Confirmed (WAT)',
+                  'Reminder (WAT)',
+                ],
+                ...filtered.map((r) => [
+                  notice.title,
+                  r.name,
+                  r.acknowledgedAt ? 'Confirmed' : 'Pending',
+                  r.acknowledgedAt ? stamp(r.acknowledgedAt) : '',
+                  r.remindedAt ? stamp(r.remindedAt) : '',
+                ]),
+              ])
+            }
+          >
+            Download {confirmed ? 'confirmed' : 'pending'} CSV (
+            {filtered.length})
+          </button>
           {!visible.length && <p>No matching recipients.</p>}
           {!!eligible.length && (
             <button

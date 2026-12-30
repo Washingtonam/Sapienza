@@ -438,3 +438,9 @@ View engagement reports confirmed and pending totals for currently eligible acco
 ### Acknowledgement reports and follow-up
 
 For live notices requesting confirmation, open View engagement → View acknowledgement report. The school account needs both content:manage and users:read. The report lists currently eligible active accounts with confirmation or follow-up times in WAT. Search by name and filter by response. Changing page, filter or search clears the selection. Confirm a selection of up to 20 people per page. The server rechecks eligibility and skips confirmed accounts. Each account can receive one confirmation reminder per announcement, separate from the unread reminder. Only in-app reminders are sent.
+
+### Communications dashboard
+
+Content management → Communications shows live announcements at the last refresh. Search titles, audiences and classes or filter to notices with pending confirmations or unread recipients. Totals and the summary CSV follow these filters. The read rate divides marked-as-read receipts by eligible account–notice pairs. The same account can count once for each notice. Eligibility reflects current active accounts and class links. Scheduled and expired notices are excluded.
+
+Content managers with users:read can open each acknowledgement report, send selected reminders and export the pending or confirmed list. Recipient CSVs include all matches across pages for the selected response status and name search. These files contain personal information and should be shared only with authorised staff.

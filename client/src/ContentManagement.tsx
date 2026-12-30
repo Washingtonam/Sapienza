@@ -1,3 +1,4 @@
+import { Communications } from './Communications';
 import { highlightNotice } from './api';
 import { NoticeBadges } from './NoticeBadges';
 import { NoticeFiles, encodeFiles } from './NoticeFiles';
@@ -72,7 +73,7 @@ export function ContentManagement({ user, settings, onSettingsChange, schoolLogo
   const schoolAdmin=user.roles?.some(r=>['admin','super_admin'].includes(r.name));
   const canManageContent = permissions.has('content:manage');
   const canManageMedia = permissions.has('media:manage');
-  const [tab, setTab] = useState<'pages' | 'notices' | 'media'>(canManageContent ? (window.location.hash === '#notices' ? 'notices' : 'pages') : 'media');
+  const [tab, setTab] = useState<'pages' | 'notices' | 'media' | 'communications'>(canManageContent ? (!user.officeMode && window.location.hash === '#communications' ? 'communications' : window.location.hash === '#notices' ? 'notices' : 'pages') : 'media');
   const [pages, setPages] = useState<ManagedPage[]>([]);
   const [notices, setNotices] = useState<NoticeRecord[]>([]);
   const [mediaAssets, setMediaAssets] = useState<ManagedMedia[]>([]);
@@ -399,7 +400,8 @@ export function ContentManagement({ user, settings, onSettingsChange, schoolLogo
       <div className="content-manager-tabs" role="tablist" aria-label="Content management area">
         {canManageContent && <button type="button" role="tab" aria-selected={tab === 'pages'} onClick={() => setTab('pages')}>Pages</button>}
         {canManageContent && <button type="button" role="tab" aria-selected={tab === 'notices'} onClick={() => setTab('notices')}>Notices</button>}
-        {canManageMedia && <button type="button" role="tab" aria-selected={tab === 'media'} onClick={() => setTab('media')}>Images</button>}
+        {canManageContent && !user.officeMode && <button type="button" role="tab" aria-selected={tab==='communications'} onClick={()=>setTab('communications')}>Communications</button>}
+        {canManageMedia && <button type="button" role="tab"  aria-selected={tab === 'media'} onClick={() => setTab('media')}>Images</button>}
       </div>
     </div>
 
@@ -430,7 +432,7 @@ export function ContentManagement({ user, settings, onSettingsChange, schoolLogo
       </div>
       <button className="save-content" type="submit" disabled={saving || !logoFile}>{saving ? 'Uploading...' : schoolLogo ? 'Replace school logo' : 'Upload school logo'}</button>
     </form>}
-    {loading ? <p className="muted">Loading editable content...</p> : tab === 'pages' && canManageContent ? <div className="content-manager-layout">
+    {loading ? <p className="muted">Loading editable content...</p> : tab==='communications' && canManageContent && !user.officeMode ? <Communications canReport={permissions.has('users:read')} /> : tab === 'pages' && canManageContent ? <div className="content-manager-layout">
       <aside className="managed-list" aria-label="Saved pages">
         <div className="managed-list-title"><strong>Pages</strong><button type="button" onClick={() => { setPage(blankPage()); setMessage(''); }}>New page</button></div>
         <button className="template-action" type="button" onClick={startAnthemPage}>Start anthem page</button>
