@@ -169,7 +169,6 @@ export async function downloadRosterWorkbook(kind: RosterTemplateKind) {
     cell.font = { bold: true, color: { argb: 'FFFFFFFF' } };
     cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: `FF${primaryColor}` } };
     cell.alignment = { vertical: 'middle', horizontal: 'left', wrapText: true };
-    cell.note = `Import field: ${column.key}. ${column.description}. ${column.required ? 'Required.' : 'Optional.'}`;
   });
   rosterHeader.height = 38;
   roster.views = [{ state: 'frozen', ySplit: 6 }];
@@ -233,6 +232,40 @@ export async function downloadRosterWorkbook(kind: RosterTemplateKind) {
   window.setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
+// ExcelJS assumes fixed paths for comments and their VML drawings. Other
+// spreadsheet editors can move either part when saving our older templates.
+// Ignore only those relationship types in a temporary copy for value import.
+async function withoutRosterNotes(bytes: ArrayBuffer) {
+  const { default: JSZip } = await import('jszip');
+  const zip = await JSZip.loadAsync(bytes);
+  const notes = /http:\/\/schemas\.openxmlformats\.org\/officeDocument\/2006\/relationships\/(comments|vmlDrawing)(?=["'])/g;
+  for (const entry of zip.file(/^xl\/worksheets\/_rels\/[^/]+\.rels$/i)) {
+    const xml = await entry.async('string');
+    const clean = xml.replace(notes, 'urn:marthington:ignored:$1');
+    if (clean !== xml) zip.file(entry.name, clean);
+  }
+  return zip.generateAsync({ type: 'arraybuffer', compression: 'DEFLATE' });
+}
+
+async function loadRosterWorkbook(file: File) {
+  const { default: ExcelJSModule } = await import('exceljs');
+  const bytes = await file.arrayBuffer();
+  try {
+    const workbook = new ExcelJSModule.Workbook();
+    try {
+      await workbook.xlsx.load(bytes);
+      return workbook;
+    } catch (error) {
+      if (!(error instanceof Error) || !/comments|vmlDrawing/i.test(error.message)) throw error;
+      const retry = new ExcelJSModule.Workbook();
+      await retry.xlsx.load(await withoutRosterNotes(bytes));
+      return retry;
+    }
+  } catch {
+    throw new Error('Unable to read this Excel workbook. Save a new .xlsx copy without password protection, or export the Roster sheet as CSV and try again.');
+  }
+}
+
 export async function readRosterFile(file: File) {
   if (file.name.toLowerCase().endsWith('.csv')) {
     const lines:number[]=[];
@@ -244,9 +277,7 @@ export async function readRosterFile(file: File) {
     throw new Error('Choose a formatted .xlsx workbook or a .csv roster');
   }
 
-  const { default: ExcelJSModule } = await import('exceljs');
-  const workbook = new ExcelJSModule.Workbook();
-  await workbook.xlsx.load(await file.arrayBuffer());
+  const workbook = await loadRosterWorkbook(file);
   const worksheet = workbook.getWorksheet('Roster') ?? workbook.worksheets[0];
   if (!worksheet) throw new Error('The workbook does not contain a roster sheet');
   let headerRowNumber = 0;
