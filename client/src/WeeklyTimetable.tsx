@@ -110,7 +110,13 @@ function Schedule({
   );
   const chosen = options.find((a) => a._id === draft?.assignmentId);
   const blocked = draft && !draft.assignmentId;
-  const editable = year.status !== 'closed';
+  const editable = year.status !== 'closed' && !week?.submittedBy;
+  const submitTo =
+    week?.mode === 'head'
+      ? 'head teacher'
+      : week?.mode === 'admin'
+        ? 'administrator'
+        : '';
   useEffect(() => {
     let active = true;
     fail('');
@@ -174,14 +180,20 @@ function Schedule({
       wait(false);
     }
   }
-  async function release(publish: boolean) {
+  async function release(publish: boolean, recall = false) {
     if (
       !week ||
       busy ||
       !window.confirm(
-        publish
-          ? 'Publish all saved lessons for this term across every class? Teachers, students and linked parents will see this version.'
-          : 'Withdraw the entire term timetable from all portals? Saved periods will remain.',
+        recall
+          ? 'Return this submission to draft?'
+          : publish && submitTo
+            ? 'Submit all saved lessons to the ' +
+              submitTo +
+              ' for review? Editing will pause until review or recall.'
+            : publish
+              ? 'Publish all saved lessons for this term across every class? Teachers, students and linked parents will see this version.'
+              : 'Withdraw the entire term timetable from all portals? Saved periods will remain.',
       )
     )
       return;
@@ -189,7 +201,15 @@ function Schedule({
     fail('');
     tell('');
     try {
-      setWeek(await publishTimetable(term, week.revision, publish));
+      const next = await publishTimetable(
+        term,
+        week.revision,
+        publish,
+        recall ? 'return' : undefined,
+        recall ? 'Recalled for editing.' : undefined,
+      );
+      setWeek(next);
+      if (recall || next.submittedBy) return;
       tell(publish ? 'Term timetable published.' : 'Timetable withdrawn.');
     } catch (e) {
       fail(e instanceof Error ? e.message : 'Unable to update publication.');
@@ -300,6 +320,17 @@ function Schedule({
           Refresh timetable
         </button>
       </div>
+      {week?.submittedBy && (
+        <div className="week-tools">
+          <strong>Awaiting review</strong>
+          <span>Editing paused. The published timetable stays unchanged.</span>
+          {week.admin && <a href="/timetable-reviews">Review queue</a>}
+          <button disabled={busy} onClick={() => release(true, true)}>
+            Recall draft
+          </button>
+        </div>
+      )}
+      {week?.feedback && <p role="status">Returned · {week.feedback}</p>}
       {week && editable && !draft && (
         <AutoWeek
           days={days}
@@ -330,14 +361,19 @@ function Schedule({
             disabled={
               busy ||
               !!draft ||
+              !week.mode ||
               !week.slots.some((s) => s.assignmentId) ||
               week.publishedRevision === week.revision
             }
             onClick={() => release(true)}
           >
-            {week.publishedAt ? 'Publish changes' : 'Publish term'}
+            {submitTo
+              ? 'Submit to ' + submitTo
+              : week.publishedAt
+                ? 'Publish changes'
+                : 'Publish term'}
           </button>
-          {week.publishedAt && (
+          {week.admin && week.publishedAt && (
             <button disabled={busy || !!draft} onClick={() => release(false)}>
               Withdraw timetable
             </button>

@@ -94,34 +94,80 @@ export function AutoTeachers(
         a.subjectId?._id === s &&
         active.has(a.staffId?._id),
     );
+  const [query, search] = useState('');
+  const [limit, more] = useState(20);
+  const section = (c: SchoolClass) => c.section || c.level || c._id;
+  const specialty = (c: SchoolClass, s: string) => section(c) + '/' + s;
+  const profiles = new Map<string, Set<string>>();
+  for (const a of assignments) {
+    const c = classes.find((c) => c._id === a.classId?._id);
+    if (!c || !a.staffId || !a.subjectId) continue;
+    const list = profiles.get(a.staffId._id) ?? new Set<string>();
+    list.add(specialty(c, a.subjectId._id));
+    profiles.set(a.staffId._id, list);
+  }
+  const keyOf = (r: Pair) =>
+    specialty(
+      classes.find((c) => c._id === r.classId)!,
+      r.subjectId,
+    );
+  const matches = rows.filter((r) => {
+    const c = classes.find((c) => c._id === r.classId)!;
+    const t = teachers.find((t) => t._id === r.staffId);
+    return [
+      section(c),
+      c.name,
+      subjects.find((s) => s._id === r.subjectId)?.name,
+      t?.userId.firstName,
+      t?.userId.lastName,
+      t?.employeeNumber,
+      !r.staffId ? 'unassigned' : '',
+    ]
+      .join(' ')
+      .toLowerCase()
+      .includes(query.trim().toLowerCase());
+  });
   function generate() {
     if (!teachers.length) return say('Add active teachers first.');
+    const next: Pair[] = [];
+    const pending = new Map<string, Pair[]>();
+    for (const c of classes)
+      for (const subjectId of new Set(c.plannedSubjects)) {
+        if (
+          !subjects.some((s) => s._id === subjectId) ||
+          covered(assignments, c._id, subjectId)
+        )
+          continue;
+        const key = specialty(c, subjectId);
+        const group = pending.get(key) ?? [];
+        group.push({ classId: c._id, subjectId, staffId: '' });
+        pending.set(key, group);
+      }
+    const free = shuffle(teachers.filter((t) => !profiles.has(t._id)));
     const load = new Map(
       teachers.map((t) => [
         t._id,
         assignments.filter((a) => a.staffId?._id === t._id).length,
       ]),
     );
-    const next: Pair[] = [];
-    for (const c of classes) {
-      for (const subjectId of shuffle([...new Set(c.plannedSubjects)])) {
-        if (
-          !subjects.some((s) => s._id === subjectId) ||
-          covered(assignments, c._id, subjectId)
-        )
-          continue;
-        const previous = rows.find(
-          (r) => r.classId === c._id && r.subjectId === subjectId,
-        )?.staffId;
-        const staffId = shuffle(teachers).sort(
-          (a, b) =>
-            load.get(a._id)! - load.get(b._id)! ||
-            Number(a._id === previous) - Number(b._id === previous),
-        )[0]._id;
-        load.set(staffId, load.get(staffId)! + 1);
-        next.push({ classId: c._id, subjectId, staffId });
+    for (const [key, group] of shuffle([...pending])) {
+      const pool = teachers.filter(
+        (t) => profiles.get(t._id)?.size === 1 && profiles.get(t._id)?.has(key),
+      );
+      if (!pool.length && free.length) pool.push(free.pop()!);
+      for (const row of shuffle(group)) {
+        const t = shuffle(pool).sort(
+          (a, b) => load.get(a._id)! - load.get(b._id)!,
+        )[0];
+        if (t) {
+          row.staffId = t._id;
+          load.set(t._id, load.get(t._id)! + 1);
+        }
+        next.push(row);
       }
     }
+    search('');
+    more(20);
     set(next);
     say(
       next.length
@@ -133,7 +179,24 @@ export function AutoTeachers(
   async function save() {
     let current: Assignment[] = [];
     await run(chosen.length, async (i) => {
-      if (!i) current = (await teachingAssignments()).assignments;
+      if (!i) {
+        current = (await teachingAssignments()).assignments;
+        const session = new Set(classes.map((c) => c._id));
+        for (const a of current) {
+          if (!session.has(a.classId?._id)) continue;
+          const c = classes.find((c) => c._id === a.classId._id)!;
+          if (
+            chosen.some(
+              (r) =>
+                r.staffId === a.staffId?._id &&
+                keyOf(r) !== specialty(c, a.subjectId?._id),
+            )
+          )
+            throw Error(
+              'Teacher specialties changed. Refresh and generate a new preview.',
+            );
+        }
+      }
       const row = chosen[i];
       if (covered(current, row.classId, row.subjectId))
         throw Error('An assignment changed.');
@@ -146,40 +209,78 @@ export function AutoTeachers(
     <section className="auto-plan">
       <strong>Fill unassigned subjects</strong>
       <p>
-        Balance assignment counts across active teachers. Check qualifications
-        before saving. Saved assignments grant access to class records.
+        Use one subject per teacher within one section. Saved assignments guide
+        matching. Teachers without a saved specialty receive provisional
+        suggestions. Verify qualifications before granting access.
       </p>
       <button disabled={busy} onClick={generate}>
         {rows.length ? 'Randomize' : 'Auto-assign teachers'}
       </button>
       {!!rows.length && (
         <>
+          <p>
+            {chosen.length} proposed · {rows.length - chosen.length} unassigned.
+            Randomize resets the preview. Saving includes all proposed rows,
+            even when filtered.
+          </p>
+          <label>
+            Search preview
+            <input
+              type="search"
+              placeholder="Teacher, section, class, subject or unassigned"
+              value={query}
+              onChange={(e) => {
+                search(e.target.value);
+                more(20);
+              }}
+            />
+          </label>
           <div className="auto-list">
-            {rows.map((r, i) => (
-              <label key={r.classId + r.subjectId}>
-                {classes.find((c) => c._id === r.classId)?.name} ·{' '}
-                {subjects.find((s) => s._id === r.subjectId)?.name}
-                <select
-                  disabled={busy}
-                  value={r.staffId}
-                  onChange={(e) =>
-                    set(
-                      rows.map((x, j) =>
-                        i === j ? { ...x, staffId: e.target.value } : x,
-                      ),
-                    )
-                  }
-                >
-                  <option value="">Skip</option>
-                  {teachers.map((t) => (
-                    <option key={t._id} value={t._id}>
-                      {t.userId.firstName} {t.userId.lastName} ·{' '}
-                      {t.employeeNumber}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ))}
+            {matches.slice(0, limit).map((r) => {
+              const c = classes.find((c) => c._id === r.classId)!;
+              return (
+                <label key={r.classId + r.subjectId}>
+                  {section(c)} · {c.name} ·{' '}
+                  {subjects.find((s) => s._id === r.subjectId)?.name}
+                  <select
+                    disabled={busy}
+                    value={r.staffId}
+                    onChange={(e) =>
+                      set(
+                        rows.map((x) =>
+                          x === r ? { ...x, staffId: e.target.value } : x,
+                        ),
+                      )
+                    }
+                  >
+                    <option value="">Unassigned</option>
+                    {teachers
+                      .filter((t) => {
+                        const p = profiles.get(t._id);
+                        return (
+                          (!p || (p.size === 1 && p.has(keyOf(r)))) &&
+                          !rows.some(
+                            (x) => x.staffId === t._id && keyOf(x) !== keyOf(r),
+                          )
+                        );
+                      })
+                      .map((t) => (
+                        <option key={t._id} value={t._id}>
+                          {t.userId.firstName} {t.userId.lastName} ·{' '}
+                          {t.employeeNumber}
+                          {profiles.has(t._id) ? '' : ' · Verify specialty'}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+              );
+            })}
+            {!matches.length && <p>No matching suggestions.</p>}
+            {matches.length > limit && (
+              <button onClick={() => more(limit + 20)}>
+                Load more ({matches.length - limit} remaining)
+              </button>
+            )}
           </div>
           <button disabled={busy || !chosen.length} onClick={save}>
             Save {chosen.length}{' '}

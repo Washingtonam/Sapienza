@@ -409,9 +409,44 @@ router.post('/teaching-assignments', requirePermission('academics:manage'), asyn
   }
 });
 
+router.patch('/teaching-assignments/:id', requirePermission('academics:manage'), async (request: AuthenticatedRequest, response, next) => {
+  try {
+    const id = objectIdInput.parse(request.params.id);
+    const {previous, staffId} = z.object({previous:objectIdInput, staffId:objectIdInput}).parse(request.body);
+    const assignment = await TeachingAssignment.findOne({_id:id,staffId:previous});
+    const group = assignment && await SchoolClass.findById(assignment.classId);
+    if (!group || !await SchoolYear.exists({_id:group.schoolYearId,status:{$ne:'closed'}}) || !await findActiveTeacherStaff(staffId)) {
+      response.status(409).json({error:'Refresh assignments and select an active teacher in an open session.'});
+      return;
+    }
+    if (await Timetable.exists({$or:[{'slots.assignmentId':id},{'published.assignmentId':id}]})) {
+      response.status(409).json({error:'Move or remove linked lessons and update the published timetable before reassigning this teacher.'});
+      return;
+    }
+    const changed=await TeachingAssignment.updateOne({_id:id,staffId:previous},{$set:{staffId,assignedBy:request.user!.id}});
+    if (!changed.modifiedCount) {
+      response.status(409).json({error:'Assignment changed. Refresh and try again.'});
+      return;
+    }
+    await writeAuditLog({request,actorId:request.user!.id,action:'teaching_assignment.reassigned',entityType:'TeachingAssignment',entityId:id,before:{staffId:previous},after:{staffId}});
+    response.json({success:true});
+  } catch(error) {
+    if ((error as {code?:number}).code===11000) {
+      response.status(409).json({error:'This teacher is already assigned.'});
+      return;
+    }
+    next(error);
+  }
+});
+
 router.delete('/teaching-assignments/:id', requirePermission('academics:manage'), async (request: AuthenticatedRequest, response, next) => {
   try {
-    const assignment = await TeachingAssignment.findByIdAndDelete(request.params.id);
+    const id = objectIdInput.parse(request.params.id);
+    if (await Timetable.exists({$or:[{'slots.assignmentId':id},{'published.assignmentId':id}]})) {
+      response.status(409).json({error:'Remove linked lessons and update the published timetable first.'});
+      return;
+    }
+    const assignment = await TeachingAssignment.findByIdAndDelete(id);
     if (!assignment) { response.status(404).json({ error: 'Teaching assignment not found' }); return; }
     const before = { staffId: String(assignment.staffId), classId: String(assignment.classId), subjectId: String(assignment.subjectId) };
     await writeAuditLog({ request, actorId: request.user!.id, action: 'teaching_assignment.deleted', entityType: 'TeachingAssignment', entityId: assignment.id, before });

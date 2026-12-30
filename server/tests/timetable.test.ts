@@ -275,14 +275,98 @@ it.skipIf(!process.env.RECORD_TEST_PORT)(
       ).toBe(3);
       expect(await mine(learner)).toEqual([]);
       expect((await get()).body.slots).toHaveLength(3);
+      const head = id(),
+        headRole = id(),
+        registrar = id(),
+        regRole = id();
+      await col('Role').insertMany([
+        {
+          _id: headRole,
+          name: 'head_teacher',
+          permissions: ['records:publish'],
+        },
+        {
+          _id: regRole,
+          name: 'registrar',
+          permissions: ['academics:manage', 'records:publish'],
+        },
+      ]);
+      await col('Role').updateOne(
+        { _id: role },
+        { $addToSet: { permissions: 'records:publish' } },
+      );
+      await col('User').insertMany([
+        {
+          _id: head,
+          email: 'head@example.org',
+          roleIds: [headRole],
+          status: 'active',
+        },
+        {
+          _id: registrar,
+          email: 'reg@example.org',
+          roleIds: [regRole],
+          status: 'active',
+        },
+      ]);
+      await col('Staff').insertOne({
+        userId: head,
+        employmentStatus: 'active',
+        employeeNumber: 'HT1',
+      });
+      const decide = (revision: number, decision: string, access: string) =>
+        request(app)
+          .post('/api/academics/timetable/' + first + '/publication')
+          .set('Authorization', access)
+          .send({
+            revision,
+            publish: true,
+            decision,
+            feedback: 'Check lessons',
+          });
+      await request(app)
+        .patch('/api/academics/teaching-assignments/' + moved)
+        .set('Authorization', auth)
+        .send({ previous: staff, staffId: staff })
+        .expect(409);
+      await request(app)
+        .delete('/api/academics/teaching-assignments/' + moved)
+        .set('Authorization', auth)
+        .expect(409);
+      await publish(9).expect(200);
+      expect(await mine(learner)).toEqual([]);
+      await post({ revision: 10, slot }).expect(409);
+      const queue = await request(app)
+        .get('/api/academics/timetable/reviews')
+        .set('Authorization', token(head))
+        .expect(200);
+      expect(queue.body.items[0].lessons).toHaveLength(2);
+      await decide(10, 'approve', auth).expect(409);
+      await decide(10, 'return', token(head)).expect(200);
+      await publish(11, true, token(registrar)).expect(200);
+      await decide(10, 'approve', token(head)).expect(409);
+      await decide(12, 'approve', token(head)).expect(200);
+      await col('Staff').updateOne(
+        { userId: head },
+        { $set: { employmentStatus: 'on_leave' } },
+      );
+      await post({
+        revision: 13,
+        slot: { ...slot, day: 4, assignmentId: moved },
+      })
+        .set('Authorization', token(registrar))
+        .expect(200);
+      await publish(14, true, token(registrar)).expect(200);
+      await decide(15, 'approve', token(registrar)).expect(409);
+      await decide(15, 'approve', auth).expect(200);
       await col('SchoolYear').updateOne(
         { _id: next },
         { $set: { status: 'closed' } },
       );
-      await post({ revision: 9, slot }).expect(409);
+      await post({ revision: 16, slot }).expect(409);
       expect(
         await col('AuditLog').countDocuments({ entityType: 'Timetable' }),
-      ).toBe(10);
+      ).toBe(17);
     } finally {
       await mongoose.connection.dropDatabase();
       await mongoose.disconnect();

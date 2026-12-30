@@ -1,3 +1,4 @@
+import { publicationMode, mayReview } from '../services/timetable-policy.js';
 import { timetableAlert } from '../services/school-alerts.js';
 import { Student } from '../models/Student.js';
 import { StudentGuardian } from '../models/StudentGuardian.js';
@@ -56,6 +57,10 @@ export const Timetable = model(
   new Schema({
     revision: { type: Number, default: 0 },
     slots: [period],
+    editor: String,
+    submittedBy: String,
+    feedback: String,
+    reviewLessons: Schema.Types.Mixed,
     publishedAt: Date,
     publishedRevision: Number,
     published: [
@@ -177,10 +182,86 @@ router.get('/mine', async (req: AuthenticatedRequest, res, next) => {
   }
 });
 
-router.use(requirePermission('academics:manage'));
+async function offices(req: AuthenticatedRequest) {
+  const user = req.user!;
+  const roles = await Role.find({ _id: { $in: user.roleIds } }).distinct(
+    'name',
+  );
+  const admin =
+    roles.some((r) => ['super_admin', 'admin'].includes(r)) && !user.officeMode;
+  const head = await Role.findOne({ name: 'head_teacher' });
+  const ids = head
+    ? await User.find({ roleIds: head._id, status: 'active' }).distinct('_id')
+    : [];
+  const heads = (
+    await Staff.find({
+      userId: { $in: ids },
+      employmentStatus: 'active',
+    }).distinct('userId')
+  ).map(String);
+  return { admin, heads, actor: user.id };
+}
+router.get(
+  '/reviews',
+  requirePermission('records:publish'),
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const { admin, heads, actor } = await offices(req);
+      if (req.user!.officeMode || (!admin && !heads.includes(actor))) {
+        res.sendStatus(403);
+        return;
+      }
+      const pending = await Timetable.find({
+        submittedBy: { $type: 'string' },
+      }).lean();
+      const terms = await Term.find({
+        _id: { $in: pending.map((t) => t._id) },
+      }).lean();
+      const years = await SchoolYear.find({ status: { $ne: 'closed' } }).lean();
+      const users = await User.find({
+        _id: { $in: pending.map((t) => t.submittedBy) },
+      }).select('firstName lastName');
+      res.json({
+        items: pending.flatMap((t) => {
+          const term = terms.find((x) => String(x._id) === String(t._id));
+          const year = years.find(
+            (y) => String(y._id) === String(term?.schoolYearId),
+          );
+          const author = users.find((u) => u.id === t.submittedBy);
+          if (
+            !year ||
+            !term ||
+            !mayReview(admin, heads, actor, t.submittedBy!, t.editor)
+          )
+            return [];
+          return [
+            {
+              term: t._id,
+              title: year.name + ' · ' + term.name,
+              author: author
+                ? author.firstName + ' ' + author.lastName
+                : 'Former staff',
+              revision: t.revision,
+              lessons: t.reviewLessons,
+            },
+          ];
+        }),
+      });
+    } catch (e) {
+      next(e);
+    }
+  },
+);
+router.use((req, res, next) =>
+  requirePermission(
+    req.path.endsWith('/publication') && req.body?.decision
+      ? 'records:publish'
+      : 'academics:manage',
+  )(req, res, next),
+);
 class Conflict extends Error {}
 const stale = 'This timetable changed. Refresh before editing.';
-router.get('/:term', async (req, res, next) => {
+router.get('/:term', async (req: AuthenticatedRequest, res, next) => {
   try {
     if (
       !id.safeParse(req.params.term).success ||
@@ -190,7 +271,12 @@ router.get('/:term', async (req, res, next) => {
       return;
     }
     const data = await Timetable.findById(req.params.term).lean();
-    res.json(data ?? { revision: 0, slots: [] });
+    const { admin, heads, actor } = await offices(req);
+    res.json({
+      ...(data ?? { revision: 0, slots: [] }),
+      admin,
+      mode: publicationMode(admin, heads, actor, data?.editor),
+    });
   } catch (e) {
     next(e);
   }
@@ -218,6 +304,9 @@ router.post('/:term', async (req: AuthenticatedRequest, res, next) => {
       const before = table.slots.find((s) => s.key === replace);
       if (table.revision !== revision || (replace && !before))
         throw new Conflict(stale);
+      if (table.submittedBy)
+        throw new Conflict('Awaiting review. Return the draft before editing.');
+      table.editor = req.user!.id;
       if (before) table.slots.splice(table.slots.indexOf(before), 1);
       const key = replace ?? new Types.ObjectId().toHexString();
       if (slot) {
@@ -300,7 +389,12 @@ router.post('/:term', async (req: AuthenticatedRequest, res, next) => {
       );
       return table;
     });
-    res.json(result);
+    const { admin, heads, actor } = await offices(req);
+    res.json({
+      ...result.toObject(),
+      mode: publicationMode(admin, heads, actor, result.editor),
+      admin,
+    });
   } catch (e) {
     if (e instanceof Conflict || (e as { code?: number }).code === 11000) {
       res
@@ -319,6 +413,8 @@ router.post(
         .object({
           revision: z.number().int().nonnegative(),
           publish: z.boolean(),
+          decision: z.enum(['approve', 'return']).optional(),
+          feedback: z.string().trim().max(500).optional(),
         })
         .strict()
         .safeParse(req.body);
@@ -329,7 +425,10 @@ router.post(
           .json({ error: 'Check the term and timetable version.' });
         return;
       }
-      const { revision, publish } = input.data;
+      const { revision, publish, decision, feedback } = input.data;
+      const { admin, heads, actor } = await offices(req);
+      if (req.user!.officeMode || (decision && !publish))
+        throw new Conflict('Invalid review request.');
       const result = await schoolConnection().transaction(async (session) => {
         const table = await Timetable.findById(termId).session(session);
         const term = await Term.findById(termId).session(session);
@@ -339,10 +438,31 @@ router.post(
         if (!year || year.status === 'closed')
           throw new Conflict('Select an active or planned session.');
         if (!table || table.revision !== revision) throw new Conflict(stale);
+        const mode = publicationMode(admin, heads, actor, table.editor);
+        if (decision) {
+          if (
+            !table.submittedBy ||
+            (!(
+              decision === 'return' &&
+              (admin || actor === table.submittedBy)
+            ) &&
+              !mayReview(admin, heads, actor, table.submittedBy, table.editor))
+          )
+            throw new Conflict(
+              'This review requires a different authorised reviewer.',
+            );
+        } else if (table.submittedBy)
+          throw new Conflict('Already submitted for review.');
+        if (!publish && !admin)
+          throw new Conflict('Ask an administrator to withdraw the timetable.');
+        const submit = publish && !decision && mode !== 'direct';
+        const returning = decision === 'return';
+        if (returning && !feedback)
+          throw new Conflict('Explain what needs changing.');
         const lessons = table.slots.filter((s) => s.assignmentId);
-        const previous = table.published.map(s => s.toObject());
+        const previous = table.published.map((s) => s.toObject());
         table.published.splice(0);
-        if (publish) {
+        if (publish && !returning) {
           if (!lessons.length)
             throw new Conflict('Add lessons before publishing.');
           const role = await Role.findOne({ name: 'teacher' }).session(session);
@@ -400,8 +520,21 @@ router.post(
           }
         }
         table.revision += 1;
-        table.publishedAt = publish ? new Date() : undefined;
-        table.publishedRevision = publish ? table.revision : undefined;
+        if (submit || returning) {
+          table.reviewLessons = submit
+            ? table.published.map((s) => s.toObject())
+            : undefined;
+          table.submittedBy = submit ? actor : undefined;
+          table.feedback = returning ? feedback : undefined;
+          table.published.splice(0);
+          for (const old of previous) table.published.push(old);
+        } else {
+          table.submittedBy = undefined;
+          table.reviewLessons = undefined;
+          table.feedback = undefined;
+          table.publishedAt = publish ? new Date() : undefined;
+          table.publishedRevision = publish ? table.revision : undefined;
+        }
         await table.save({ session });
         await AuditLog.create(
           [
@@ -409,7 +542,15 @@ router.post(
               actorId: req.user!.id,
               entityType: 'Timetable',
               entityId: termId,
-              action: publish ? 'timetable.published' : 'timetable.withdrawn',
+              action: submit
+                ? 'timetable.submitted'
+                : returning
+                  ? 'timetable.returned'
+                  : decision
+                    ? 'timetable.approved'
+                    : publish
+                      ? 'timetable.published'
+                      : 'timetable.withdrawn',
               after: {
                 revision: table.revision,
                 lessons: table.published.length,
@@ -418,10 +559,25 @@ router.post(
           ],
           { session },
         );
-        return {table,previous,termName:term!.name};
+        return {
+          notify: !submit && !returning,
+          table,
+          previous,
+          termName: term!.name,
+        };
       });
-      await timetableAlert(termId+':'+result.table.revision,result.termName,result.previous,result.table.published);
-      res.json(result.table);
+      if (result.notify)
+        await timetableAlert(
+          termId + ':' + result.table.revision,
+          result.termName,
+          result.previous,
+          result.table.published,
+        );
+      res.json({
+        ...result.table.toObject(),
+        admin,
+        mode: publicationMode(admin, heads, actor, result.table.editor),
+      });
     } catch (e) {
       if (e instanceof Conflict) {
         res.status(409).json({ error: e.message });

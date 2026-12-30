@@ -1,3 +1,4 @@
+import { reassignTeacher } from './api';
 import { AutoTeachers } from './AutoPlan';
 import { CalendarSharing } from './SchoolCalendar';
 import { WeeklyTimetable } from './WeeklyTimetable';
@@ -163,7 +164,25 @@ export function AcademicSetupPage() {
   const sessionAssignments = teachingAssignmentsList.filter((a) =>
     selectedYearClasses.some((c) => c._id === a.classId?._id),
   );
+  const [query, setQuery] = useState('');
+  const [limit, more] = useState(20);
+  const [replacement, replace] = useState('');
+  const filtered = sessionAssignments.filter((a) =>
+    [
+      a.staffId?.userId?.firstName,
+      a.staffId?.userId?.lastName,
+      a.staffId?.employeeNumber,
+      a.subjectId?.name,
+      a.classId?.name,
+    ]
+      .join(' ')
+      .toLowerCase()
+      .includes(query.trim().toLowerCase()),
+  );
   function switchYear(id: string) {
+    setQuery('');
+    more(20);
+    replace('');
     setSelectedYear(id);
     setEditingTermId('');
     setEditingYearId('');
@@ -1101,8 +1120,22 @@ export function AcademicSetupPage() {
                       {busy ? 'Saving...' : 'Assign subject'}
                     </button>
                   </form>
+                  <h3>Saved assignments ({filtered.length})</h3>
+                  <label>
+                    Search saved assignments
+                    <input
+                      type="search"
+                      placeholder="Teacher, employee number, class or subject"
+                      value={query}
+                      onChange={(e) => {
+                        setQuery(e.target.value);
+                        more(20);
+                      }}
+                    />
+                  </label>
+                  {query && !filtered.length && <p>No matching assignments.</p>}
                   <ul className="academic-record-list">
-                    {sessionAssignments.map((assignment) => (
+                    {filtered.slice(0, limit).map((assignment) => (
                       <li key={assignment._id}>
                         <span>
                           <strong>
@@ -1114,6 +1147,55 @@ export function AcademicSetupPage() {
                             {assignment.subjectId.name}
                           </small>
                         </span>
+                        {year.status !== 'closed' &&
+                          (replacement === assignment._id ? (
+                            <select
+                              aria-label="Replacement teacher"
+                              disabled={busy}
+                              value=""
+                              onChange={(e) => {
+                                const staffId = e.target.value;
+                                if (staffId === 'cancel') {
+                                  replace('');
+                                  return;
+                                }
+                                if (
+                                  !confirm(
+                                    'Transfer teaching access for this class and subject to the selected teacher?',
+                                  )
+                                )
+                                  return;
+                                void submit(e, async () => {
+                                  await reassignTeacher(
+                                    assignment._id,
+                                    assignment.staffId._id,
+                                    staffId,
+                                  );
+                                  replace('');
+                                });
+                              }}
+                            >
+                              <option value="" disabled>
+                                Choose teacher
+                              </option>
+                              <option value="cancel">Cancel</option>
+                              {teachers
+                                .filter((t) => t._id !== assignment.staffId._id)
+                                .map((t) => (
+                                  <option key={t._id} value={t._id}>
+                                    {t.userId.firstName} {t.userId.lastName} ·{' '}
+                                    {t.employeeNumber}
+                                  </option>
+                                ))}
+                            </select>
+                          ) : (
+                            <button
+                              disabled={busy}
+                              onClick={() => replace(assignment._id)}
+                            >
+                              Reassign
+                            </button>
+                          ))}
                         <button
                           type="button"
                           className="danger"
@@ -1129,6 +1211,11 @@ export function AcademicSetupPage() {
                       </li>
                     ))}
                   </ul>
+                  {filtered.length > limit && (
+                    <button onClick={() => more(limit + 20)}>
+                      Load more ({filtered.length - limit} remaining)
+                    </button>
+                  )}
                   {!sessionAssignments.length && (
                     <p className="muted">No class-subject assignments yet.</p>
                   )}

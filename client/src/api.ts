@@ -1377,7 +1377,7 @@ export function academicReadiness(year: string) {
 
 export type PeriodInput = {day:number; start:string; end:string; staffId:string; assignmentId?:string};
 export type WeeklyPeriod = PeriodInput & {key:string; classId?:string; subjectId?:string};
-export type Week = {revision:number; slots:WeeklyPeriod[]; publishedRevision?:number; publishedAt?:string};
+export type Week = {mode?:"admin"|"head"|"direct";admin?:boolean;submittedBy?:string;feedback?:string;revision:number; slots:WeeklyPeriod[]; publishedRevision?:number; publishedAt?:string};
 export function timetable(term:string, change?:{revision:number;replace?:string;slot?:PeriodInput}) {
   return request<Week>('/academics/timetable/'+encodeURIComponent(term), change ? {method:'POST',body:JSON.stringify(change)} : {});
 }
@@ -1389,8 +1389,8 @@ export type PublishedWeek = {
 export function publishedTimetables() {
   return request<{schedules:PublishedWeek[]}>('/academics/timetable/mine');
 }
-export function publishTimetable(term:string, revision:number, publish:boolean) {
-  return request<Week>('/academics/timetable/'+encodeURIComponent(term)+'/publication',{method:'POST',body:JSON.stringify({revision,publish})});
+export function publishTimetable(term:string, revision:number, publish:boolean,decision?:"approve"|"return",feedback?:string) {
+  return request<Week>('/academics/timetable/'+encodeURIComponent(term)+'/publication',{method:'POST',body:JSON.stringify({revision,publish,decision,feedback})});
 }
 
 export type SchoolDate = Omit<CalendarEvent,'kind'> & {kind:CalendarEvent['kind']|'Resumption'|'Term ends';term:string;order:number};
@@ -1486,3 +1486,9 @@ export const followUp = (id:string, recipients:string[]) => request<{sent:number
 
 export type Communication = Omit<NoticeRecord,'body'|'category'|'status'> & NoticeCounts;
 export const communications = () => request<{asOf:string; rows:Communication[]}>('/operations/inbox/communications');
+
+export type ReviewItem={term:string;title:string;author:string;revision:number;lessons:Array<{day:number;start:string;end:string;className:string;subject:string;teacher:string}>}
+export function timetableReviews(){return request<{items:ReviewItem[]}>('/academics/timetable/reviews')}
+export function reassignTeacher(id:string,previous:string,staffId:string){
+ return request('/academics/teaching-assignments/'+encodeURIComponent(id),{method:'PATCH',body:JSON.stringify({previous,staffId})})
+}
