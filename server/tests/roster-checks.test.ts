@@ -1,5 +1,9 @@
 import { it, expect } from 'vitest';
-import { studentRows, checkColumns } from '../../client/src/roster-checks';
+import {
+  studentRows,
+  checkColumns,
+  checkParentColumns,
+} from '../../client/src/roster-checks';
 import { parseCsv } from '../../client/src/csv-utils';
 import { buildStaffImportPreview } from '../../client/src/staff-import-validation';
 it('preserves original CSV line numbers around blank and multiline records', () => {
@@ -56,4 +60,13 @@ it('checks all duplicate codes, invalid dates and guardian fields without blocki
   expect(records[2].warnings).toHaveLength(1);
   expect(records[3].issues.join()).toContain('admission');
   expect(records[4].warnings).toHaveLength(1);
+});
+
+it('blocks staff and ambiguous headers in the parent account importer', () => {
+  const base = ['firstname', 'lastname', 'email'];
+  expect(() => checkParentColumns(base, [])).not.toThrow();
+  expect(() => checkParentColumns([...base, 'role'], [])).toThrow(
+    'parent account template',
+  );
+  expect(() => checkParentColumns([...base, 'email'], [])).toThrow('twice');
 });

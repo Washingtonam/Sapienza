@@ -1,3 +1,4 @@
+import { checkParentColumns } from './roster-checks';
 import {ReviewTools,RosterReport,skipped,type Outcome} from './RosterReview';
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
@@ -198,6 +199,7 @@ export function UserRoleManagement({ canManageUsers }: { canManageUsers: boolean
     setParentImportReport([]);
     try {
       const { headers, rows, rowNumbers } = await readRosterFile(file);
+      checkParentColumns(headers, rows);
       const requiredHeaders = ['firstname', 'lastname', 'email'];
       const missingHeaders = requiredHeaders.filter((header) => !headers.includes(header));
       if (missingHeaders.length) throw new Error(`Missing required roster columns: ${missingHeaders.join(', ')}`);

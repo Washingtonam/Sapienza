@@ -268,10 +268,18 @@ async function loadRosterWorkbook(file: File) {
 
 export async function readRosterFile(file: File) {
   if (file.name.toLowerCase().endsWith('.csv')) {
-    const lines:number[]=[];
-    const rows = parseCsv(await file.text(),lines);
-    const headers = rows.shift()?.map(normalizedHeader) ?? [];
-    return { headers, rows, rowNumbers: lines.slice(1) };
+    const lines: number[] = [];
+    const parsed = parseCsv(await file.text(), lines);
+    // Excel retains the school banner when exporting the entire Roster sheet.
+    // Only skip a banner with single-value lines, never ordinary records.
+    const headerIndex = parsed.slice(0, 6).findIndex((row) => {
+      const names = row.map(normalizedHeader);
+      return names.includes('firstname') && names.includes('lastname');
+    });
+    const start = headerIndex > 0 && parsed.slice(0, headerIndex).every(row => row.filter(Boolean).length === 1)
+      ? headerIndex : 0;
+    const headers = parsed[start]?.map(normalizedHeader) ?? [];
+    return { headers, rows: parsed.slice(start + 1), rowNumbers: lines.slice(start + 1) };
   }
   if (!file.name.toLowerCase().endsWith('.xlsx')) {
     throw new Error('Choose a formatted .xlsx workbook or a .csv roster');

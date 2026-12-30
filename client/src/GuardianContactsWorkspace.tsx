@@ -1,3 +1,4 @@
+import { checkColumns } from './roster-checks';
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
@@ -141,8 +142,11 @@ export function GuardianContactsWorkspace({ user }: { user: SessionUser }) {
     setGuardianImportPreview(null);
     setGuardianImportReport([]);
     try {
-      const rows = parseCsv(await file.text());
+      if (!file.name.toLowerCase().endsWith('.csv')) throw new Error('Choose a CSV file for student-family links.');
+      const lines: number[] = [];
+      const rows = parseCsv(await file.text(), lines);
       const headers = rows.shift()?.map((header) => header.trim().toLowerCase().replace(/[\s_-]/g, '')) ?? [];
+      checkColumns(headers, rows);
       const requiredHeaders = ['studentadmissionnumber', 'guardianemail', 'relationship'];
       const missingHeaders = requiredHeaders.filter((header) => !headers.includes(header));
       if (missingHeaders.length) throw new Error(`Missing required CSV columns: ${missingHeaders.join(', ')}`);
@@ -166,7 +170,7 @@ export function GuardianContactsWorkspace({ user }: { user: SessionUser }) {
         }
         const primaryValue = (row.isprimarycontact ?? '').trim().toLowerCase();
         return {
-          rowNumber: index + 2,
+          rowNumber: lines[index + 1],
           studentAdmissionNumber,
           guardianEmail,
           relationship: (row.relationship ?? '').trim(),

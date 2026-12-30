@@ -122,3 +122,10 @@ export function studentRows(
     };
   });
 }
+
+export function checkParentColumns(headers: string[], rows: string[][]) {
+  checkColumns(headers, rows);
+  if (headers.some(key => ['role', 'jobtitle', 'nationalid', 'logincode', 'guardianemail'].includes(key))) {
+    throw new Error('Use the parent account template. Staff and student rosters cannot be imported as parent accounts.');
+  }
+}
