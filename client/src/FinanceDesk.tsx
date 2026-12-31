@@ -1,3 +1,4 @@
+import {planTechnology} from './planTechnology';
 import { useState, useEffect, useRef } from 'react';
 import {
   recordOfflinePayment,
@@ -401,6 +402,7 @@ export function Bulletin({
         f.schoolYearId.name + ' · ' + f.termId!.name,
       ]),
   );
+  const planned = planTechnology(fees,technology);
   const schedules = fees.filter((f) => term && f.termId?._id === term);
   const groups = [
     ...new Map(schedules.map((f) => [f.classId._id, f.classId.name])).entries(),
@@ -518,6 +520,7 @@ export function Bulletin({
               .filter(([id]) => !group || id === group)
               .map(([id, name]) => {
                 const entries = schedules.filter((f) => f.classId._id === id);
+                const included = entries.reduce((n,f)=>n+(planned.get(f._id)??0),0);
                 const total = entries.reduce(
                   (sum, f) => sum + f.totalAmount,
                   0,
@@ -538,13 +541,8 @@ export function Bulletin({
                         <p>Subtotal — {ngn(f.totalAmount)}</p>
                       </div>
                     ))}
-                    <strong>
-                      School charges — {ngn(total)}
-                      {technology
-                        ? ' · With technology fee if due — ' +
-                          ngn(total + technology.amount)
-                        : ''}
-                    </strong>
+                    {!!included && <p>Technology fee — {ngn(included)}</p>}
+                    <strong>Total per student — {ngn(total + included)}</strong>
                   </section>
                 );
               })}

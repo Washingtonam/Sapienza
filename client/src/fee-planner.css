@@ -180,3 +180,14 @@
   margin: 0 0 14px;
   font: inherit;
 }
+.fp-fixed {
+  display: grid;
+  gap: 8px;
+  padding: 16px;
+  margin: 14px 0;
+  border: 1px solid #b8ded5;
+  background: #f0faf7;
+  color: #12594d;
+  border-radius: 12px;
+}
+.fp-fixed input[readonly] { color: #12594d; font-weight: 700; background: white; }

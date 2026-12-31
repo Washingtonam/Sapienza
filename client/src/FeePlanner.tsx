@@ -85,6 +85,7 @@ export function FeePlanner({
   const existing = new Set(
     fees.map((f) => f.classId?._id + '/' + f.termId?._id),
   );
+  const sessionCovered = new Set(fees.filter(f=>f.schoolYearId._id===year && f.termId).map(f=>f.classId._id));
   const plan = selected.flatMap((c) =>
     active.map((t) => {
       const items = charges
@@ -100,12 +101,16 @@ export function FeePlanner({
           name: r.name.trim(),
           amount: Number(r.amounts[t._id]),
         }));
+      const skip = existing.has(c._id + '/' + t._id);
+      const included = items.length && !skip && technology && (technology.frequency==='term' || !sessionCovered.has(c._id)) ? technology.amount : 0;
+      if (included) sessionCovered.add(c._id);
       return {
+        included,
         c,
         t,
         items,
         total: items.reduce((n, i) => n + i.amount, 0),
-        skip: existing.has(c._id + '/' + t._id),
+        skip,
       };
     }),
   );
@@ -160,7 +165,7 @@ export function FeePlanner({
           : '',
     })),
   };
-  const signature = JSON.stringify(payload);
+  const signature = JSON.stringify({payload,technology});
   async function save() {
     if (busy || issue || review !== signature) return;
     wait(true);
@@ -353,6 +358,18 @@ export function FeePlanner({
                     </label>
                   )}
                 </div>
+                {technology && <section className="fp-fixed">
+                  <strong>Technology fee · Included</strong>
+                  <small>Set by Marthington · Once per student per {technology.frequency}</small>
+                  <div className="fp-grid">
+                    {(technology.frequency==='term'?active:[active[0]]).map(t=>
+                      <label key={t._id}>{technology.frequency==='term'?t.name:'Session'}
+                        <input readOnly value={money(technology.amount)} aria-label={'Technology fee · '+t.name}/>
+                      </label>)}
+                  </div>
+                  {selected.length===1 && plan.filter(p=>!p.skip && p.total).map(p=>
+                    <strong key={p.t._id}>{p.t.name} total · {money(p.total+p.included)}</strong>)}
+                </section>}
                 <div className="fp-actions">
                   {[...presets, 'Custom'].map((x) => (
                     <button
@@ -485,12 +502,11 @@ export function FeePlanner({
             </p>
             {technology && (
               <p>
-                Technology fee of {money(technology.amount)} per{' '}
-                {technology.frequency} is applied separately when applicable.
+                Totals include the {money(technology.amount)} technology fee once per student per {technology.frequency}.
               </p>
             )}
             <div className="fp-review">
-              {plan.map(({ c, t, items, skip, total }) => (
+              {plan.map(({ c, t, items, skip, total, included }) => (
                 <details key={c._id + t._id}>
                   <summary>
                     {c.name} · {t.name}{' '}
@@ -498,12 +514,13 @@ export function FeePlanner({
                       {skip
                         ? 'Already set (skipped)'
                         : total
-                          ? money(total)+(technology?' · '+money(total+technology.amount)+' if technology fee is due':'')
+                          ? money(total+included)
                           : 'No charge (skipped)'}
                     </b>
                   </summary>
                   {!skip && (
                     <>
+                      {!!included && <p>Technology fee · {money(included)}</p>}
                       <p>Due {feeDate(dates[t._id])}</p>
                       {items.map((i) => (
                         <p key={i.name}>
