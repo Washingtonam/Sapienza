@@ -118,15 +118,15 @@ try {
     rows: [{ rowNumber: 9, body: { ...body, firstName: 'Chidi' } }],
   });
   await post(interrupted._id + '/start');
-  const notifications = mongoose.model('Notification');
-  const save = notifications.create;
-  notifications.create = async () => {
+  const items = mongoose.model('RosterItem');
+  const save = items.updateOne;
+  items.updateOne = async () => {
     throw Error('simulated failure');
   };
   try {
     await processRow();
   } finally {
-    notifications.create = save;
+    items.updateOne = save;
   }
   assert.equal(
     (await mongoose.model('RosterJob').findById(interrupted._id)).status,
@@ -139,6 +139,41 @@ try {
   await processRow();
   assert.equal(await mongoose.model('Invoice').countDocuments(), 2);
   assert.equal(await User.countDocuments({ firstName: 'Chidi' }), 1);
+
+  const siblings = await post('', {
+    ...meta,
+    fingerprint: 'd'.repeat(64),
+    total: 7,
+  });
+  const guardian = {
+    firstName: 'Parent',
+    lastName: 'Demo',
+    email: 'parent@example.org',
+    relationship: 'Mother',
+  };
+  const family = Array.from({ length: 7 }, (_, i) => ({
+    rowNumber: i + 7,
+    body: { ...body, firstName: 'Child' + i, ...(i < 2 ? { guardian } : {}) },
+  }));
+  await post(siblings._id + '/part', { start: 0, rows: family });
+  await post(siblings._id + '/start');
+  await Promise.all([processRow(), processRow()]);
+  const jobs = mongoose.model('RosterJob');
+  const checkpoint = await jobs.findById(siblings._id);
+  assert.equal(checkpoint.done, 6);
+  assert.equal(checkpoint.failed, 0);
+  assert.equal(await User.countDocuments({ email: guardian.email }), 1);
+  // Simulate an expired worker lease with stale progress.
+  await jobs.updateOne(
+    { _id: siblings._id },
+    { $set: { done: 0, status: 'running', lease: new Date(0) } },
+  );
+  await processRow();
+  assert.equal((await jobs.findById(siblings._id)).done, 7);
+  assert.equal(await mongoose.model('Invoice').countDocuments(), 9);
+  assert.equal(await mongoose.model('StudentEnrollment').countDocuments(), 9);
+  const report = await post(siblings._id + '/results', { start: 0 });
+  assert.equal(report.rows.filter((r) => r[9]).length, 1);
   for (const kind of ['staff', 'parents']) {
     const submit = async (path, body = {}) =>
       (

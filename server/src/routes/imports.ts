@@ -84,6 +84,12 @@ const input = z.object({
   className: z.string().max(300).optional(),
 });
 const router = Router();
+const concurrency = 6;
+router.use((_request, response, next) => {
+  response.set('X-Roster-Worker-Width', String(concurrency));
+  response.set('Cache-Control', 'no-store');
+  next();
+});
 router.use(authenticate);
 const permission = (kind: string) =>
   kind === 'students' ? 'academics:enroll' : 'users:manage';
@@ -91,7 +97,6 @@ for (const kind of ['students', 'staff', 'parents']) {
   const routes = Router();
   router.use('/' + kind, requirePermission(permission(kind)), routes);
   routes.use((req: AuthenticatedRequest, res, next) => {
-    res.set('Cache-Control', 'no-store');
     if (req.user?.officeMode) {
       res.status(403).json({ error: 'Exit office preview to access imports.' });
       return;
@@ -225,11 +230,9 @@ for (const kind of ['students', 'staff', 'parents']) {
           );
         } else if (action === 'start') {
           if ((await Row.countDocuments({ job: id })) !== job.total) {
-            res
-              .status(409)
-              .json({
-                error: 'Incomplete upload. Select the same file to resume.',
-              });
+            res.status(409).json({
+              error: 'Incomplete upload. Select the same file to resume.',
+            });
             return;
           }
           await Job.updateOne(
@@ -313,129 +316,162 @@ async function apply(kind: string, owner: string, item: z.infer<typeof input>) {
     result.invoiceGeneration?.needsFeeSetup ? 'No matching fees' : '',
   ];
 }
+
+// Keep writes to the shared job out of concurrent row transactions.
+// The pending -> terminal transition commits with each student's records.
+async function processItem(
+  job: { kind: string; owner: string },
+  row: { _id: string },
+  item: z.infer<typeof input>,
+) {
+  // The unique key is committed with the enrolment. A repeated row in a
+  // corrected workbook rolls back even if two workers reach it together.
+  const studentKey =
+    job.kind === 'students' && !item.loginCode
+      ? createHmac('sha256', key())
+          .update('student:' + JSON.stringify(item.body))
+          .digest('hex')
+      : undefined;
+  async function finish(output: unknown, failed: boolean) {
+    const saved = await Row.updateOne(
+      { _id: row._id, state: 'pending' },
+      {
+        $set: {
+          state: failed ? 'failed' : 'success',
+          output: seal(output, row._id + 'out'),
+          ...(!failed && studentKey ? { studentKey } : {}),
+        },
+        ...(!failed ? { $unset: { payload: 1 } } : {}),
+      },
+    );
+    if (!saved.modifiedCount) throw Error('row changed');
+  }
+  try {
+    await schoolConnection().transaction(async () => {
+      if (studentKey && (await Row.exists({ studentKey })))
+        throw new InvalidRow(
+          'Identical student already imported. Check the register before making changes.',
+        );
+      await finish(await apply(job.kind, job.owner, item), false);
+    });
+  } catch (e) {
+    const detail =
+      e instanceof InvalidRow
+        ? e.message
+        : e instanceof mongoose.Error.CastError
+          ? 'Invalid record identifier'
+          : e instanceof z.ZodError
+            ? e.issues.map((i) => i.path.join('.') + ' ' + i.message).join(', ')
+            : (e as { code?: number })?.code === 11000
+              ? 'Duplicate account or record'
+              : '';
+    if (!detail) throw e;
+    await schoolConnection().transaction(() =>
+      finish(
+        [
+          item.rowNumber,
+          'Failed',
+          item.className || '',
+          item.body.firstName,
+          item.body.lastName,
+          '',
+          '',
+          '',
+          '',
+          '',
+          detail,
+        ],
+        true,
+      ),
+    );
+  }
+}
+
+
 export async function processRow() {
-  const job = await Job.findOne({
-    expires: { $gt: new Date() },
-    $or: [
-      { status: 'queued' },
-      { status: 'running', lease: { $lt: new Date() } },
-    ],
-  })
-    .sort({ created: 1 })
-    .lean();
-  if (!job) return false;
   const lease = new Date(Date.now() + 120000);
-  const locked = await Job.updateOne(
-    { _id: job._id, status: job.status, lease: job.lease, done: job.done },
+  const job = await Job.findOneAndUpdate(
+    {
+      expires: { $gt: new Date() },
+      $or: [
+        { status: 'queued' },
+        { status: 'running', lease: { $lt: new Date() } },
+      ],
+    },
     { $set: { lease, status: 'running' } },
-  );
-  if (!locked.modifiedCount) return false;
+    { new: true, sort: { created: 1 } },
+  ).lean();
+  if (!job) return false;
   const guard = { _id: job._id, lease, status: 'running' };
   try {
-    const row = await Row.findOne({ job: job._id, state: 'pending' })
+    const rows = await Row.find({ job: job._id, state: 'pending' })
       .sort({ pos: 1 })
+      .limit(concurrency)
       .lean();
-    if (!row) throw Error('incomplete');
-    const item = input.parse(open(row.payload!, row._id));
-    // The unique key is committed with the enrolment. A repeated row in a
-    // corrected workbook rolls back even if two workers reach it together.
-    const studentKey =
-      job.kind === 'students' && !item.loginCode
-        ? createHmac('sha256', key())
-            .update('student:' + JSON.stringify(item.body))
-            .digest('hex')
-        : undefined;
-    async function finish(output: unknown, failed: boolean) {
-      const changed = await Job.updateOne(guard, {
-        $inc: { done: 1, failed: failed ? 1 : 0 },
-        $set: { status: job!.done + 1 === job!.total ? 'complete' : 'queued' },
-      });
-      if (!changed.modifiedCount) throw Error('lease lost');
-      const saved = await Row.updateOne(
-        { _id: row!._id, state: 'pending' },
-        {
-          $set: {
-            state: failed ? 'failed' : 'success',
-            output: seal(output, row!._id + 'out'),
-            ...(!failed && studentKey ? { studentKey } : {}),
-          },
-          ...(!failed ? { $unset: { payload: 1 } } : {}),
-        },
+    const items = rows.map((row) => input.parse(open(row.payload!, row._id)));
+    // Do not race to create the same parent or modify the same profile.
+    const chains = new Map<string, Promise<void>>();
+    const work = items.map((item, index) => {
+      const guardian = item.body.guardian as { email?: unknown } | undefined;
+      const email = guardian?.email || item.body.email;
+      const keys = [
+        ...(email ? ['email:' + String(email).trim().toLowerCase()] : []),
+        ...(item.loginCode
+          ? ['code:' + item.loginCode.trim().toUpperCase()]
+          : []),
+      ];
+      const task = Promise.all(keys.map((k) => chains.get(k))).then(() =>
+        processItem(job, rows[index], item),
       );
-      if (!saved.modifiedCount) throw Error('row changed');
-      if (job!.done + 1 === job!.total) {
-        const failures = job!.failed + Number(failed);
+      for (const k of keys) chains.set(k, task);
+      return task;
+    });
+    const outcomes = await Promise.allSettled(work);
+    const error = outcomes.find((o) => o.status === 'rejected');
+    // These indexed counts also recover progress if the previous instance
+    // stopped between committing a row and publishing its counters.
+    const [success, failed] = await Promise.all(
+      ['success', 'failed'].map((state) =>
+        Row.countDocuments({ job: job._id, state }),
+      ),
+    );
+    const done = success + failed;
+    if (done === job.total) {
+      await schoolConnection().transaction(async () => {
+        const changed = await Job.updateOne(guard, {
+          $set: { done, failed, status: 'complete' },
+        });
+        if (!changed.modifiedCount) return;
         await Notification.create({
-          recipientId: job!.owner,
+          recipientId: job.owner,
           type: 'roster.complete',
-          title: 'Import complete · ' + job!.kind,
+          title: 'Import complete · ' + job.kind,
           message:
-            job!.total -
-            failures +
+            success +
             ' successful, ' +
-            failures +
+            failed +
             ' failed. Open ' +
-            (job!.kind === 'students'
-              ? 'Student Enrollment'
-              : 'Users & Roles') +
+            (job.kind === 'students' ? 'Student Enrollment' : 'Users & Roles') +
             ' to download your private report within seven days of upload.',
         });
-      }
-    }
-    try {
-      await schoolConnection().transaction(async () => {
-        if (studentKey && (await Row.exists({ studentKey })))
-          throw new InvalidRow(
-            'Identical student already imported. Check the register before making changes.',
-          );
-        await finish(await apply(job.kind, job.owner, item), false);
       });
-    } catch (e) {
-      const detail =
-        e instanceof InvalidRow
-          ? e.message
-          : e instanceof mongoose.Error.CastError
-            ? 'Invalid record identifier'
-            : e instanceof z.ZodError
-              ? e.issues
-                  .map((i) => i.path.join('.') + ' ' + i.message)
-                  .join(', ')
-              : (e as { code?: number })?.code === 11000
-                ? 'Duplicate account or record'
-                : '';
-      if (!detail) throw e;
-      await schoolConnection().transaction(() =>
-        finish(
-          [
-            item.rowNumber,
-            'Failed',
-            item.className || '',
-            item.body.firstName,
-            item.body.lastName,
-            '',
-            '',
-            '',
-            '',
-            '',
-            detail,
-          ],
-          true,
-        ),
-      );
+    } else if (error || !rows.length) {
+      await Job.updateOne(guard, {
+        $set: {
+          done,
+          failed,
+          status: 'paused',
+          message:
+            'Check account access and database availability, then resume.',
+        },
+      });
+      console.error('Roster paused', job._id, error?.reason?.name);
+    } else {
+      await Job.updateOne(guard, { $set: { done, failed, status: 'queued' } });
     }
   } catch (e) {
-    console.error(
-      'Roster paused',
-      job._id,
-      (e as Error).name,
-      (e as { code?: number }).code,
-    );
-    await Job.updateOne(guard, {
-      $set: {
-        status: 'paused',
-        message: 'Check account access and database availability, then resume.',
-      },
-    });
+    // Leave the lease in place for automatic recovery after transient failures.
+    console.error('Roster checkpoint unavailable', job._id, (e as Error).name);
   }
   return true;
 }
