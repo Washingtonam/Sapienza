@@ -1,3 +1,4 @@
+import {RegisterTree} from './RegisterTree';
 import { ClassOptions } from './ClassOptions';
 import {TermRollover, belongsToTerm} from './Rollover';
 import {ReviewTools} from './RosterReview';
@@ -474,11 +475,28 @@ export function StudentEnrollmentPage() {
     setStudentImportPreview(null);
   }
 
+  function chooseClass(id:string){
+    if(id===selectedClassId)return;
+    setSelectedClassId(id);
+    setEnrollmentMessage('');
+    setPasswordMessage('');
+    setEditingPasswordId('');
+    setNewStudentPassword('');
+  }
+  const currentId=useRef(selectedClassId);
+  currentId.current=selectedClassId;
+
   return <section className="student-register">
     <header className="student-register-heading">
       <div><small>STUDENT ENROLMENT</small><h2>Class register</h2></div>
       <div className="student-register-context">
-        <label>Class and session<select value={selectedClassId} onChange={(event) => { setSelectedClassId(event.target.value); setEnrollmentMessage(''); }} disabled={rolling || progressionSaving || saving || loading || classes.length === 0}><option value="">Select a class</option><ClassOptions classes={classes} /></select></label>
+        <label>Academic session<select value={selectedClass?.schoolYearId._id ?? ''} onChange={event=>{
+          const group=classes.filter(c=>c.schoolYearId._id===event.target.value);
+          const target=group.find(c=>c.name===selectedClass?.name&&c.arm===selectedClass?.arm)??group[0];
+          if(target)chooseClass(target._id);
+        }} disabled={rolling || progressionSaving || saving || loading || !sessions.length}>
+          {sessions.map(y=><option key={y._id} value={y._id}>{y.name}</option>)}
+        </select></label>
         {selectedClass && <label>Term<select value={selectedTermId} onChange={(event) => setSelectedTermId(event.target.value)} required disabled={rolling || progressionSaving || saving || termsLoading || !terms.length}><option value="">Select a term</option>{terms.map((term) => <option key={term._id} value={term._id}>{term.name}</option>)}</select></label>}
       </div>
     </header>
@@ -486,7 +504,7 @@ export function StudentEnrollmentPage() {
     {enrollmentMessage && <p className="student-login-code" role="status">{enrollmentMessage}</p>}
     <ImportHistory kind="students" onComplete={()=>{
       setBulkMessage('');
-      if(selectedClass)void classEnrollments(selectedClass._id,selectedClass.schoolYearId._id).then(r=>setEnrollments(r.enrollments)).catch(()=>setError('Refresh the class register.'));
+      if(selectedClass)void classEnrollments(selectedClass._id,selectedClass.schoolYearId._id).then(r=>{if(currentId.current===selectedClass._id)setEnrollments(r.enrollments)}).catch(()=>setError('Refresh the class register.'));
     }}/>
     {bulkMessage && <p className="student-login-code" role="status">{bulkMessage}</p>}
     {loading ? <p className="muted" aria-live="polite">Loading your class registers...</p> : !classes.length ? <div className="student-register-empty"><h3>No class register is assigned</h3><p className="muted">Ask an administrator to assign you as the class teacher before enrolling students.</p></div> : <>
@@ -495,11 +513,14 @@ export function StudentEnrollmentPage() {
         <button type="button" onClick={() => { setError(''); setActiveAction('returning'); }} disabled={!selectedTermId || saving}>Enroll returning student</button>
         <button type="button" onClick={() => { setError(''); setStudentImportPreview(null); setActiveAction('spreadsheet'); }} disabled={!selectedTermId || saving}>Register from spreadsheet</button>
       </div>
-      <section className="student-register-roster" aria-label="Enrolled students">
-        <header><div><small>{selectedClass?.schoolYearId.name ?? 'SCHOOL YEAR'}</small><h3>{selectedClass?.name ?? 'Class roster'}</h3></div><span>{enrollments.length} {enrollments.length === 1 ? 'student' : 'students'}</span></header>
-        {enrollments.length ? <div className="results-table-wrap"><table className="results-table"><thead><tr><th>Student</th><th>Student login code</th><th>Terms</th>{canManageStudents && <th>Account</th>}</tr></thead><tbody>{enrollments.map((enrollment) => <tr key={enrollment._id}><td>{[enrollment.studentId.userId.firstName, enrollment.studentId.userId.middleName, enrollment.studentId.userId.lastName].filter(Boolean).join(' ')}</td><td><strong>{enrollment.studentId.userId.loginCode || enrollment.studentId.admissionNumber}</strong></td><td>{terms.filter(t => belongsToTerm(enrollment, t._id)).map(t => t.name).join(', ') || '—'}</td>{canManageStudents && <td>{editingPasswordId === enrollment.studentId._id ? <form className="student-password-reset" onSubmit={(event) => void submitStudentPassword(event, enrollment.studentId._id)}><input aria-label="New student password" type="password" minLength={8} autoComplete="new-password" value={newStudentPassword} onChange={(event) => setNewStudentPassword(event.target.value)} required /><button type="submit" disabled={saving}>Save</button><button type="button" onClick={() => { setEditingPasswordId(''); setNewStudentPassword(''); }}>Cancel</button></form> : <button type="button" className="student-password-reset-button" onClick={() => { setEditingPasswordId(enrollment.studentId._id); setNewStudentPassword(''); }}>Reset password</button>}</td>}</tr>)}</tbody></table></div> : <p className="muted">No students are registered in this class yet.</p>}
+      <div className="register-layout">
+        {selectedClass && <RegisterTree key={selectedClass._id} classes={sessionClasses} selected={selectedClass} choose={chooseClass} disabled={rolling||progressionSaving||saving}/>}
+      <section id="class-roster" tabIndex={-1} className="student-register-roster" aria-label="Enrolled students">
+        <header><div><small>{[selectedClass?.section,selectedClass?.schoolYearId.name].filter(Boolean).join(' · ')}</small><h3>{selectedClass ? classLabel(selectedClass) : 'Class roster'}</h3></div><span>{termsLoading ? 'Loading…' : <>{enrollments.length} {enrollments.length === 1 ? 'student' : 'students'}</>}</span></header>
+        {termsLoading ? <p role="status">Loading students…</p> : enrollments.length ? <div className="results-table-wrap"><table className="results-table"><thead><tr><th>Student</th><th>Student login code</th><th>Terms</th>{canManageStudents && <th>Account</th>}</tr></thead><tbody>{enrollments.map((enrollment) => <tr key={enrollment._id}><td>{[enrollment.studentId.userId.firstName, enrollment.studentId.userId.middleName, enrollment.studentId.userId.lastName].filter(Boolean).join(' ')}</td><td><strong>{enrollment.studentId.userId.loginCode || enrollment.studentId.admissionNumber}</strong></td><td>{terms.filter(t => belongsToTerm(enrollment, t._id)).map(t => t.name).join(', ') || '—'}</td>{canManageStudents && <td>{editingPasswordId === enrollment.studentId._id ? <form className="student-password-reset" onSubmit={(event) => void submitStudentPassword(event, enrollment.studentId._id)}><input aria-label="New student password" type="password" minLength={8} autoComplete="new-password" value={newStudentPassword} onChange={(event) => setNewStudentPassword(event.target.value)} required /><button type="submit" disabled={saving}>Save</button><button type="button" onClick={() => { setEditingPasswordId(''); setNewStudentPassword(''); }}>Cancel</button></form> : <button type="button" className="student-password-reset-button" onClick={() => { setEditingPasswordId(enrollment.studentId._id); setNewStudentPassword(''); }}>Reset password</button>}</td>}</tr>)}</tbody></table></div> : <p className="muted">No students are registered in this class yet.</p>}
         {passwordMessage && <p className="student-login-code" role="status">{passwordMessage}</p>}
       </section>
+      </div>
       {canManageStudents && selectedClass && <TermRollover key={selectedClass._id} group={selectedClass}
         terms={terms} roster={currentRoster} busy={rolling || progressionSaving} lock={setRolling}
         update={(ids, term) => setEnrollments(old => old.map(e => ids.includes(e.studentId._id) && !belongsToTerm(e, term)

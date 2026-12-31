@@ -1,0 +1,178 @@
+.student-register {
+  grid-template-columns: minmax(0, 1fr);
+}
+.register-layout {
+  display: grid;
+  grid-template-columns: clamp(212px, 19vw, 268px) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+.register-tree {
+  background: #fffdf8;
+  color: #183b32;
+  border: 1px solid #d4ded6;
+  border-radius: 14px;
+  padding: 8px;
+  max-height: 68vh;
+  overflow: auto;
+  box-shadow: 0 3px 12px #153f3006;
+}
+.register-tree .tree-heading,
+.register-tree button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px;
+  line-height: 1.4;
+  font-size: 13px;
+}
+.register-tree .tree-heading {
+  justify-content: space-between;
+  border-bottom: 1px solid #e1e7df;
+  padding: 9px 10px 14px;
+  margin-bottom: 6px;
+  font-size: 15px;
+}
+.register-tree .tree-heading span,
+.register-tree small {
+  font-size: 11px;
+  font-weight: 600;
+  color: #547065;
+}
+.register-tree button {
+  background: none;
+  color: #38584f;
+  border: none;
+  border-radius: 8px;
+  width: 100%;
+  text-align: left;
+  min-height: 40px;
+  font-family: inherit;
+  font-weight: 550;
+  cursor: pointer;
+}
+.register-tree button span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.register-tree button.tree-section {
+  font-weight: 700;
+  color: #173e33;
+}
+.register-tree small {
+  background: #eef2ea;
+  border-radius: 12px;
+  min-width: 23px;
+  text-align: center;
+  padding: 2px 4px;
+}
+.register-tree button:hover,
+.register-tree .tree-section[aria-expanded='true'] {
+  background: #eef4ed;
+}
+.register-tree button:focus-visible {
+  outline: 2px solid #a35830;
+}
+.register-tree [aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+.register-tree svg {
+  transition: transform 0.15s;
+  color: #678679;
+}
+.register-tree .tree-branch {
+  margin: 3px 0 5px 16px;
+  padding-left: 7px;
+  border-left: 1px solid #cedbd1;
+}
+.register-tree .tree-branch > button {
+  position: relative;
+}
+.register-tree .tree-branch > button:before {
+  content: '';
+  position: absolute;
+  left: -8px;
+  width: 8px;
+  border-top: 1px solid #cedbd1;
+}
+.register-tree i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #a6bdae;
+  margin: 0 4px;
+}
+.register-tree button[aria-current] {
+  background: #194c3f;
+  color: white;
+  font-weight: 700;
+}
+.register-tree [aria-current] i {
+  background: #ecd299;
+}
+#class-roster {
+  min-width: 0;
+  scroll-margin-top: 95px;
+}
+#class-roster > header {
+  align-items: center;
+  flex-direction: row;
+  background: #f0f5ee;
+  padding: 16px;
+  border: 1px solid #d6e1d4;
+  border-radius: 12px;
+  gap: 8px;
+}
+#class-roster > header small {
+  color: #506f60;
+  font-weight: 650;
+}
+#class-roster > header span {
+  white-space: nowrap;
+}
+#class-roster .results-table-wrap {
+  min-width: 0;
+  overflow: auto;
+}
+@media (max-width: 950px) {
+  .register-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .register-tree {
+    max-height: 46vh;
+  }
+  .register-tree button {
+    min-height: 44px;
+  }
+}
+.student-register .student-register-context {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: min(100%, 440px);
+}
+.student-register .student-register-context label {
+  min-width: 0;
+  width: 100%;
+}
+.student-register .student-register-context select {
+  width: 100%;
+}
+.register-tree .tree-heading strong {
+  font-size: 15px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+@media (max-width: 620px) {
+  .student-register .student-register-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .student-register .student-register-actions button {
+    height: 100%;
+    padding: 9px;
+  }
+  .student-register .student-register-actions button:last-child {
+    grid-column: 1/-1;
+  }
+}
