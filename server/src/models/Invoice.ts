@@ -10,6 +10,7 @@ const invoiceSchema = new Schema({
   reviewedAt: Date,
   reviewNote: { type: String, trim: true, maxlength: 1000 },
   technologyFee: Number,
+  technologyHistory: {type:[{_id:false, paid:Number,total:Number,fee:Number,revision:Number}],default:undefined,select:false},
   technologyKey: { type: String, select: false },
   billingYear: { type: String, select: false },
   billingTerm: { type: String, select: false },

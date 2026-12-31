@@ -2,6 +2,21 @@ import mongoose from 'mongoose';
 import { currentSchool } from '../config/school.js';
 import { Invoice } from '../models/Invoice.js';
 
+export const preset = {
+  feeKobo: 500000,
+  commissionBps: 2000,
+  basis: 'payment',
+  minimumBps: 0,
+  frequency: 'term',
+  upfrontKobo: 0,
+  firstWeek: 5,
+  reviewWeek: 8,
+  finalWeek: 10,
+  graceDays: 14,
+  offline: true,
+  online: false,
+} as const;
+
 export async function activeFee() {
   const decision = await mongoose.connection
     .db!.collection('smsFinancialAgreements')
@@ -17,7 +32,13 @@ export async function activeFee() {
         },
       },
     );
-  if (decision?.action !== 'activate' || !decision.terms.feeKobo) return;
+  if (!decision)
+    return {
+      amount: preset.feeKobo / 100,
+      frequency: preset.frequency,
+      revision: 0,
+    };
+  if (decision.action !== 'activate' || !decision.terms.feeKobo) return;
   return {
     amount: decision.terms.feeKobo / 100,
     frequency: decision.terms.frequency as 'term' | 'session',

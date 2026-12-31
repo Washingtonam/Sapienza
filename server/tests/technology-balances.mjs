@@ -87,7 +87,7 @@ try {
   }
   const old = await original('Tuition');
   await original('Extra');
-  assert.equal((await get('/my-invoices')).pendingTechnology, 0);
+  assert.equal((await get('/my-invoices')).pendingTechnology, 5000);
   const policy = mongoose.connection.db.collection('smsFinancialAgreements');
   const activate = (revision, frequency) =>
     policy.insertOne({
@@ -142,10 +142,53 @@ try {
     order: 2,
     schoolYearId: year.id,
   });
-  await original('Second term', term2.id);
+  const second = await original('Second term', term2.id);
   assert.equal((await get('/my-invoices')).pendingTechnology, 5000);
   await activate(2, 'session');
   assert.equal((await get('/my-invoices')).pendingTechnology, 0);
+  await m('Payment').create({
+    invoiceId: second.id,
+    studentId: student.id,
+    amount: 50000,
+    provider: 'cash',
+    approvalStatus: 'approved',
+    status: 'successful',
+    paidAt: now,
+    transactionReference: randomUUID(),
+  });
+  const owner = supertest(
+    express()
+      .use(express.json())
+      .use((await import('../dist/routes/agreements.js')).default),
+  );
+  const request = (action, revision, terms) =>
+    owner
+      .post('/')
+      .send({
+        action,
+        code: 'STP001',
+        revision,
+        terms,
+        confirm: terms ? undefined : true,
+      })
+      .expect(200);
+  const { preset } = await import('../dist/services/technology-fee.js');
+  await request('draft', 2, preset);
+  assert.equal((await request('activate', 3)).body.updated, 1);
+  const amended = () => m('Invoice').findById(second.id);
+  assert.equal((await amended()).balance, 5000);
+  assert.equal((await amended()).status, 'partial');
+  assert.equal((await report()).earned, 400000);
+  assert.equal((await report()).studentPending, 500000);
+  assert.equal((await request('sync', 4)).body.updated, 0);
+  await request('draft', 5, { ...preset, feeKobo: 600000 });
+  assert.equal((await request('activate', 6)).body.updated, 2);
+  assert.equal((await amended()).balance, 6000);
+  assert.equal((await report()).earned, 400000);
+  assert.equal((await report()).studentPending, 700000);
+  await pay(1000, 1000);
+  assert.equal((await report()).earned, 480000);
+  assert.equal((await report()).studentPending, 600000);
   console.log(
     'PASS technology balances, agreement scope, invoice preservation and remittance',
   );

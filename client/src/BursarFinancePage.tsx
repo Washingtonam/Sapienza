@@ -290,7 +290,7 @@ export function BursarFinancePage({ direct, view, canManageFinance, canCreateInv
       : error && !hasLoaded ? <p className="muted" role="status">Finance records could not be loaded, so this list is not being shown as empty. Resolve the error above and refresh.</p>
         : <>
       {view==='newsletter'&&<Bulletin school={schoolSettings?.schoolName||'School'} fees={fees} technology={technology}/>}
-      {(view==='fees'||view==='newsletter')&&<p className="fd-policy">{technology?<><strong>Technology fee · {ngn(technology.amount)} per {technology.frequency}</strong> · Applied once per student on the first eligible invoice. Existing invoices keep their original charges.</>:<><strong>No active technology fee.</strong> The platform owner can activate it under Financial agreement for this school. It applies to new invoices only.</>}</p>}
+      {(view==='fees'||view==='newsletter')&&<p className="fd-policy">{technology?<><strong>Technology fee · {ngn(technology.amount)} per {technology.frequency}</strong> · Applied once per student on the first eligible invoice. The platform owner can update existing invoices under Financial agreement.</>:<><strong>No active technology fee.</strong> The platform owner can activate it under Financial agreement for this school.</>}</p>}
       {(view==='invoices'||view==='payments')&&<>
       <div className="fd-filters">
         <label>Session and term<select value={period} onChange={e=>scope('period',e.target.value)}><option value="">All terms</option>{terms.map(t=><option key={t._id} value={t._id}>{years.find(y=>y._id===t.schoolYearId)?.name} · {t.name}</option>)}</select></label>

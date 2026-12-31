@@ -23,6 +23,7 @@ type Bank = { bank: string; name: string; number: string };
 const labels = {
   bank: 'Bank details updated',
   draft: 'Draft saved',
+  sync: 'Invoices checked',
   activate: 'Agreement activated',
   pause: 'Agreement paused',
   discard: 'Draft discarded',
@@ -152,7 +153,7 @@ export function Agreements({
     fail('');
     tell('');
     try {
-      await ownerRequest(
+      const changes=await ownerRequest<{updated?:number;review?:number}>(
         'agreements',
         {
           action,
@@ -164,7 +165,7 @@ export function Agreements({
         },
         token,
       );
-      tell(labels[action] + '.');
+      tell(labels[action] + '.' + (changes?.updated===undefined?'': ' Updated '+changes.updated+' invoices. '+changes.review+' charges need review.'));
       ask(null);
       set(undefined);
       reload((n) => n + 1);
@@ -223,6 +224,7 @@ export function Agreements({
   const t = record?.draft ?? record?.active ?? record?.previous ?? defaults;
   const actionNames = {
     bank: 'Save bank details',
+    sync: 'Apply to existing invoices',
     activate: 'Activate agreement',
     pause: 'Pause agreement',
     discard: 'Discard draft',
@@ -273,13 +275,12 @@ export function Agreements({
                 <>
                   <Summary t={record.draft} />
                   <p>
-                    This approves the saved terms for {school?.name}. Existing
-                    invoices remain unchanged. The fee applies once per student per {record.draft.frequency}. Missing fees on previously approved bills in the active session will show as pending for separate invoicing. No payments are collected automatically.
+                    This approves the saved terms for {school?.name}. A positive fee updates existing and new invoices once per student per {record.draft.frequency} in active and planned sessions. Paid invoices can show a balance again. Closed sessions, manual charges, frequency conflicts and reductions involving payments require separate review. No payments are collected automatically.
                   </p>
                 </>
               ) : (
                 <p>
-                  {confirm === 'pause'
+                  {confirm === 'sync' ? 'Apply the current fee once per student per billing period in active and planned sessions? This includes paid invoices. Payments stay recorded and any extra amount becomes outstanding.' : confirm === 'pause'
                     ? 'Future billing will stop using this agreement. Past records remain available.'
                     : 'Remove this draft from use. The current agreement stays unchanged.'}
                 </p>
@@ -314,7 +315,7 @@ export function Agreements({
                   <p>No platform charges are enabled for this school.</p>
                 )}
                 {record.active && !record.draft && (
-                  <button onClick={() => ask('pause')}>Pause agreement</button>
+                  <>{record.active.feeKobo>0 && <button className="sms-action" onClick={()=>ask('sync')}>Apply to existing invoices</button>} <button onClick={() => ask('pause')}>Pause agreement</button></>
                 )}
                 {record.draft && (
                   <>

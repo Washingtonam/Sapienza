@@ -1,3 +1,4 @@
+import { preset } from './technology-fee.js';
 import mongoose from 'mongoose';
 import { currentSchool } from '../config/school.js';
 import { Invoice } from '../models/Invoice.js';
@@ -17,6 +18,12 @@ type Bill = {
   billingYear?: string;
   billingTerm?: string;
   agreementRevision: number;
+  technologyHistory?: {
+    paid: number;
+    total: number;
+    fee: number;
+    revision: number;
+  }[];
   receipts: Receipt[];
 };
 type Entry = {
@@ -73,12 +80,14 @@ export async function allocations(
     )
     .toArray();
   const versions = new Map(agreements.map((a) => [a.revision, a.terms]));
+  versions.set(0, preset);
   const bills: AsyncIterable<Bill> = Invoice.aggregate<Bill>([
     { $match: { approvalStatus: 'approved', technologyFee: { $gt: 0 } } },
     {
       $project: {
         amount: 1,
         amountPaid: 1,
+        technologyHistory: 1,
         studentId: 1,
         technologyFee: 1,
         agreementRevision: 1,
@@ -138,6 +147,11 @@ export async function allocations(
     const invoice = String(bill._id);
     const paid = bill.receipts.reduce((sum, r) => sum + kobo(r.amount), 0);
     if (
+      bill.technologyHistory?.some(
+        (h) =>
+          h.paid > paid ||
+          (h.fee > 0 && versions.get(h.revision)?.feeKobo !== h.fee),
+      ) ||
       !terms ||
       terms.feeKobo !== fee ||
       !Number.isInteger(terms.commissionBps) ||
@@ -159,7 +173,25 @@ export async function allocations(
       previous = { fee: 0, school: 0, platform: 0 };
     for (const r of bill.receipts) {
       running += kobo(r.amount);
-      const next = splitPaid(running, total, fee, terms.commissionBps);
+      // Only receipts after each price change contribute to its unpaid portion.
+      let start = 0;
+      const next = { fee: 0, school: 0, platform: 0 };
+      for (const segment of [
+        ...(bill.technologyHistory ?? []),
+        { paid, total, fee, revision: bill.agreementRevision },
+      ]) {
+        if (running <= start) break;
+        const share = splitPaid(
+          Math.min(running, segment.paid) - start,
+          segment.total - start,
+          segment.fee - next.fee,
+          versions.get(segment.revision)?.commissionBps ?? 0,
+        );
+        next.fee += share.fee;
+        next.school += share.school;
+        next.platform += share.platform;
+        start = segment.paid;
+      }
       result.count++;
       if (monitor) {
         monitor(

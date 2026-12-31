@@ -85,11 +85,9 @@ async function summary() {
     ...transfers,
     pendingCount,
     agreement:
-      decision?.action === 'activate'
+      !decision || decision.action === 'activate'
         ? 'Active'
-        : decision
-          ? 'Paused'
-          : 'Inactive',
+        : 'Paused',
     overdue: Math.max(0, late - transfers.confirmed - transfers.pending),
     undated: Math.min(
       undated,

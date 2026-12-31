@@ -1,7 +1,9 @@
 import { Router } from 'express';
 import mongoose from 'mongoose';
 import { z } from 'zod';
-import { schools } from '../config/school.js';
+import { preset } from '../services/technology-fee.js';
+import { reprice } from '../services/reprice.js';
+import { schools, withSchool } from '../config/school.js';
 
 // Whole kobo and hundredths of a percentage point. Keep products safe integers.
 const amount = z.number().int().min(0).max(100_000_000_000);
@@ -51,7 +53,7 @@ const schema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('draft'), code, revision, terms }).strict(),
   z
     .object({
-      action: z.enum(['activate', 'pause', 'discard']),
+      action: z.enum(['activate', 'pause', 'discard', 'sync']),
       code,
       revision,
       confirm: z.literal(true),
@@ -77,12 +79,10 @@ router.post('/', async (req, res, next) => {
   try {
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) {
-      res
-        .status(400)
-        .json({
-          error:
-            'Check the amounts, percentages, payment methods and settlement weeks.',
-        });
+      res.status(400).json({
+        error:
+          'Check the amounts, percentages, payment methods and settlement weeks.',
+      });
       return;
     }
     const input = parsed.data;
@@ -97,10 +97,12 @@ router.post('/', async (req, res, next) => {
     const subject = school?.id ?? 'platform-bank';
     const latest = (filter: object = {}) =>
       events().findOne({ subject, ...filter }, { sort: { revision: -1 } });
-    const [last, decision] = await Promise.all([
+    const [last, saved] = await Promise.all([
       latest(),
       latest({ action: { $in: ['activate', 'pause'] } }),
     ]);
+    const decision =
+      saved ?? (school ? { action: 'activate', terms: preset } : undefined);
     const version = last?.revision ?? 0;
     if (input.action === 'read') {
       const history = await events()
@@ -143,38 +145,46 @@ router.post('/', async (req, res, next) => {
       return;
     }
     if (
-      input.action === 'pause' &&
+      (input.action === 'pause' || input.action === 'sync') &&
       (decision?.action !== 'activate' || last?.action === 'draft')
     ) {
-      res
-        .status(409)
-        .json({
-          error: 'Pause requires an active agreement without pending edits.',
-        });
+      res.status(409).json({
+        error:
+          'This action requires an active agreement without pending edits.',
+      });
       return;
     }
     const newVersion = version + 1;
     // The unique document ID is also the optimistic concurrency guard.
-    await events().insertOne({
+    const event: Event = {
       _id: subject + ':' + newVersion,
       subject,
       revision: newVersion,
       at: new Date(),
       actor: 'super-admin',
       code: school?.code,
-      action: input.action,
+      action: input.action === 'sync' ? 'activate' : input.action,
       ...(input.action === 'bank'
         ? { bank: input.bank }
         : {
             terms:
               input.action === 'draft'
                 ? input.terms
-                : input.action === 'discard'
+                : input.action === 'discard' ||
+                    input.action === 'sync' ||
+                    input.action === 'pause'
                   ? decision?.terms
                   : last!.terms,
           }),
+    };
+    const changes = await mongoose.connection.transaction(async (session) => {
+      await events().insertOne(event, { session });
+      if (event.action === 'activate' && school)
+        return withSchool(subject, () =>
+          reprice(session, newVersion, event.terms!),
+        );
     });
-    res.json({ revision: newVersion });
+    res.json({ revision: newVersion, ...changes });
   } catch (e) {
     if (e instanceof mongoose.mongo.MongoServerError && e.code === 11000) {
       res

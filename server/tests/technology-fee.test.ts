@@ -29,7 +29,7 @@ it.skipIf(!process.env.RECORD_TEST_PORT)(
         { subject: 'school-0002', action: 'activate', revision: 1, terms },
         { subject, action: 'draft', revision: 1, terms },
       ]);
-      expect(await activeFee()).toBeUndefined();
+      expect(await activeFee()).toEqual({ amount:5000, frequency:'term', revision:0 });
       const studentId = id(),
         schoolYearId = id(),
         termId = id();
