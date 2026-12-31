@@ -424,7 +424,7 @@ export type AdmissionsInquiryRecord = {
   updatedAt: string;
 };
 
-async function request<T>(path: string, options: RequestInit = {}) {
+export async function request<T>(path: string, options: RequestInit = {}) {
   const token = localStorage.getItem('sapienza.token');
   const officeMode = localStorage.getItem('sapienza.officeMode');
   if (officeMode && !['GET', 'HEAD', 'OPTIONS'].includes((options.method ?? 'GET').toUpperCase())) {

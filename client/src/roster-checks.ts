@@ -35,8 +35,8 @@ export function studentRows(
     );
   if (!headers.includes('firstname') || !headers.includes('lastname'))
     throw Error('Student rosters need firstName and lastName columns.');
-  if (!rows.length || rows.length > 5000)
-    throw Error('Choose a roster with 1 to 5,000 students.');
+  if (!rows.length || rows.length > 25000)
+    throw Error('Choose a roster with 1 to 25,000 students.');
   const roster = new Set(
     existing.map((u) =>
       identity([u.firstName, u.middleName || '', u.lastName]),

@@ -62,6 +62,6 @@ test('profile updates never receive a class', () => {
   assert.ok(row.warnings.length);
 });
 test('supports school rosters above 250', () => {
-  assert.equal(preview(Array(5000).fill('JSS 1 B')).length, 5000);
-  assert.throws(() => preview(Array(5001).fill('JSS 1 B')), /5,000/);
+  assert.equal(preview(Array(25000).fill('JSS 1 B')).length, 25000);
+  assert.throws(() => preview(Array(25001).fill('JSS 1 B')), /25,000/);
 });

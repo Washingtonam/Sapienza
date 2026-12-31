@@ -18,7 +18,7 @@ const workflows: SpreadsheetWorkflow[] = [
   {
     key: 'students',
     title: 'Student enrollment',
-    description: 'Choose a session to download one workbook for all classes. Up to 5,000 students. Existing login codes update profiles only.',
+    description: 'Choose a session to download one workbook for all classes. Up to 25,000 students. Existing login codes update profiles only.',
     format: 'Excel workbook or CSV',
     permissions: ['academics:enroll'],
     href: '/admin/students?action=spreadsheet',
@@ -27,7 +27,7 @@ const workflows: SpreadsheetWorkflow[] = [
   {
     key: 'staff',
     title: 'Staff accounts',
-    description: 'Up to 100 new staff accounts per file. Check roles, email addresses and hire dates before creating accounts.',
+    description: 'Up to 25,000 new staff accounts per file. Check roles, email addresses and hire dates before creating accounts.',
     format: 'Excel workbook or CSV',
     permissions: ['users:manage', 'users:read'],
     href: '/admin/users#staff-import',

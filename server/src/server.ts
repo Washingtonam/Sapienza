@@ -1,3 +1,4 @@
+import {startImports} from './routes/imports.js';
 import { startDirectory, refreshDirectory } from './services/directory.js';
 import { schools, withSchool } from './config/school.js';
 import { app } from './app.js';
@@ -25,6 +26,7 @@ async function runClockOut() {
 }
 setInterval(runClockOut, 60_000).unref();
 runClockOut();
+startImports();
 app.listen(env.PORT, () =>
   console.log(`Marthington SMS API listening on port ${env.PORT}`),
 );

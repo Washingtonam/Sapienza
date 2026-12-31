@@ -189,7 +189,8 @@ router.get('/staff', requirePermission('users:read'), async (request: Authentica
   } catch (error) { next(error); }
 });
 
-router.post('/users/staff', requirePermission('users:manage'), async (request: AuthenticatedRequest, response, next) => {
+router.post('/users/staff', requirePermission('users:manage'), createRosterStaff);
+export async function createRosterStaff(request: AuthenticatedRequest, response: import('express').Response, next: import('express').NextFunction) {
   let userId: string | undefined;
   try {
     const input = z.object({
@@ -208,10 +209,8 @@ router.post('/users/staff', requirePermission('users:manage'), async (request: A
       response.status(503).json({ error: 'NIN storage is unavailable until STAFF_NIN_ENCRYPTION_KEY is configured' });
       return;
     }
-    const [existing, role] = await Promise.all([
-      User.findOne({ email: input.email.toLowerCase() }).select('_id'),
-      Role.findOne({ name: input.roleName }).select('_id')
-    ]);
+    const existing = await User.findOne({ email: input.email.toLowerCase() }).select('_id');
+    const role = await Role.findOne({ name: input.roleName }).select('_id');
     if (existing) { response.status(409).json({ error: 'An account with that email already exists' }); return; }
     if (!role) { response.status(500).json({ error: 'Staff role is not configured' }); return; }
     const savedSettings = await SchoolSettings.findOne({ status: 'published' }).lean();
@@ -266,9 +265,10 @@ router.post('/users/staff', requirePermission('users:manage'), async (request: A
     }
     next(error);
   }
-});
+}
 
-router.post('/users/parents', requirePermission('users:manage'), async (request: AuthenticatedRequest, response, next) => {
+router.post('/users/parents', requirePermission('users:manage'), createRosterParent);
+export async function createRosterParent(request: AuthenticatedRequest, response: import('express').Response, next: import('express').NextFunction) {
   let userId: string | undefined;
   try {
     const input = z.object({
@@ -277,10 +277,8 @@ router.post('/users/parents', requirePermission('users:manage'), async (request:
       email: z.string().email(),
       password: z.string().min(8)
     }).parse(request.body);
-    const [existing, role] = await Promise.all([
-      User.findOne({ email: input.email.toLowerCase() }).select('_id'),
-      Role.findOne({ name: 'parent' }).select('_id')
-    ]);
+    const existing = await User.findOne({ email: input.email.toLowerCase() }).select('_id');
+    const role = await Role.findOne({ name: 'parent' }).select('_id');
     if (existing) { response.status(409).json({ error: 'An account with that email already exists' }); return; }
     if (!role) { response.status(500).json({ error: 'Parent role is not configured' }); return; }
     const user = await User.create({
@@ -298,7 +296,7 @@ router.post('/users/parents', requirePermission('users:manage'), async (request:
     if (userId) await User.findByIdAndDelete(userId);
     next(error);
   }
-});
+}
 
 router.patch('/users/:id/password', requirePermission('users:manage'), async (request: AuthenticatedRequest, response, next) => {
   try {

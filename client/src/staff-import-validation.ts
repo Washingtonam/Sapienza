@@ -27,7 +27,7 @@ export function buildStaffImportPreview(headers: string[], rows: string[][], row
   const missingHeaders = requiredHeaders.filter((header) => !headers.includes(header));
   if (missingHeaders.length) throw new Error(`Missing required roster columns: ${missingHeaders.join(', ')}`);
   if (!rows.length) throw new Error('The roster workbook has no staff rows');
-  if (rows.length > 100) throw new Error('Import up to 100 staff members at a time');
+  if (rows.length > 25000) throw new Error('Import up to 25,000 staff members at a time');
 
   const records = rows.map((values) => Object.fromEntries(headers.map((header, column) => [header, (values[column] ?? '').trim()])));
   const emailCounts = new Map<string, number>();

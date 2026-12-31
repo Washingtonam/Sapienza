@@ -232,7 +232,7 @@ export async function downloadRosterWorkbook(kind: RosterTemplateKind, scope?: {
     list.getColumn(2).hidden = true;
     scope.names.forEach(name => list.addRow([name]));
     workbook.definedNames.add('Classes!$A$2:$A$' + (scope.names.length + 1), 'SchoolClasses');
-    for (let i=7; i<=5006; i++) {
+    for (let i=7; i<=25006; i++) {
       roster.getCell(i,1).dataValidation = {
         type:'list', formulae:['SchoolClasses'], allowBlank:true,
         showErrorMessage:true, error:'Choose a class from the list.'

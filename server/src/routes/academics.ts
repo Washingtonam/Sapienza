@@ -579,7 +579,8 @@ router.post('/students/check-codes', requirePermission('academics:enroll'), asyn
   } catch (error) { next(error); }
 });
 
-router.patch('/students/by-login-code/:loginCode', requirePermission('academics:enroll'), async (request: AuthenticatedRequest, response, next) => {
+router.patch('/students/by-login-code/:loginCode', requirePermission('academics:enroll'), updateRosterStudent);
+export async function updateRosterStudent(request: AuthenticatedRequest, response: import('express').Response, next: import('express').NextFunction) {
   try {
     const loginCode = request.params.loginCode;
     if (typeof loginCode !== 'string' || !loginCode.trim()) {
@@ -615,7 +616,8 @@ router.patch('/students/by-login-code/:loginCode', requirePermission('academics:
     if (input.dateOfBirth !== undefined) student.dateOfBirth = input.dateOfBirth ?? undefined;
     if (input.gender !== undefined) student.gender = input.gender ?? undefined;
     if (input.address !== undefined) student.address = input.address;
-    await Promise.all([user.save(), student.save()]);
+    await user.save();
+    await student.save();
 
     if (input.guardian && guardianAccount && 'accountId' in guardianAccount) {
       const relationship = await linkPrimaryGuardian(student.id, guardianAccount.accountId, input.guardian);
@@ -663,7 +665,7 @@ router.patch('/students/by-login-code/:loginCode', requirePermission('academics:
       } : {})
     });
   } catch (error) { next(error); }
-});
+}
 
 router.patch('/students/:id/password', requirePermission('academics:manage'), async (request: AuthenticatedRequest, response, next) => {
   try {
@@ -710,7 +712,8 @@ router.get('/enrollments', requirePermission('academics:enroll'), async (request
   } catch (error) { next(error); }
 });
 
-router.post('/enrollments', requirePermission('academics:enroll'), async (request: AuthenticatedRequest, response, next) => {
+router.post('/enrollments', requirePermission('academics:enroll'), createRosterStudent);
+export async function createRosterStudent(request: AuthenticatedRequest, response: import('express').Response, next: import('express').NextFunction) {
   let createdUserId: string | undefined;
   let createdStudentId: string | undefined;
   let createdEnrollmentId: string | undefined;
@@ -718,12 +721,10 @@ router.post('/enrollments', requirePermission('academics:enroll'), async (reques
   let createdGuardianRelationshipId: string | undefined;
   try {
     const input = enrollmentInput.parse(request.body);
-    const [schoolClass, term, schoolYear, studentRole] = await Promise.all([
-      SchoolClass.findById(input.classId).select('_id schoolYearId classTeacherId'),
-      Term.findById(input.termId).select('_id schoolYearId'),
-      SchoolYear.findById(input.schoolYearId).select('_id'),
-      Role.findOne({ name: 'student' }).select('_id')
-    ]);
+    const schoolClass = await SchoolClass.findById(input.classId).select('_id schoolYearId classTeacherId');
+    const term = await Term.findById(input.termId).select('_id schoolYearId');
+    const schoolYear = await SchoolYear.findById(input.schoolYearId).select('_id');
+    const studentRole = await Role.findOne({ name: 'student' }).select('_id');
     if (!schoolClass || !schoolYear || String(schoolClass.schoolYearId) !== input.schoolYearId) { response.status(400).json({ error: 'Select a class in the chosen school year' }); return; }
     if (!term || String(term.schoolYearId) !== input.schoolYearId) { response.status(400).json({ error: 'Select a term in the chosen school year' }); return; }
     if (!studentRole) { response.status(500).json({ error: 'Student role is not configured' }); return; }
@@ -827,7 +828,7 @@ router.post('/enrollments', requirePermission('academics:enroll'), async (reques
     if (createdUserId) await User.findByIdAndDelete(createdUserId);
     next(error);
   }
-});
+}
 
 router.post('/enrollments/returning', requirePermission('academics:enroll'), async (request: AuthenticatedRequest, response, next) => {
   let enrollmentId: string | undefined;

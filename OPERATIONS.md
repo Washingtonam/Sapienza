@@ -256,11 +256,13 @@ Select Onboarding beside an active school and refresh progress to follow up. Adm
 
 ### Phase 5B student and staff imports
 
-Open Administration → Spreadsheet Center or use the roster links in School setup. Use one CSV or Excel Roster sheet per batch. The student limit is 250 rows and the staff limit is 100. Keep the template headings and use YYYY-MM-DD for date text.
+Open Administration → Spreadsheet Center or use School setup. Each student, staff or parent workbook accepts up to 25,000 rows. Use the Roster sheet or a CSV with the same headings and YYYY-MM-DD dates.
 
-Choose the session, class and term before uploading students. Blank login codes create new accounts and may generate invoices. A supplied code updates an accessible existing profile without changing class or term. Use returning enrolment to enrol an existing student. Matching names in the selected register or file prompt review. A warning does not prevent creation. Verify the intended person and login code before confirming.
+For students, select one session and term. Choose Class Name for each new student using the school workbook, or use Single class for older files. Blank codes create accounts and can generate invoices. An existing login code updates an accessible profile without changing its class or term. Use returning enrolment for existing students.
 
-Download checks to see original row numbers and issues. The flagged filter changes only the preview. Confirming submits every valid row individually. Stay on the page until processing finishes and store credential downloads privately. Download the row report before navigating away. Check the register for any uncertain saves before retrying. Correct only the rows needing work, since reloading successful blank-code rows could create duplicates. Staff imports create accounts and skip existing emails.
+Review warnings and download checks before confirming. The preview filter does not affect submission. Valid rows upload in groups of up to 500. Keep the page open until upload is acknowledged. To recover an interrupted upload, select the same file and settings from the same account. The server processes each row in its own MongoDB transaction and sends a completion notification. A replica set or sharded cluster is required. Processing pauses while the API service sleeps. An interrupted worker lease expires in two minutes.
+
+Open Student Enrollment or Users & Roles with the uploading account. Download the private credentials and report within seven days of upload. Keep JWT_SECRET stable during this period because the encryption key depends on it. History shows the most recent 50 jobs per account and roster type. Resume or retry only unfinished rows. For data errors, correct and submit only the affected rows. Identical new student payloads are blocked during retention. Changed data can still create a duplicate, so check the register before resubmitting.
 
 ### Phase 5C — Academic rollover
 

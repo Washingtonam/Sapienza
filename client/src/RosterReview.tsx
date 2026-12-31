@@ -88,7 +88,7 @@ export function ReviewTools({
     return (
       <div className="roster-check" role="status">
         <progress max={valid} value={progress} /> {progress} of {valid}{' '}
-        processed. Keep this page open.
+        uploaded. Keep this page open until the upload finishes.
       </div>
     );
   if (!problems.length) return null;

@@ -39,7 +39,7 @@ describe('staff roster import validation', () => {
   it('rejects missing required columns and oversized batches', () => {
     expect(() => buildStaffImportPreview(['firstname'], [['Ada']], [2], []))
       .toThrow('Missing required roster columns');
-    expect(() => buildStaffImportPreview(headers, Array.from({ length: 101 }, () => ['A', 'B', 'a@b.c', 'teacher', 'Teacher', '']), [], []))
-      .toThrow('Import up to 100 staff members at a time');
+    expect(() => buildStaffImportPreview(headers, Array.from({ length: 25001 }, () => ['A', 'B', 'a@b.c', 'teacher', 'Teacher', '']), [], []))
+      .toThrow('Import up to 25,000 staff members at a time');
   });
 });

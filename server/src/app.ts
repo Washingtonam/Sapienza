@@ -1,3 +1,4 @@
+import rosterImports from './routes/imports.js';
 import branding from './routes/branding.js';
 import setupRoutes from './routes/setup.js';
 import { refreshDirectory } from './services/directory.js';
@@ -32,6 +33,7 @@ app.get('/health', (_request, response) => response.json({ status: 'ok' }));
 app.use('/api', (_req, _res, next) => { void refreshDirectory().then(() => next(), next); });
 app.use('/api/platform', platformRoutes);
 app.use('/api', schoolScope);
+app.use('/api/imports',rosterImports);
 app.use('/api/branding',branding);
 app.use('/api/auth', authRoutes);
 app.use('/api/admin/data-management',dataManagement);
