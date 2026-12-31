@@ -8,6 +8,7 @@ export async function reprice(
   session: ClientSession,
   revision: number,
   terms: { feeKobo: number; frequency: 'term' | 'session' },
+  missingOnly?: Set<string>,
 ) {
   const { frequency, feeKobo } = terms;
   const result = { updated: 0, review: 0 };
@@ -25,6 +26,7 @@ export async function reprice(
     .lean();
   const byId = new Map(schedules.map((s) => [String(s._id), s]));
   const bills = await Invoice.find({
+    ...(missingOnly?{_id:{$in:[...missingOnly]},technologyFee:{$not:{$gt:0}}}:{}),
     feeStructureId: { $in: schedules.map((s) => s._id) },
     approvalStatus: { $ne: 'rejected' },
   })

@@ -183,7 +183,7 @@ async function handle(
       const gaps=await technologyBalances();
       const unbilled=gaps?gaps.rows.length*Math.round(gaps.policy.amount*100):0;
       res.json({
-        unbilled, missingCount:gaps?.rows.length??0, studentPending:report.billed-report.fee+unbilled,
+        collected:report.fee, schoolShare:report.school, unbilled, missingCount:gaps?.rows.length??0, studentPending:report.billed-report.fee+unbilled,
         revision: version,
         bank: bank?.bank,
         bankRevision: bank?.revision,

@@ -818,7 +818,7 @@ export function reviewOfflinePayment(paymentId: string, status: 'approved' | 're
 }
 
 export function myInvoices() {
-  return request<{ invoices: StudentInvoice[];pendingTechnology?:number }>('/finance/my-invoices');
+  return request<{ invoices: StudentInvoice[];pendingByInvoice?:Record<string,number>;pendingTechnology?:number }>('/finance/my-invoices');
 }
 
 export function initializeInvoicePayment(invoiceId: string, amount?: number) {

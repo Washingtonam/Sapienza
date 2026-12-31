@@ -12,7 +12,7 @@ type Entry = {
   reviewed?: string;
 };
 type Report = {
-  studentPending:number;missingCount:number;unbilled:number;
+  collected?:number;schoolShare?:number;studentPending:number;missingCount:number;unbilled:number;
   revision: number;
   bank?: { bank: string; number: string; name: string };
   bankRevision?: number;
@@ -167,9 +167,16 @@ export function Remittances({ owner, expanded = false }: { owner?: Owner; expand
           {notice}
           {report && (
             <>
+              <h3>Student technology fees</h3>
+              <div className="remit-totals">
+                <div>Outstanding from students<strong>{money(report.studentPending??0)}</strong></div>
+                <div>Collected<strong>{money(report.collected??report.earned+(report.schoolShare??0))}</strong></div>
+                <div>School commission<strong>{money(report.schoolShare??0)}</strong></div>
+              </div>
+              <h3>School remittances</h3>
               <div className="remit-totals">
                 <div>
-                  Outstanding<strong>{money(report.outstanding)}</strong>
+                  Owed to Marthington<strong>{money(report.outstanding)}</strong>
                 </div>
                 <div>
                   Awaiting review<strong>{money(report.pending)}</strong>
@@ -184,9 +191,9 @@ export function Remittances({ owner, expanded = false }: { owner?: Owner; expand
                 the outstanding balance.
               </p>
               {report.studentPending>0&&<div className="bursar-context-note">
-                <strong>Pending from students · {money(report.studentPending)}</strong>
-                <p>These unpaid technology fees are separate from the amount the school owes Marthington. Only confirmed collections count towards remittance.</p>
-                {report.missingCount>0&&<p>{money(report.unbilled)} of this total still needs separate invoices for {report.missingCount} student charges in the active session. {!owner&&<a href="/admin/finance/invoices">Review pending fees</a>}</p>}
+
+                <p>Unpaid student fees are separate from the amount the school owes Marthington. Only confirmed collections count towards remittance.</p>
+                {report.missingCount>0&&<p>{money(report.unbilled)} is pending on {report.missingCount} existing invoices. {!owner&&<a href="/admin/finance/invoices">Review pending fees</a>}</p>}
               </div>}
               {report.credit > 0 && (
                 <p>

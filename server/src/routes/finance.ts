@@ -1,6 +1,6 @@
 import { changeFees } from './fee-changes.js';
 import {technologyBalances} from '../services/technology-balances.js';
-import {issueTechnologyBalances} from './technology-balances.js';
+import {applyTechnologyBalances,issueTechnologyBalances} from './technology-balances.js';
 import {quickReceipt} from './quick-receipt.js';
 import {createFeePlan} from './fee-planner.js';
 import { paymentAlert } from '../services/school-alerts.js';
@@ -259,6 +259,7 @@ router.post('/fee-structures', authenticate, requirePermission('finance:manage')
   } catch (error) { next(error); }
 });
 
+router.post('/technology-balances/apply',authenticate,requirePermission('finance:manage'),requirePermission('finance:invoice:approve'),applyTechnologyBalances);
 router.post('/technology-balances',authenticate,requirePermission('finance:manage'),requirePermission('finance:invoice:approve'),issueTechnologyBalances);
 
 router.get('/invoices', authenticate, requirePermission(['finance:read', 'finance:manage']), async (request, response, next) => {
@@ -303,6 +304,7 @@ router.get('/my-invoices', authenticate, async (request: AuthenticatedRequest, r
     const accessible=await accessibleStudentIds(request.user!.id);
     const pending=accessible.length?await technologyBalances(accessible.map(String)):undefined;
     response.json({
+      pendingByInvoice:pending?Object.fromEntries(pending.rows.map(r=>[r.invoiceId,pending.policy.amount])):{},
       pendingTechnology:pending?pending.rows.length*pending.policy.amount:0,
       invoices: await Invoice.find({
         studentId: { $in: accessible },

@@ -308,7 +308,7 @@ export function BursarFinancePage({ direct, view, canManageFinance, canCreateInv
         })}</select></label>
         <label>Find student<input type="search" value={find} placeholder="Name or admission number" onChange={e=>{search(e.target.value);setOfflineInvoiceId('');setFeeStructureId('');more(40)}}/></label>
       </div>
-      {gaps&&<TechnologyPending policy={gaps} rows={missingRows} fees={feeMap} canIssue={canManageFinance&&canApproveInvoices&&!localStorage.getItem('sapienza.officeMode')} refresh={()=>loadData(true)}/>}
+      {gaps&&<TechnologyPending policy={gaps} rows={missingRows} canIssue={canManageFinance&&canApproveInvoices&&!localStorage.getItem('sapienza.officeMode')} refresh={()=>loadData(true)}/>}
       {unbilled.length>0&&<details className="fd-recovery"><summary>{unbilled.length} enrolled without a pending or approved invoice</summary>
         {unbilled.map(e=><p key={e._id}>{e.studentId.userId.firstName} {e.studentId.userId.lastName} · {e.studentId.admissionNumber}</p>)}
       </details>}
@@ -390,7 +390,7 @@ export function BursarFinancePage({ direct, view, canManageFinance, canCreateInv
           navigate({pathname:location.pathname,search:query.toString()},{replace:true});void loadData(true);
         }}/>}
         {!canApprovePayments && visiblePayments.some((payment) => payment.approvalStatus === 'pending') && <p className="bursar-context-note" role="status">There are offline payments awaiting review. Approving or rejecting them requires finance payment approval access.</p>}
-        <PaymentTable invoiceMap={invoiceMap} fees={feeMap} payments={visiblePayments.slice(0,paymentLimit)} onReview={canApprovePayments ? (paymentId, status) => void reviewPayment(paymentId, status) : undefined} />
+        <PaymentTable missing={missing} amount={gaps?.amount??0} invoiceMap={invoiceMap} fees={feeMap} payments={visiblePayments.slice(0,paymentLimit)} onReview={canApprovePayments ? (paymentId, status) => void reviewPayment(paymentId, status) : undefined} />
         {visiblePayments.length>paymentLimit&&<button onClick={()=>more(paymentLimit+40)}>Show more payments</button>}
       </>}
     </>}
@@ -398,6 +398,14 @@ export function BursarFinancePage({ direct, view, canManageFinance, canCreateInv
   </section>;
 }
 
-function PaymentTable({ invoiceMap,fees,payments, onReview }: { invoiceMap:Map<string,FinanceInvoice>;fees:Map<string,FeeStructureRecord>;payments: PaymentTransaction[]; onReview?: (paymentId: string, status: 'approved' | 'rejected') => void }) {
-  return <div className="bursar-table-wrap"><table className="bursar-table payment-table"><thead><tr><th>Transaction</th><th>Student</th><th>Class</th><th>Fee / invoice</th><th>Provider</th><th>Amount</th><th>Recorded</th><th>Status</th>{onReview && <th>Review</th>}</tr></thead><tbody>{payments.map((payment) => <tr key={payment._id}><td><strong>{payment.transactionReference}</strong><small>{payment.paidAt ? `Confirmed ${new Date(payment.paidAt).toLocaleString()}` : `Created ${new Date(payment.createdAt).toLocaleString()}`}</small></td><td>{payment.studentId ? <><strong>{payment.studentId.userId.firstName} {payment.studentId.userId.lastName}</strong><small>{payment.studentId.admissionNumber}</small></> : 'Student record unavailable'}</td><td>{fees.get(invoiceMap.get(payment.invoiceId?._id||'')?.feeStructureId?._id||'')?.classId?.name||payment.studentId?.classId?.name||'—'}</td><td>{payment.invoiceId?.feeStructureId?.name ?? 'Invoice unavailable'}{payment.invoiceId && <small>{payment.invoiceId.status} · balance {money(payment.invoiceId.balance)}</small>}</td><td>{payment.provider}</td><td>{money(payment.amount)}</td><td>{new Date(payment.createdAt).toLocaleDateString()}</td><td><span className={`invoice-status status-${payment.status}`}>{payment.approvalStatus === 'pending' ? 'awaiting approval' : payment.status}</span></td>{onReview && <td>{payment.approvalStatus === 'pending' && <div className="invoice-actions"><button type="button" onClick={() => onReview(payment._id, 'approved')}>Approve</button><button type="button" onClick={() => onReview(payment._id, 'rejected')}>Reject</button></div>}</td>}</tr>)}</tbody></table>{payments.length === 0 && <p className="muted">No payment transactions have been recorded.</p>}</div>;
+function PaymentTable({missing,amount,invoiceMap,fees,payments,onReview}: {missing:Set<string>;amount:number;invoiceMap:Map<string,FinanceInvoice>;fees:Map<string,FeeStructureRecord>;payments: PaymentTransaction[]; onReview?: (paymentId: string, status: 'approved' | 'rejected') => void }) {
+  function balance(payment:PaymentTransaction){
+    const ref=payment.invoiceId;
+    if(!ref)return null;
+    const bill=invoiceMap.get(ref._id);
+    const extra=missing.has(ref._id)?amount:0;
+    const left=(bill?.balance??ref.balance)+extra;
+    return <small>{left>0?'Outstanding '+ngn(left):'Paid in full'}{extra>0?' · Technology fee pending '+ngn(extra):bill?.technologyFee?' · Includes '+ngn(bill.technologyFee)+' technology fee':''}</small>;
+  }
+  return <div className="bursar-table-wrap"><table className="bursar-table payment-table"><thead><tr><th>Transaction</th><th>Student</th><th>Class</th><th>Fee / invoice</th><th>Provider</th><th>Amount</th><th>Recorded</th><th>Status</th>{onReview && <th>Review</th>}</tr></thead><tbody>{payments.map((payment) => <tr key={payment._id}><td><strong>{payment.transactionReference}</strong><small>{payment.paidAt ? `Confirmed ${new Date(payment.paidAt).toLocaleString()}` : `Created ${new Date(payment.createdAt).toLocaleString()}`}</small></td><td>{payment.studentId ? <><strong>{payment.studentId.userId.firstName} {payment.studentId.userId.lastName}</strong><small>{payment.studentId.admissionNumber}</small></> : 'Student record unavailable'}</td><td>{fees.get(invoiceMap.get(payment.invoiceId?._id||'')?.feeStructureId?._id||'')?.classId?.name||payment.studentId?.classId?.name||'—'}</td><td>{payment.invoiceId?.feeStructureId?.name ?? 'Invoice unavailable'}{balance(payment)}</td><td>{payment.provider}</td><td>{money(payment.amount)}</td><td>{new Date(payment.createdAt).toLocaleDateString()}</td><td><span className={`invoice-status status-${payment.status}`}>{payment.approvalStatus === 'pending' ? 'awaiting approval' : payment.status}</span></td>{onReview && <td>{payment.approvalStatus === 'pending' && <div className="invoice-actions"><button type="button" onClick={() => onReview(payment._id, 'approved')}>Approve</button><button type="button" onClick={() => onReview(payment._id, 'rejected')}>Reject</button></div>}</td>}</tr>)}</tbody></table>{payments.length === 0 && <p className="muted">No payment transactions have been recorded.</p>}</div>;
 }

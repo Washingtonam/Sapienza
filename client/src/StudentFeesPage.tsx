@@ -39,6 +39,7 @@ function loadPaystackScript() {
 }
 
 export function StudentFeesPage() {
+  const [pendingByInvoice,pendingFor]=useState<Record<string,number>>({});
   const [pendingTech,setPendingTech]=useState(0);
   const [invoices, setInvoices] = useState<StudentInvoice[]>([]);
   const [schoolSettings, setSchoolSettings] = useState<SchoolSettings | null>(null);
@@ -54,6 +55,7 @@ export function StudentFeesPage() {
     try {
       const [result, settingsData] = await Promise.all([myInvoices(), currentSchoolSettings()]);
       setInvoices(result.invoices);
+      pendingFor(result.pendingByInvoice??{});
       setPendingTech(result.pendingTechnology??0);
       setSchoolSettings(settingsData.settings);
     } catch (loadError) {
@@ -133,14 +135,14 @@ export function StudentFeesPage() {
     {error && <p className="form-error" role="alert">{error}</p>}
     {notice && <p className="bursar-notice" role="status">{notice}</p>}
     {schoolSettings?.bankName && schoolSettings.bankAccountName && schoolSettings.bankAccountNumber && <aside className="fees-bank-details"><strong>School bank transfer details</strong><span>{schoolSettings.bankName}</span><span>{schoolSettings.bankAccountName}</span><span>{schoolSettings.bankAccountNumber}</span></aside>}
-    {pendingTech>0&&<p className="bursar-context-note"><strong>Technology fee pending · ₦{money(pendingTech)}</strong> · Included in your outstanding balance. The school will issue a separate invoice. Your previous payments remain credited.</p>}
+    {pendingTech>0&&<p className="bursar-context-note"><strong>Technology fee pending · ₦{money(pendingTech)}</strong> · Included in your outstanding balance. The school needs to apply this fee to your existing invoice before you can pay it. Your previous payments remain credited.</p>}
     <FeeNotice invoices={invoices}/>
     <div className="bursar-summary">
       <div><small>OUTSTANDING</small><strong>{money(totalOutstanding)}</strong></div>
       <div><small>INVOICES</small><strong>{invoices.length}</strong></div>
       <div><small>STATUS</small><strong>{totalOutstanding>0 ? 'Pending' : 'Up to date'}</strong></div>
     </div>
-    {loading ? <p className="muted" aria-live="polite">Loading your fees...</p> : <div className="bursar-table-wrap"><table className="bursar-table"><thead><tr><th>Fee structure</th><th>Due date</th><th>Amount</th><th>Paid</th><th>Balance</th><th>Status</th><th>Action</th></tr></thead><tbody>{invoices.map((invoice) => <tr key={invoice._id}><td><strong>{invoice.feeStructureId?.name ?? 'School fee'}</strong></td><td>{feeDate(invoice.dueDate)}</td><td>{money(invoice.amount)}{invoice.technologyFee ? <small style={{display:'block'}}>Includes ₦{money(invoice.technologyFee)} technology fee</small> : null}</td><td>{money(invoice.amountPaid)}</td><td>{money(invoice.balance)}</td><td><span className={`invoice-status status-${invoice.status}`}>{invoice.status}</span></td><td><div className="invoice-actions">{invoice.balance > 0 && <button type="button" className="primary" disabled={processingId === invoice._id} onClick={() => void handlePayment(invoice)}>{processingId === invoice._id ? 'Processing...' : 'Pay now'}</button>}<button type="button" onClick={() => setPrintInvoice({ invoiceNumber: invoice._id, studentName: 'Student account', feeName: invoice.feeStructureId?.name ?? 'School fee', dueDate: invoice.dueDate, technologyFee: invoice.technologyFee, amount: invoice.amount, amountPaid: invoice.amountPaid, balance: invoice.balance })}>Print / Save PDF</button></div></td></tr>)}</tbody></table>{invoices.length === 0 && <p className="muted">No tuition invoices have been assigned to you yet.</p>}</div>}
+    {loading ? <p className="muted" aria-live="polite">Loading your fees...</p> : <div className="bursar-table-wrap"><table className="bursar-table"><thead><tr><th>Fee structure</th><th>Due date</th><th>Amount</th><th>Paid</th><th>Balance</th><th>Status</th><th>Action</th></tr></thead><tbody>{invoices.map((invoice) => <tr key={invoice._id}><td><strong>{invoice.feeStructureId?.name ?? 'School fee'}</strong></td><td>{feeDate(invoice.dueDate)}</td><td>{money(invoice.amount+(pendingByInvoice[invoice._id]??0))}{invoice.technologyFee ? <small style={{display:'block'}}>Includes ₦{money(invoice.technologyFee)} technology fee</small> : null}</td><td>{money(invoice.amountPaid)}</td><td>{money(invoice.balance+(pendingByInvoice[invoice._id]??0))}</td><td>{pendingByInvoice[invoice._id]?<strong>Technology fee pending</strong>:<span className={`invoice-status status-${invoice.status}`}>{invoice.status}</span>}</td><td><div className="invoice-actions">{invoice.balance > 0 && <button type="button" className="primary" disabled={processingId === invoice._id} onClick={() => void handlePayment(invoice)}>{processingId === invoice._id ? 'Processing...' : 'Pay now'}</button>}<button type="button" disabled={!!pendingByInvoice[invoice._id]} onClick={() => setPrintInvoice({ invoiceNumber: invoice._id, studentName: 'Student account', feeName: invoice.feeStructureId?.name ?? 'School fee', dueDate: invoice.dueDate, technologyFee: invoice.technologyFee, amount: invoice.amount, amountPaid: invoice.amountPaid, balance: invoice.balance })}>Print / Save PDF</button></div></td></tr>)}</tbody></table>{invoices.length === 0 && <p className="muted">No tuition invoices have been assigned to you yet.</p>}</div>}
     {printInvoice && schoolSettings && <InvoicePrintDocument invoice={printInvoice} settings={schoolSettings} />}
   </section>;
 }

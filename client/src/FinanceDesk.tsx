@@ -142,12 +142,12 @@ export function InvoiceDesk({
                 </small>
               </div>
               <div>
-                <strong>{ngn(i.balance)} left on invoice</strong>
+                <strong>{ngn(i.balance+(missing.has(i._id)?amount:0))} outstanding</strong>
                 {missing.has(i._id) && (
-                  <small>Separate technology fee pending · {ngn(amount)}</small>
+                  <small>Technology fee pending · {ngn(amount)}</small>
                 )}
                 <small>
-                  {ngn(i.amountPaid)} paid of {ngn(i.amount)}
+                  {ngn(i.amountPaid)} paid of {ngn(i.amount+(missing.has(i._id)?amount:0))}
                 </small>
                 {!!i.technologyFee && (
                   <small>Includes {ngn(i.technologyFee)} technology fee</small>
@@ -213,7 +213,7 @@ export function InvoiceDesk({
                     </button>
                   </>
                 )}
-                {approved && (
+                {approved && !missing.has(i._id) && (
                   <button onClick={() => print(i)}>Print / Save PDF</button>
                 )}
               </div>

@@ -7,15 +7,17 @@ import { activeFee } from './technology-fee.js';
 export async function technologyBalances(studentIds?: string[]) {
   const policy = await activeFee();
   if (!policy) return;
-  const year = await SchoolYear.findOne({ status: 'active' })
+  const years = await SchoolYear.find({
+    status: { $in: ['active', 'planned'] },
+  })
     .select('_id')
     .lean();
-  if (!year) return;
+  if (!years.length) return;
   const structures = await FeeStructure.find({
-    schoolYearId: year._id,
+    schoolYearId: { $in: years.map((y) => y._id) },
     termId: { $ne: null },
   })
-    .select('classId termId name items technologyOnly')
+    .select('schoolYearId classId termId name items technologyOnly')
     .lean();
   const schedules = new Map(structures.map((s) => [String(s._id), s]));
   const bills = await Invoice.find({
@@ -31,14 +33,20 @@ export async function technologyBalances(studentIds?: string[]) {
   const covered = new Set<string>();
   const candidates = new Map<
     string,
-    { invoiceId: string; studentId: string; classId: string; termId: string }
+    {
+      year: string;
+      invoiceId: string;
+      studentId: string;
+      classId: string;
+      termId: string;
+    }
   >();
   for (const bill of bills) {
     const s = schedules.get(String(bill.feeStructureId))!;
     const studentId = String(bill.studentId),
       termId = String(s.termId);
-    const key =
-      policy.frequency === 'session' ? studentId : studentId + ':' + termId;
+    const prefix = studentId + ':' + s.schoolYearId;
+    const key = policy.frequency === 'session' ? prefix : prefix + ':' + termId;
     // A pending allocation already reserves the fee. Do not bill a manual
     // technology line twice, even on invoices predating the platform policy.
     if (
@@ -48,12 +56,13 @@ export async function technologyBalances(studentIds?: string[]) {
         /^technology\s*fees?$/i.test(n.trim()),
       )
     ) {
-      covered.add(bill.billingFrequency === 'session' ? studentId : key);
+      covered.add(bill.billingFrequency === 'session' ? prefix : key);
     } else if (
       (bill.approvalStatus === 'approved' || !bill.approvalStatus) &&
       !candidates.has(key)
     ) {
       candidates.set(key, {
+        year: String(s.schoolYearId),
         studentId,
         termId,
         classId: String(s.classId),
@@ -62,7 +71,10 @@ export async function technologyBalances(studentIds?: string[]) {
     }
   }
   const uncovered = [...candidates]
-    .filter(([key, row]) => !covered.has(key) && !covered.has(row.studentId))
+    .filter(
+      ([key, row]) =>
+        !covered.has(key) && !covered.has(row.studentId + ':' + row.year),
+    )
     .map(([, row]) => row);
   const active = new Set(
     (
@@ -74,7 +86,7 @@ export async function technologyBalances(studentIds?: string[]) {
   );
   return {
     policy,
-    year: String(year._id),
+
     rows: uncovered.filter((r) => active.has(r.studentId)),
   };
 }

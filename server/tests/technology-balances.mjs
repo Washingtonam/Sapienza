@@ -232,6 +232,66 @@ try {
     await m('FeeStructure').findById(disposable.feeStructureId),
     null,
   );
+  await m('SchoolYear').updateOne({ _id: year.id }, { status: 'planned' });
+  const invoiceIds = [];
+  for (const admissionNumber of ['PAID1', 'PAID2']) {
+    const pupil = await m('Student').create({
+      userId: new mongoose.Types.ObjectId(),
+      admissionNumber,
+      admissionDate: now,
+      classId: group.id,
+    });
+    const row = await m('Invoice').create({
+      studentId: pupil.id,
+      feeStructureId: old.feeStructureId,
+      amount: 50000,
+      amountPaid: 50000,
+      balance: 0,
+      status: 'paid',
+      approvalStatus: 'approved',
+      dueDate: now,
+    });
+    invoiceIds.push(row.id);
+    await m('Payment').create({
+      invoiceId: row.id,
+      studentId: pupil.id,
+      amount: 50000,
+      provider: 'cash',
+      approvalStatus: 'approved',
+      status: 'successful',
+      paidAt: now,
+      transactionReference: randomUUID(),
+    });
+  }
+  const apply = '/technology-balances/apply';
+  const batch = { invoiceIds, revision: 7, amount: 6000 };
+  assert.equal((await report()).unbilled, 1200000);
+  await post(apply, { ...batch, amount: 100 }).expect(409);
+  await post(apply, batch).expect(200);
+  await post(apply, batch).expect(409);
+  for (const id of invoiceIds) {
+    const row = await m('Invoice').findById(id);
+    assert.deepEqual(
+      [row.amount, row.amountPaid, row.balance, row.status],
+      [56000, 50000, 6000, 'partial'],
+    );
+  }
+  assert.equal((await report()).unbilled, 0);
+  assert.equal((await report()).earned, 480000);
+  assert.equal((await report()).studentPending, 1800000);
+  await post('/payments/confirm', {
+    invoiceId: invoiceIds[0],
+    amount: 6000,
+    expectedBalance: 6000,
+    key: randomUUID(),
+    provider: 'cash',
+    approveInvoice: false,
+  }).expect(201);
+  assert.equal((await report()).studentPending, 1200000);
+  assert.equal((await report()).earned, 960000);
+  console.log(
+    'PASS two paid invoices, pending fee, idempotency and remittance after collection',
+  );
   console.log('PASS fee edits, stale preview, protected payments and deletion');
   console.log(
     'PASS technology balances, agreement scope, invoice preservation and remittance',

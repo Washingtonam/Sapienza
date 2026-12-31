@@ -1,3 +1,4 @@
+import { reprice } from '../services/reprice.js';
 import type { Response, NextFunction } from 'express';
 import { z } from 'zod';
 import type { AuthenticatedRequest } from '../types/auth.js';
@@ -43,7 +44,7 @@ export async function issueTechnologyBalances(
         snapshot.policy.amount !== request.amount
       )
         return 0;
-      const { policy, year } = snapshot;
+      const { policy } = snapshot;
       const ids = new Set(request.invoiceIds);
       const rows = snapshot.rows.filter(
         (r) =>
@@ -52,6 +53,7 @@ export async function issueTechnologyBalances(
           ids.has(r.invoiceId),
       );
       if (rows.length !== request.invoiceIds.length) return 0;
+      const year = rows[0].year;
       const planKey = [
         'technology',
         year,
@@ -122,23 +124,80 @@ export async function issueTechnologyBalances(
       return invoices.length;
     });
     if (!count) {
-      res
-        .status(409)
-        .json({
-          error:
-            'The agreement or student balances changed. Refresh and review before issuing.',
-        });
+      res.status(409).json({
+        error:
+          'The agreement or student balances changed. Refresh and review before issuing.',
+      });
       return;
     }
     res.status(201).json({ count });
   } catch (e) {
     if ((e as { code?: number }).code === 11000) {
-      res
-        .status(409)
-        .json({
-          error:
-            'A fee was already billed. Refresh and review the remaining balances.',
-        });
+      res.status(409).json({
+        error:
+          'A fee was already billed. Refresh and review the remaining balances.',
+      });
+      return;
+    }
+    next(e);
+  }
+}
+
+// Correct the original bill without turning a past tuition payment into revenue.
+export async function applyTechnologyBalances(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction,
+) {
+  const parsed = input
+    .pick({ invoiceIds: true, revision: true, amount: true })
+    .safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Review the selected invoices first.' });
+    return;
+  }
+  const stale = new Error(
+    'Balances changed. Refresh and review the remaining invoices.',
+  );
+  try {
+    const count = await schoolConnection().transaction(async (session) => {
+      const ids = new Set(parsed.data.invoiceIds);
+      const snapshot = await technologyBalances();
+      if (
+        !snapshot ||
+        snapshot.policy.revision !== parsed.data.revision ||
+        snapshot.policy.amount !== parsed.data.amount ||
+        snapshot.rows.filter((r) => ids.has(r.invoiceId)).length !==
+          parsed.data.invoiceIds.length
+      )
+        throw stale;
+      const { policy } = snapshot;
+      const result = await reprice(
+        session,
+        policy.revision,
+        {
+          feeKobo: Math.round(policy.amount * 100),
+          frequency: policy.frequency,
+        },
+        ids,
+      );
+      if (result.updated !== ids.size) throw stale;
+      await AuditLog.insertMany(
+        [...ids].map((entityId) => ({
+          actorId: req.user!.id,
+          action: 'invoice.technology_applied',
+          entityType: 'Invoice',
+          entityId,
+          after: policy,
+        })),
+        { session },
+      );
+      return result.updated;
+    });
+    res.json({ count });
+  } catch (e) {
+    if (e === stale || (e as { code?: number }).code === 11000) {
+      res.status(409).json({ error: stale.message });
       return;
     }
     next(e);
