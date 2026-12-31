@@ -1,3 +1,4 @@
+import {feeDate} from './fee-dates';
 import type { SchoolSettings } from './api';
 import './invoice-print.css';
 
@@ -29,7 +30,7 @@ export function InvoicePrintDocument({ invoice, settings }: { invoice: InvoicePr
       {invoice.admissionNumber && <div><dt>Admission number</dt><dd>{invoice.admissionNumber}</dd></div>}
       {invoice.className && <div><dt>Class</dt><dd>{invoice.className}</dd></div>}
       <div><dt>Fee</dt><dd>{invoice.feeName}</dd></div>
-      <div><dt>Due date</dt><dd>{new Date(invoice.dueDate).toLocaleDateString()}</dd></div>
+      <div><dt>Due date</dt><dd>{feeDate(invoice.dueDate)}</dd></div>
     </dl>
     <section className="invoice-print-total">
       {invoice.technologyFee ? <>

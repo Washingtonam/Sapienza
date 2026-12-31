@@ -1,3 +1,4 @@
+import {StudentFeeReminder} from './FeeDates';
 import {TimetableReviews} from './TimetableReviews';
 import {OfficeHelp} from './OfficeHelp';
 import { NoticeBadges } from './NoticeBadges';
@@ -336,6 +337,7 @@ function AuthenticatedLayout({ user, schoolLogo }: { user: SessionUser; schoolLo
         {admin && location.state?.setup && <Link className="guide-return" to="/admin/setup">← Return to school setup</Link>}
         {['/admin','/student','/staff','/bursar','/registrar','/family/welfare'].includes(location.pathname.replace(/\/+$/, '')) && <AcademicReminders key={user.id+location.pathname} />}
         {admin && !user.officeMode && permissions.includes("users:read") && <OfficeHelp userId={user.id} />}
+        {location.pathname.replace(/\/$/,'')==='/student' && !user.officeMode && roles.includes('student') && <StudentFeeReminder key={user.id}/>}
         <Outlet />
       </fieldset>
     </section>

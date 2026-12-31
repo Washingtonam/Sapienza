@@ -1,3 +1,5 @@
+import { DuePicker } from './FeeDates';
+import { deadline, feeDate } from './fee-dates';
 import { useState } from 'react';
 import {
   createFeePlan,
@@ -203,7 +205,9 @@ export function FeePlanner({
       <fieldset disabled={busy}>
         {!review ? (
           <>
-            <h4>1 · Choose classes</h4>
+            <h4>
+              <span className="fp-number">1</span> Choose classes
+            </h4>
             <label>
               Session
               <select value={year} onChange={(e) => switchYear(e.target.value)}>
@@ -258,9 +262,17 @@ export function FeePlanner({
                 ))}
               </div>
             </details>
-            <h4>2 · Select terms and due dates</h4>
+            <h4>
+              <span className="fp-number">2</span> Select terms and due dates
+            </h4>
             {!periods.length && <p>Set up terms for this session first.</p>}
-            <div className="fp-grid">
+            {!!periods.length && (
+              <p>
+                Choose the terms to bill. The default deadline is four weeks
+                after each term starts.
+              </p>
+            )}
+            <div className="due-terms">
               {periods.map((t) => (
                 <div key={t._id}>
                   <button
@@ -268,31 +280,33 @@ export function FeePlanner({
                     onClick={() => {
                       const copy = { ...dates };
                       if (t._id in dates) delete copy[t._id];
-                      else copy[t._id] = '';
+                      else copy[t._id] = deadline(t.startsAt);
                       date(copy);
                     }}
                   >
                     {t.name}
                   </button>
-                  {t._id in dates && (
-                    <label>
-                      Due date
-                      <input
-                        type="date"
-                        aria-label={t.name + ' due date'}
-                        value={dates[t._id]}
-                        onChange={(e) =>
-                          date({ ...dates, [t._id]: e.target.value })
-                        }
-                      />
-                    </label>
+                  {t._id in dates ? (
+                    <DuePicker
+                      term={t}
+                      value={dates[t._id]}
+                      change={(value) => date({ ...dates, [t._id]: value })}
+                    />
+                  ) : (
+                    <small>
+                      {t.startsAt
+                        ? 'Starts ' + feeDate(t.startsAt)
+                        : 'Choose a custom due date'}
+                    </small>
                   )}
                 </div>
               ))}
             </div>
             {active.length > 0 && selected.length > 0 && (
               <>
-                <h4>3 · Set charges per student</h4>
+                <h4>
+                  <span className="fp-number">3</span> Set charges per student
+                </h4>
                 <p>
                   Blank amounts are skipped. Include books, uniforms or shoes
                   only if every student in the chosen classes pays. New
@@ -490,7 +504,7 @@ export function FeePlanner({
                   </summary>
                   {!skip && (
                     <>
-                      <p>Due {dates[t._id]}</p>
+                      <p>Due {feeDate(dates[t._id])}</p>
                       {items.map((i) => (
                         <p key={i.name}>
                           {i.name} · {money(i.amount)}
