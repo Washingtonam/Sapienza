@@ -1,0 +1,62 @@
+.bell-picker {
+  flex: 1 0 100%;
+  min-width: 0;
+  border-top: 1px solid #c4dcd1;
+  padding-top: 14px;
+}
+.bell-options,
+.bell-strip {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 142px), 1fr));
+  margin: 10px 0;
+}
+#academic-top .bell-picker button[aria-pressed] {
+  background: #fff;
+  color: #275a4c;
+  border: 1px solid #bad2c7;
+  font-size: 13px;
+}
+#academic-top .bell-picker .bell-presets button[aria-pressed='true'] {
+  background: #12664f;
+  color: white;
+}
+#academic-top .bell-picker .bell-strip button[aria-pressed],
+.bell-strip span {
+  display: grid;
+  gap: 4px;
+  align-content: center;
+  text-align: left;
+  padding: 10px;
+  font-size: 12px;
+  font-weight: 400;
+  border-radius: 10px;
+  margin: 0;
+}
+#academic-top .bell-picker .bell-strip button[aria-pressed='true'] {
+  border-left: 4px solid #1c896b;
+}
+#academic-top .bell-picker .bell-strip button[aria-pressed='false'],
+.bell-strip span {
+  background: #e8efec;
+  color: #506559;
+  border: 1px dashed #90afa4;
+}
+.bell-strip span[data-kind='break'] {
+  background: #fff3d9;
+  color: #764916;
+  border-color: #d2a963;
+}
+.bell-picker small {
+  font-size: 13px;
+  color: #405f54;
+}
+@media (max-width: 560px) {
+  .bell-options,
+  .bell-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #academic-top .bell-picker .bell-options select {
+    padding: 8px 4px;
+  }
+}

@@ -1,3 +1,5 @@
+import { BellPicker, readBells } from './BellPicker';
+import { clock, periods } from './bell-times';
 import { band, distribute, family, type Mode } from './teacher-planner';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -417,13 +419,6 @@ const conflict = (a: Lesson, b: Week['slots'][number] | Lesson) =>
   a.start < b.end &&
   a.end > b.start &&
   (a.staffId === b.staffId || a.classId === b.classId);
-function time(n: number) {
-  return (
-    String(Math.floor(n / 60)).padStart(2, '0') +
-    ':' +
-    String(n % 60).padStart(2, '0')
-  );
-}
 export function AutoWeek(
   props: Control & {
     days: number[];
@@ -438,8 +433,15 @@ export function AutoWeek(
 ) {
   const { days, classes, available, week, term, busy, update } = props;
   const [scope, choose] = useState('');
-  const [times, change] = useState('08:00, 08:40, 09:20, 10:30, 11:10, 11:50');
-  const [length, duration] = useState(40);
+  const [bells, setBells] = useState(() => readBells(term));
+  const plan = periods(bells);
+  const enabled = plan.blocks.filter(
+    (p) => p.kind === 'lesson' && !bells.skip.includes(p.start),
+  );
+  const starts = enabled.map((p) => clock(p.start));
+  function end(t: string) {
+    return clock(enabled[starts.indexOf(t)].end);
+  }
   const [rows, set] = useState<Lesson[]>([]);
   const [message, say] = useState('');
   const [dayFilter, filterDay] = useState<number>();
@@ -461,27 +463,13 @@ export function AutoWeek(
     return props.selected || classes[0]?._id || '';
   }
 
-  const starts = [...new Set(times.split(',').map((t) => t.trim()))].sort();
-  function end(t: string) {
-    return time(+t.slice(0, 2) * 60 + +t.slice(3) + length);
-  }
   const groups = classes.filter((c) => !scope || scope === c._id);
   function generate() {
-    if (
-      !Number.isInteger(length) ||
-      length < 1 ||
-      length > 1439 ||
-      !days.length ||
-      starts.some(
-        (t, i) =>
-          !/^([01]\d|2[0-3]):[0-5]\d$/.test(t) ||
-          end(t) >= '24:00' ||
-          (i && end(starts[i - 1]) > t),
-      )
-    )
-      return say(
-        'Use non-overlapping start times in HH:MM format and a positive duration.',
-      );
+    if (plan.error || !days.length)
+      return say(plan.error || 'Select school days in Session and terms.');
+    try {
+      localStorage.setItem('bells:' + term, JSON.stringify(bells));
+    } catch {}
     const next: Lesson[] = [];
     const all: (Lesson | Week['slots'][number])[] = [...week.slots];
     const counts = new Map<string, number>();
@@ -682,8 +670,8 @@ export function AutoWeek(
     <section className="auto-plan">
       <strong>Plan the week · {days.map((d) => names[d]).join(' / ')}</strong>
       <p>
-        Use saved teaching assignments across school days. Leave breaks out of
-        the start times. Existing lessons and teacher blocks stay in place.
+        Choose a preset or adjust the day below. Existing lessons and teacher
+        blocks stay in place.
       </p>
       {days.length === 1 && (
         <p role="alert">
@@ -703,21 +691,29 @@ export function AutoWeek(
             ))}
           </select>
         </label>
-        <label>
-          Period starts
-          <input value={times} onChange={(e) => change(e.target.value)} />
-        </label>
-        <label>
-          Minutes
-          <input
-            type="number"
-            min="1"
-            value={length}
-            onChange={(e) => duration(+e.target.value)}
-          />
-        </label>
+        <BellPicker
+          value={bells}
+          days={days.length}
+          onChange={(v) => {
+            setBells(v);
+            say('');
+          }}
+        />
       </fieldset>
-      <button disabled={busy} onClick={generate}>
+      {week.slots.some(
+        (s) =>
+          s.classId &&
+          groups.some((c) => c._id === s.classId) &&
+          !enabled.some(
+            (p) => clock(p.start) === s.start && clock(p.end) === s.end,
+          ),
+      ) && (
+        <p role="status">
+          Some saved lessons fall outside the selected periods. Review them
+          below if you need to move them. Auto-assign only fills open periods.
+        </p>
+      )}
+      <button disabled={busy || !!plan.error} onClick={generate}>
         {rows.length ? 'Randomize' : 'Auto-assign lessons'}
       </button>
       <p role="status">
