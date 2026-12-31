@@ -18,7 +18,7 @@ const workflows: SpreadsheetWorkflow[] = [
   {
     key: 'students',
     title: 'Student enrollment',
-    description: 'Up to 250 rows per file. Choose the class and term for new students. Existing login codes update profiles only.',
+    description: 'Choose a session to download one workbook for all classes. Up to 5,000 students. Existing login codes update profiles only.',
     format: 'Excel workbook or CSV',
     permissions: ['academics:enroll'],
     href: '/admin/students?action=spreadsheet',
@@ -96,10 +96,10 @@ export function SpreadsheetCenter({ permissions }: { permissions: string[] }) {
           <p>{workflow.description}</p>
         </div>
         <div className="spreadsheet-workflow-actions">
-          <button type="button" onClick={() => void downloadTemplate(workflow)} disabled={downloading !== ''}>
+          {workflow.key !== 'students' && <button type="button" onClick={() => void downloadTemplate(workflow)} disabled={downloading !== ''}>
             {downloading === workflow.key ? 'Preparing template...' : 'Download template'}
-          </button>
-          <Link to={workflow.href}>Open upload workflow <span aria-hidden="true">→</span></Link>
+          </button>}
+          <Link to={workflow.href}>{workflow.key === 'students' ? 'Get workbook or upload' : 'Open upload workflow'} <span aria-hidden="true">→</span></Link>
         </div>
       </article>)}
     </div>

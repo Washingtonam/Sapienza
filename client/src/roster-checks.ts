@@ -35,8 +35,8 @@ export function studentRows(
     );
   if (!headers.includes('firstname') || !headers.includes('lastname'))
     throw Error('Student rosters need firstName and lastName columns.');
-  if (!rows.length || rows.length > 250)
-    throw Error('Choose a roster with 1 to 250 students.');
+  if (!rows.length || rows.length > 5000)
+    throw Error('Choose a roster with 1 to 5,000 students.');
   const roster = new Set(
     existing.map((u) =>
       identity([u.firstName, u.middleName || '', u.lastName]),
@@ -52,6 +52,17 @@ export function studentRows(
     identity([s.firstname, s.middlename, s.lastname]),
   );
   const codes = mapped.map((s) => (s.logincode || '').toUpperCase());
+  function repeated(values: string[]) {
+    const seen = new Set<string>();
+    const duplicates = new Set<string>();
+    for (const value of values) {
+      if (seen.has(value)) duplicates.add(value);
+      seen.add(value);
+    }
+    return duplicates;
+  }
+  const repeatedCodes = repeated(codes);
+  const repeatedNames = repeated(names);
   return mapped.map((student, index) => {
     const issues: string[] = [];
     const warnings: string[] = [];
@@ -59,14 +70,13 @@ export function studentRows(
     student.logincode = code;
     if (!student.firstname || !student.lastname)
       issues.push('First name and surname are required.');
-    if (code && codes.indexOf(code) !== codes.lastIndexOf(code))
+    if (code && repeatedCodes.has(code))
       issues.push('Login code repeated in this file.');
     if (code && code.length > 100) issues.push('Check the login code length.');
     if (
       !code &&
       names[index] &&
-      (roster.has(names[index]) ||
-        names.indexOf(names[index]) !== names.lastIndexOf(names[index]))
+      (roster.has(names[index]) || repeatedNames.has(names[index]))
     )
       warnings.push(
         'Same name in this register or file. Check before creating a separate student.',
@@ -125,7 +135,58 @@ export function studentRows(
 
 export function checkParentColumns(headers: string[], rows: string[][]) {
   checkColumns(headers, rows);
-  if (headers.some(key => ['role', 'jobtitle', 'nationalid', 'logincode', 'guardianemail'].includes(key))) {
-    throw new Error('Use the parent account template. Staff and student rosters cannot be imported as parent accounts.');
+  if (
+    headers.some((key) =>
+      ['role', 'jobtitle', 'nationalid', 'logincode', 'guardianemail'].includes(
+        key,
+      ),
+    )
+  ) {
+    throw new Error(
+      'Use the parent account template. Staff and student rosters cannot be imported as parent accounts.',
+    );
   }
+}
+
+type Target = { _id: string; name: string; arm?: string };
+export function classLabel(c: Target) {
+  const arm = c.arm?.trim();
+  return !arm || identity([c.name]).endsWith(' ' + identity([arm]))
+    ? c.name
+    : c.name + ' · Arm ' + arm;
+}
+export function routeStudents(
+  preview: ReturnType<typeof studentRows>,
+  headers: string[],
+  classes: Target[],
+  single?: Target,
+) {
+  const keys = headers.filter((h) => h === 'classname' || h === 'class');
+  if (keys.length > 1) throw Error('Keep only one class column.');
+  if (!keys.length && !single)
+    throw Error(
+      'Include a Class Name column or select Single class for an older template.',
+    );
+  return preview.map((row) => {
+    const name = row.student[keys[0]] || '';
+    if (row.student.logincode) {
+      if (name) row.warnings.push('Class ignored for profile updates.');
+      return { ...row, classId: '', className: 'Unchanged' };
+    }
+    const matches = keys.length
+      ? classes.filter(
+          (c) => name && identity([classLabel(c)]) === identity([name]),
+        )
+      : [single!];
+    const target = matches.length === 1 ? matches[0] : undefined;
+    if (!target)
+      row.issues.push('Choose one exact class and arm from the Classes sheet.');
+    else if (single && target._id !== single._id)
+      row.issues.push('Class differs from the selected class.');
+    return {
+      ...row,
+      classId: target?._id || '',
+      className: target ? classLabel(target) : name,
+    };
+  });
 }

@@ -101,9 +101,13 @@ async function logoAsPng(url: string) {
   }
 }
 
-export async function downloadRosterWorkbook(kind: RosterTemplateKind) {
+export async function downloadRosterWorkbook(kind: RosterTemplateKind, scope?: {yearId:string; year:string; names:string[]}) {
   const { default: ExcelJSModule } = await import('exceljs');
-  const template = templates[kind];
+  const template = {...templates[kind]};
+  if (scope) {
+    template.title += ' · ' + scope.year;
+    template.columns = [{key:'className',description:'Choose the class and arm for each new student. Profile updates never change classes.',required:true,example:scope.names[0]}, ...template.columns];
+  }
   const [{ settings }, { media }] = await Promise.all([currentSchoolSettings(), publicMedia()]);
   const logoUrl = media.find((asset) => asset.key === 'school.logo')?.url;
   const logo = logoUrl
@@ -221,6 +225,21 @@ export async function downloadRosterWorkbook(kind: RosterTemplateKind) {
   });
   instructions.columns = [{ width: 25 }, { width: 72 }, { width: 14 }, { width: 32 }];
   instructions.views = [{ state: 'frozen', ySplit: 12 }];
+  if (scope) {
+    const list = workbook.addWorksheet('Classes');
+    list.getColumn(1).width = 45;
+    list.addRow([scope.year, scope.yearId]).font = {bold:true};
+    list.getColumn(2).hidden = true;
+    scope.names.forEach(name => list.addRow([name]));
+    workbook.definedNames.add('Classes!$A$2:$A$' + (scope.names.length + 1), 'SchoolClasses');
+    for (let i=7; i<=5006; i++) {
+      roster.getCell(i,1).dataValidation = {
+        type:'list', formulae:['SchoolClasses'], allowBlank:true,
+        showErrorMessage:true, error:'Choose a class from the list.'
+      };
+    }
+    instructions.getCell('A7').value = '1. Use one Roster for all classes. Select Class Name for each new student. See Classes for the list.';
+  }
   const content = await workbook.xlsx.writeBuffer();
   const url = URL.createObjectURL(new Blob([new Uint8Array(content)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
   const link = document.createElement('a');
@@ -279,7 +298,7 @@ export async function readRosterFile(file: File) {
     const start = headerIndex > 0 && parsed.slice(0, headerIndex).every(row => row.filter(Boolean).length === 1)
       ? headerIndex : 0;
     const headers = parsed[start]?.map(normalizedHeader) ?? [];
-    return { headers, rows: parsed.slice(start + 1), rowNumbers: lines.slice(start + 1) };
+    return { headers, yearId: undefined, rows: parsed.slice(start + 1), rowNumbers: lines.slice(start + 1) };
   }
   if (!file.name.toLowerCase().endsWith('.xlsx')) {
     throw new Error('Choose a formatted .xlsx workbook or a .csv roster');
@@ -290,8 +309,10 @@ export async function readRosterFile(file: File) {
   if (!worksheet) throw new Error('The workbook does not contain a roster sheet');
   let headerRowNumber = 0;
   let headers: string[] = [];
+  const width = worksheet.columnCount;
   worksheet.eachRow((row, rowNumber) => {
-    const values = Array.from({ length: worksheet.columnCount }, (_, index) => cellText(row.getCell(index + 1)));
+    if (headerRowNumber) return;
+    const values = Array.from({ length: width }, (_, index) => cellText(row.getCell(index + 1)));
     const normalized = values.map(normalizedHeader);
     if (!headerRowNumber && normalized.includes('firstname') && normalized.includes('lastname')) {
       headerRowNumber = rowNumber;
@@ -309,5 +330,5 @@ export async function readRosterFile(file: File) {
       rowNumbers.push(rowNumber);
     }
   });
-  return { headers, rows, rowNumbers };
+  return { headers, rows, rowNumbers, yearId: workbook.getWorksheet('Classes')?.getCell('B1').text };
 }
