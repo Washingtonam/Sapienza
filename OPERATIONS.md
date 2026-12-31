@@ -214,13 +214,17 @@ Sign in as Super Admin at /platform. Use Receiving bank account to review and co
 
 For each active school choose Financial agreement, edit the proposed terms, save a draft and review the split before activation. A new draft leaves the active version in effect. Discard pending edits before pausing. Concurrent edits require reloading the latest version. The portal shows the last 25 changes.
 
-Activation affects future invoices as described below. It does not collect money, send statements, impose penalties or enable payment gateways.
+Activation applies to new invoices and flags missing charges in the active session. It does not collect money, send statements, impose penalties or enable payment gateways.
 
 ### Phase 4B technology fees
 
 Check existing fee schedules for any manually included technology charges before activation. The first new invoice per student and agreed term or academic year carries the fee. Class batches and enrolment use the same rule. Existing invoices retain their original totals. A session fee covers all terms in that year. Switch billing frequency at an academic year boundary to avoid overlapping periods.
 
-Approve the invoice containing the fee before other schedules for the same period. Rejection releases the fee for another invoice. If a pending invoice needs to carry it instead, approval stops for a fresh review of the revised amount. Refresh before approving. Pausing only affects future submissions.
+For active students with approved term bills in the active session, the current agreement flags any missing technology fee as pending, including when tuition has been fully paid. In Finance → Invoices, open Technology fee pending. Choose a due date, review the students by class and term and confirm up to 500 separate invoices at a time. Filters narrow the list. These approved, unpaid invoices preserve earlier receipts. Check manual fee labels before issuing. The system recognises “Technology fee” and “Technology fees” but cannot infer charges folded into other items.
+
+Remittances shows uncollected student balances separately. Only confirmed collections contribute to the school’s remittance. Unissued charges follow the active agreement, so issue them before changing the rate, pausing the agreement or closing the session.
+
+Approve the invoice containing the fee before other schedules for the same period. Rejection releases the fee for another invoice. If a pending invoice needs to carry it instead, approval stops for a fresh review of the revised amount. Refresh before approving. Pausing preserves issued invoices.
 
 ### Phase 4C payment allocations
 

@@ -44,7 +44,7 @@ describe('automatic invoices for enrollment', () => {
 
     const result = await ensureInvoicesForEnrollment(input);
 
-    expect(FeeStructure.find).toHaveBeenCalledWith({ classId: 'class-1', schoolYearId: 'year-1', termId: 'term-1' });
+    expect(FeeStructure.find).toHaveBeenCalledWith({ classId: 'class-1', schoolYearId: 'year-1', termId: 'term-1', technologyOnly: { $ne: true } });
     expect(Invoice.create).toHaveBeenCalledWith({
       studentId: 'student-1',
       feeStructureId: fee._id,

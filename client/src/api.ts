@@ -323,6 +323,7 @@ export type ClassEnrollment = { _id: string; additionalTerms?:string[]; studentI
 export type FinanceClass = { _id: string; name: string; level: string; section?: string; arm?: string; schoolYearId: { _id: string; name: string; status: SchoolYear['status'] } };
 export type FinanceStudent = { _id: string; admissionNumber: string; userId: { firstName: string; lastName: string }; classId?: { _id: string; name: string; level: string } };
 export type FeeStructureRecord = { _id: string; name: string; category: string; schoolYearId: { _id: string; name: string; status: SchoolYear['status'] }; termId?: { _id: string; name: string; order: number } | null; classId: { _id: string; name: string; level: string; section?: string; arm?: string }; items: Array<{ name: string; amount: number }>; totalAmount: number; dueDate: string };
+export type MissingTechnology=TechnologyFee & {revision:number;invoiceIds:string[]};
 export type TechnologyFee = { amount: number; frequency: "term" | "session" };
 export type FinanceInvoice = { technologyFee?: number; _id: string; studentId: FinanceStudent; feeStructureId: { _id: string; name: string; totalAmount: number; termId?: string | { _id: string; name: string } }; amount: number; amountPaid: number; balance: number; status: 'unpaid' | 'partial' | 'paid' | 'overdue'; approvalStatus?: 'pending' | 'approved' | 'rejected'; createdBy?: { firstName: string; lastName: string }; reviewedBy?: { firstName: string; lastName: string }; dueDate: string };
 export type StudentInvoice = { technologyFee?: number; _id: string; feeStructureId: { _id: string; name: string; totalAmount: number }; amount: number; amountPaid: number; balance: number; status: 'unpaid' | 'partial' | 'paid' | 'overdue'; dueDate: string };
@@ -770,8 +771,9 @@ export function financeInvoices(filters: { studentId?: string; classId?: string 
   const query = new URLSearchParams();
   if (filters.studentId) query.set('studentId', filters.studentId);
   if (filters.classId) query.set('classId', filters.classId);
+  if(!filters.studentId&&!filters.classId)query.set('balances','1');
   const suffix = query.toString() ? `?${query.toString()}` : '';
-  return request<{ invoices: FinanceInvoice[] }>(`/finance/invoices${suffix}`);
+  return request<{ invoices: FinanceInvoice[];technologyBalances?:MissingTechnology }>(`/finance/invoices${suffix}`);
 }
 
 export function financePayments(studentId?: string) {
@@ -780,7 +782,7 @@ export function financePayments(studentId?: string) {
 }
 
 export function financeInvoiceOptions() {
-  return request<{ technologyFee?: TechnologyFee; classes: FinanceClass[]; terms: SchoolTerm[]; feeStructures: FeeStructureRecord[]; enrollments: InvoiceOptionEnrollment[] }>('/finance/invoice-options');
+  return request<{ technologyFee?: TechnologyFee; supplements?:FeeStructureRecord[]; classes: FinanceClass[]; terms: SchoolTerm[]; feeStructures: FeeStructureRecord[]; enrollments: InvoiceOptionEnrollment[] }>('/finance/invoice-options');
 }
 
 export function myInvoiceSubmissions() {
@@ -816,7 +818,7 @@ export function reviewOfflinePayment(paymentId: string, status: 'approved' | 're
 }
 
 export function myInvoices() {
-  return request<{ invoices: StudentInvoice[] }>('/finance/my-invoices');
+  return request<{ invoices: StudentInvoice[];pendingTechnology?:number }>('/finance/my-invoices');
 }
 
 export function initializeInvoicePayment(invoiceId: string, amount?: number) {

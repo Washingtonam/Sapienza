@@ -100,7 +100,7 @@ export async function createFeePlan(
           totalAmount: row.items.reduce((n, i) => n + i.amount, 0),
         };
       });
-      const existing = await FeeStructure.find({ schoolYearId })
+      const existing = await FeeStructure.find({ schoolYearId, technologyOnly: {$ne:true} })
         .select('classId termId')
         .session(session);
       if (existing.some((f) => seen.has(f.classId + '/' + f.termId)))

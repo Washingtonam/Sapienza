@@ -46,7 +46,7 @@ function collision(error: unknown) {
     error.keyPattern?.technologyKey
   );
 }
-function charge(
+export function charge(
   student: string,
   year: string,
   term: string,

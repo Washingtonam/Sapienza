@@ -224,7 +224,7 @@ router.get('/launch', async (_, res, next) => {
         .sort({ name: 1 })
         .lean(),
       Role.findOne({ name: 'teacher' }).select('_id').lean(),
-      FeeStructure.find(scope).select('classId termId').lean(),
+      FeeStructure.find({...scope,technologyOnly:{$ne:true}}).select('classId termId').lean(),
     ]);
     const [teachers, students, entries] = await Promise.all([
       role ? User.distinct('_id', { roleIds: role._id, status: 'active' }) : [],

@@ -15,6 +15,8 @@ export const ngn = (value: number) =>
 type Invoice = FinanceInvoice;
 type Review = (id: string, status: 'approved' | 'rejected') => void;
 export function InvoiceDesk({
+  missing,
+  amount,
   invoices,
   payments,
   fees,
@@ -27,6 +29,8 @@ export function InvoiceDesk({
   complete,
   refresh,
 }: {
+  missing: Set<string>;
+  amount: number;
   invoices: Invoice[];
   payments: PaymentTransaction[];
   fees: Map<string, FeeStructureRecord>;
@@ -58,11 +62,22 @@ export function InvoiceDesk({
         : pending.has(i._id)
           ? 'Review payment'
           : i.balance <= 0
-            ? 'Paid'
+            ? missing.has(i._id)
+              ? 'Technology pending'
+              : 'Paid'
             : i.amountPaid
               ? 'Part paid'
               : 'Unpaid';
-  const rows = invoices.filter((i) => !status || state(i) === status);
+  const rows = invoices.filter(
+    (i) =>
+      !status ||
+      state(i) === status ||
+      (status === 'Technology pending' &&
+        (missing.has(i._id) ||
+          (!!i.technologyFee &&
+            i.balance > 0 &&
+            i.approvalStatus !== 'rejected'))),
+  );
   return (
     <>
       <div className="fd-tabs">
@@ -72,6 +87,7 @@ export function InvoiceDesk({
           'Unpaid',
           'Part paid',
           'Review payment',
+          'Technology pending',
           'Paid',
           'Rejected',
         ].map((s) => (
@@ -85,7 +101,14 @@ export function InvoiceDesk({
           >
             {s || 'All'} ·{' '}
             {s
-              ? invoices.filter((i) => state(i) === s).length
+              ? invoices.filter((i) =>
+                  s === 'Technology pending'
+                    ? missing.has(i._id) ||
+                      (!!i.technologyFee &&
+                        i.balance > 0 &&
+                        i.approvalStatus !== 'rejected')
+                    : state(i) === s,
+                ).length
               : invoices.length}
           </button>
         ))}
@@ -118,7 +141,10 @@ export function InvoiceDesk({
                 </small>
               </div>
               <div>
-                <strong>{ngn(i.balance)} left</strong>
+                <strong>{ngn(i.balance)} left on invoice</strong>
+                {missing.has(i._id) && (
+                  <small>Separate technology fee pending · {ngn(amount)}</small>
+                )}
                 <small>
                   {ngn(i.amountPaid)} paid of {ngn(i.amount)}
                 </small>

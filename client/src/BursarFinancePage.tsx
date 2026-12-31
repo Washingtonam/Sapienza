@@ -1,3 +1,4 @@
+import {TechnologyPending} from './TechnologyPending';
 import {Bulletin,InvoiceDesk,ngn,Receipt} from './FinanceDesk';
 import {DuePicker,FeeNotice} from './FeeDates';
 import {deadline,feeDate} from './fee-dates';
@@ -27,6 +28,8 @@ export function BursarFinancePage({ direct, view, canManageFinance, canCreateInv
   const [terms, setTerms] = useState<SchoolTerm[]>([]);
   const [invoiceEnrollments, setInvoiceEnrollments] = useState<InvoiceOptionEnrollment[]>([]);
   const [technology, setTechnology] = useState<import('./api').TechnologyFee>();
+  const [gaps,setGaps]=useState<import('./api').MissingTechnology>();
+  const [supplements,setSupplements]=useState<FeeStructureRecord[]>([]);
   const [fees, setFees] = useState<FeeStructureRecord[]>([]);
   const [invoices, setInvoices] = useState<FinanceInvoice[]>([]);
   const [payments, setPayments] = useState<PaymentTransaction[]>([]);
@@ -64,6 +67,8 @@ export function BursarFinancePage({ direct, view, canManageFinance, canCreateInv
       setInvoiceEnrollments(optionData.enrollments);
       setTechnology(optionData.technologyFee);
       setFees(optionData.feeStructures);
+      setSupplements(optionData.supplements??[]);
+      setGaps(invoiceData.technologyBalances);
       setInvoices(invoiceData.invoices);
       setPayments(paymentData.payments);
       setSchoolSettings(settingsData.settings);
@@ -121,7 +126,8 @@ export function BursarFinancePage({ direct, view, canManageFinance, canCreateInv
   const [paymentLimit,more]=useState(40);
   const group=searchParams.get('register')||'';
   const period=searchParams.get('period')||'';
-  const feeMap=new Map(fees.map(f=>[f._id,f]));
+  const missing=new Set(gaps?.invoiceIds);
+  const feeMap=new Map([...fees,...supplements].map(f=>[f._id,f]));
   const invoiceMap=new Map(invoices.map(i=>[i._id,i]));
   const groupFor=(i:FinanceInvoice)=>feeMap.get(i.feeStructureId?._id)?.classId?._id||i.studentId?.classId?._id;
   const byPeriod=invoices.filter(i=>i.studentId?.userId&&i.feeStructureId&&(!studentFilterId||i.studentId._id===studentFilterId)&&(!period||feeMap.get(i.feeStructureId._id)?.termId?._id===period));
@@ -129,10 +135,11 @@ export function BursarFinancePage({ direct, view, canManageFinance, canCreateInv
   for(const i of byPeriod){
     const key=groupFor(i);
     if(!key||i.approvalStatus==='rejected')continue;
-    const n=counts.get(key)??{paid:0,total:0};n.total++;if(i.balance===0)n.paid++;counts.set(key,n);
+    const n=counts.get(key)??{paid:0,total:0};n.total++;if(i.balance===0&&!missing.has(i._id))n.paid++;counts.set(key,n);
   }
   const matches=(student:FinanceInvoice['studentId']|null)=>!find.trim()||[student?.userId?.firstName,student?.userId?.lastName,student?.admissionNumber].join(' ').toLowerCase().includes(find.trim().toLowerCase());
   const visibleInvoices=byPeriod.filter(i=>(!group||groupFor(i)===group)&&matches(i.studentId));
+  const missingRows=visibleInvoices.filter(i=>missing.has(i._id));
   const billedStudents=new Set(visibleInvoices.filter(i=>i.approvalStatus!=='rejected').map(i=>i.studentId._id));
   const unbilled=group&&period?invoiceEnrollments.filter(e=>e.classId?._id===group&&e.termId?._id===period&&(!studentFilterId||e.studentId._id===studentFilterId)&&matches(e.studentId)&&!billedStudents.has(e.studentId._id)):[];
   const awaiting=new Set(payments.filter(p=>p.approvalStatus==='pending').map(p=>p.invoiceId?._id));
@@ -293,6 +300,7 @@ export function BursarFinancePage({ direct, view, canManageFinance, canCreateInv
         })}</select></label>
         <label>Find student<input type="search" value={find} placeholder="Name or admission number" onChange={e=>{search(e.target.value);setOfflineInvoiceId('');setFeeStructureId('');more(40)}}/></label>
       </div>
+      {gaps&&<TechnologyPending policy={gaps} rows={missingRows} fees={feeMap} canIssue={canManageFinance&&canApproveInvoices&&!localStorage.getItem('sapienza.officeMode')} refresh={()=>loadData(true)}/>}
       {unbilled.length>0&&<details className="fd-recovery"><summary>{unbilled.length} enrolled without a pending or approved invoice</summary>
         {unbilled.map(e=><p key={e._id}>{e.studentId.userId.firstName} {e.studentId.userId.lastName} · {e.studentId.admissionNumber}</p>)}
       </details>}
@@ -335,7 +343,7 @@ export function BursarFinancePage({ direct, view, canManageFinance, canCreateInv
             <button type="submit" disabled={saving || !feeStructureId || !studentId || !studentsMissingInvoice.some((enrollment) => enrollment.studentId._id === studentId)}>{saving ? 'Submitting...' : 'Create one missing invoice'}</button>
           </div>
         </form></details>}
-        <InvoiceDesk invoices={visibleInvoices} payments={payments} fees={feeMap} manage={canManageFinance}
+        <InvoiceDesk missing={missing} amount={gaps?.amount??0} invoices={visibleInvoices} payments={payments} fees={feeMap} manage={canManageFinance}
           direct={direct&&canApproveInvoices&&canApprovePayments} busy={saving}
           complete={msg=>{setNotice(msg);void loadData(true)}} refresh={()=>void loadData(true)}
           review={canApproveInvoices?reviewInvoice:undefined} reviewPayment={canApprovePayments?reviewPayment:undefined}
@@ -352,7 +360,7 @@ export function BursarFinancePage({ direct, view, canManageFinance, canCreateInv
         })} />
       </>}
       {view === 'payments' && <>
-        <div className="bursar-summary"><div><small>CONFIRMED RECEIPTS</small><strong>{money(confirmedAmount)}</strong></div><div><small>OUTSTANDING</small><strong>{money(visibleInvoices.filter(i=>i.approvalStatus!=='rejected').reduce((sum, invoice) => sum + invoice.balance, 0))}</strong></div><div><small>TRANSACTIONS</small><strong>{visiblePayments.length}</strong></div></div>
+        <div className="bursar-summary"><div><small>CONFIRMED RECEIPTS</small><strong>{money(confirmedAmount)}</strong></div><div><small>OUTSTANDING</small><strong>{money(missingRows.length*(gaps?.amount??0)+visibleInvoices.filter(i=>i.approvalStatus!=='rejected').reduce((sum, invoice) => sum + invoice.balance, 0))}</strong></div><div><small>TRANSACTIONS</small><strong>{visiblePayments.length}</strong></div></div>
         {!canManageFinance && <p className="bursar-context-note" role="status">Recording offline payments requires finance management access.</p>}
         {canManageFinance && <form className="fd-filters" onSubmit={event=>{
           event.preventDefault();openReceipt(visibleInvoices.find(i=>i._id===offlineInvoiceId));

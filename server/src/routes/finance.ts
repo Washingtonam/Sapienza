@@ -1,3 +1,5 @@
+import {technologyBalances} from '../services/technology-balances.js';
+import {issueTechnologyBalances} from './technology-balances.js';
 import {quickReceipt} from './quick-receipt.js';
 import {createFeePlan} from './fee-planner.js';
 import { paymentAlert } from '../services/school-alerts.js';
@@ -157,7 +159,7 @@ router.get('/invoice-options', authenticate, requireInvoiceOptionsAccess, async 
       e, ...(e.additionalTerms??[]).flatMap(id=>{const term=byId.get(String(id));return term?[{...e,termId:term}]:[];})
     ]);
     const fee = await activeFee();
-    response.json({ technologyFee: fee && { amount: fee.amount, frequency: fee.frequency }, classes, terms, feeStructures: feeStructuresForClasses, enrollments: roster });
+    response.json({ technologyFee: fee && { amount: fee.amount, frequency: fee.frequency }, classes, terms, feeStructures: feeStructuresForClasses.filter(f=>!f.technologyOnly), supplements:feeStructuresForClasses.filter(f=>f.technologyOnly), enrollments: roster });
   } catch (error) { next(error); }
 });
 
@@ -219,7 +221,7 @@ router.delete('/result-gating/exceptions/:id', authenticate, requirePermission('
 });
 
 router.get('/fee-structures', authenticate, requirePermission(['finance:read', 'finance:manage']), async (_request, response, next) => {
-  try { response.json({ feeStructures: await FeeStructure.find().populate('schoolYearId', 'name status').populate('termId', 'name order').populate('classId', 'name level section arm').sort({ createdAt: -1 }).lean() }); } catch (error) { next(error); }
+  try { response.json({ feeStructures: await FeeStructure.find({technologyOnly:{$ne:true}}).populate('schoolYearId', 'name status').populate('termId', 'name order').populate('classId', 'name level section arm').sort({ createdAt: -1 }).lean() }); } catch (error) { next(error); }
 });
 
 router.get('/classes', authenticate, requirePermission(['finance:read', 'finance:manage']), async (_request, response, next) => {
@@ -255,6 +257,8 @@ router.post('/fee-structures', authenticate, requirePermission('finance:manage')
   } catch (error) { next(error); }
 });
 
+router.post('/technology-balances',authenticate,requirePermission('finance:manage'),requirePermission('finance:invoice:approve'),issueTechnologyBalances);
+
 router.get('/invoices', authenticate, requirePermission(['finance:read', 'finance:manage']), async (request, response, next) => {
   try {
     const filter: Record<string, unknown> = {};
@@ -273,7 +277,8 @@ router.get('/invoices', authenticate, requirePermission(['finance:read', 'financ
     const studentIds = intersectStudentIds(scopes);
     if (studentIds) filter.studentId = { $in: studentIds };
     const invoices = await Invoice.find(filter).populate({ path: 'studentId', select: 'admissionNumber userId classId', populate: [{ path: 'userId', select: 'firstName lastName' }, { path: 'classId', select: 'name level section arm' }] }).populate('feeStructureId', 'name totalAmount termId').populate('createdBy', 'firstName lastName').populate('reviewedBy', 'firstName lastName').sort({ dueDate: 1 }).lean();
-    response.json({ invoices });
+    const missing=request.query.balances==='1'&&!studentIds?await technologyBalances():undefined;
+    response.json({ invoices, technologyBalances:missing&&{...missing.policy,invoiceIds:missing.rows.map(r=>r.invoiceId)} });
   } catch (error) { next(error); }
 });
 
@@ -293,9 +298,12 @@ router.get('/payments', authenticate, requirePermission(['finance:read', 'financ
 
 router.get('/my-invoices', authenticate, async (request: AuthenticatedRequest, response, next) => {
   try {
+    const accessible=await accessibleStudentIds(request.user!.id);
+    const pending=accessible.length?await technologyBalances(accessible.map(String)):undefined;
     response.json({
+      pendingTechnology:pending?pending.rows.length*pending.policy.amount:0,
       invoices: await Invoice.find({
-        studentId: { $in: await accessibleStudentIds(request.user!.id) },
+        studentId: { $in: accessible },
         $or: [{ approvalStatus: 'approved' }, { approvalStatus: { $exists: false } }]
       }).populate('feeStructureId').sort({ dueDate: 1 }).lean()
     });
@@ -437,7 +445,7 @@ router.post('/invoices', authenticate, requireInvoiceCreator, async (request: Au
   try {
     const input = invoiceInput.parse(request.body);
     const [feeStructure, student] = await Promise.all([
-      FeeStructure.findById(input.feeStructureId).select('totalAmount dueDate classId schoolYearId termId'),
+      FeeStructure.findOne({_id:input.feeStructureId,technologyOnly:{$ne:true}}).select('totalAmount dueDate classId schoolYearId termId'),
       Student.findById(input.studentId).select('classId enrollmentStatus')
     ]);
     if (!feeStructure || !student) { response.status(404).json({ error: 'Fee structure or student not found' }); return; }
@@ -470,7 +478,7 @@ router.post('/invoices', authenticate, requireInvoiceCreator, async (request: Au
 router.post('/invoices/bulk', authenticate, requireInvoiceCreator, async (request: AuthenticatedRequest, response, next) => {
   try {
     const input = bulkInvoiceInput.parse(request.body);
-    const feeStructure = await FeeStructure.findById(input.feeStructureId).select('totalAmount dueDate classId schoolYearId termId');
+    const feeStructure = await FeeStructure.findOne({_id:input.feeStructureId,technologyOnly:{$ne:true}}).select('totalAmount dueDate classId schoolYearId termId');
     if (!feeStructure) { response.status(404).json({ error: 'Fee structure not found' }); return; }
     if (!feeStructure.termId) { response.status(400).json({ error: 'This fee structure is not linked to a term' }); return; }
     if (!await canCreateInvoiceForClass(request.user!.id, request.user!.roleIds, String(feeStructure.classId))) {

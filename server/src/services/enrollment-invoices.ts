@@ -25,6 +25,7 @@ function isDuplicateKeyError(error: unknown) {
 
 export async function ensureInvoicesForEnrollment(input: EnrollmentInvoiceInput): Promise<EnrollmentInvoiceResult> {
   const feeStructures = await FeeStructure.find({
+    technologyOnly: {$ne:true},
     classId: input.classId,
     schoolYearId: input.schoolYearId,
     termId: input.termId

@@ -12,6 +12,7 @@ type Entry = {
   reviewed?: string;
 };
 type Report = {
+  studentPending:number;missingCount:number;unbilled:number;
   revision: number;
   bank?: { bank: string; number: string; name: string };
   bankRevision?: number;
@@ -182,6 +183,11 @@ export function Remittances({ owner, expanded = false }: { owner?: Owner; expand
                 <b>{money(report.earned)}</b>. Only confirmed transfers reduce
                 the outstanding balance.
               </p>
+              {report.studentPending>0&&<div className="bursar-context-note">
+                <strong>Pending from students · {money(report.studentPending)}</strong>
+                <p>These unpaid technology fees are separate from the amount the school owes Marthington. Only confirmed collections count towards remittance.</p>
+                {report.missingCount>0&&<p>{money(report.unbilled)} of this total still needs separate invoices for {report.missingCount} student charges in the active session. {!owner&&<a href="/admin/finance/invoices">Review pending fees</a>}</p>}
+              </div>}
               {report.credit > 0 && (
                 <p>
                   Credit after adjustments <b>{money(report.credit)}</b>

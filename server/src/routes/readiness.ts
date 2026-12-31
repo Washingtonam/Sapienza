@@ -112,7 +112,7 @@ export async function readiness(
           classId: { $in: classes.map((c) => c._id) },
         }).lean(),
         feesAllowed
-          ? FeeStructure.find({ schoolYearId: id })
+          ? FeeStructure.find({ schoolYearId: id,technologyOnly:{$ne:true} })
               .select('classId termId')
               .lean()
           : null,

@@ -115,6 +115,7 @@ describe('POST /api/academics/enrollments automatic invoices', () => {
 
     expect(response.status, JSON.stringify(response.body)).toBe(201);
     expect(FeeStructure.find).toHaveBeenCalledWith({
+      technologyOnly: { $ne: true },
       classId: String(classId),
       schoolYearId: String(schoolYearId),
       termId: String(termId)

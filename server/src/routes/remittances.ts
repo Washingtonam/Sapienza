@@ -1,3 +1,4 @@
+import {technologyBalances} from '../services/technology-balances.js';
 import type { Response, NextFunction } from 'express';
 import mongoose from 'mongoose';
 import { z } from 'zod';
@@ -179,7 +180,10 @@ async function handle(
     const amounts = balances(records, report.platform);
     const { available } = amounts;
     if (input.action === 'read') {
+      const gaps=await technologyBalances();
+      const unbilled=gaps?gaps.rows.length*Math.round(gaps.policy.amount*100):0;
       res.json({
+        unbilled, missingCount:gaps?.rows.length??0, studentPending:report.billed-report.fee+unbilled,
         revision: version,
         bank: bank?.bank,
         bankRevision: bank?.revision,
