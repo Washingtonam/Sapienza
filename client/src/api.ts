@@ -1502,3 +1502,15 @@ export function confirmTeachingReset(year:string,confirm:string){
 export function createFeePlan(input: {schoolYearId:string;name:string;schedules:{classId:string;termId:string;dueDate:string;items:{name:string;amount:number}[]}[]}){
  return request<{created:number}>('/finance/fee-structures/plan',{method:'POST',body:JSON.stringify(input)})
 }
+
+export async function financeLedger(){
+  const payments:PaymentTransaction[]=[];
+  let before='';
+  do{
+    const page=await request<{payments:PaymentTransaction[];next?:string}>('/finance/payments?paged=1'+(before?'&before='+encodeURIComponent(before):''));
+    payments.push(...page.payments);
+    if(!page.next||page.next===before)break;
+    before=page.next;
+  }while(before);
+  return {payments};
+}

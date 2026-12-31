@@ -498,7 +498,7 @@ export function FeePlanner({
                       {skip
                         ? 'Already set (skipped)'
                         : total
-                          ? money(total)
+                          ? money(total)+(technology?' · '+money(total+technology.amount)+' if technology fee is due':'')
                           : 'No charge (skipped)'}
                     </b>
                   </summary>

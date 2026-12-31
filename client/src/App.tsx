@@ -603,9 +603,10 @@ export function App() {
     <Route element={<ProtectedRoute user={user} roles={['bursar']} schoolLogo={schoolLogo} authReady={authReady} />}>
       <Route path="/bursar" element={<DashboardPage kind="bursar" permissions={permissionNames(user)} />} />
       <Route element={<PermissionGate user={user} permission={['finance:read', 'finance:manage']} />}>
-        <Route path="/bursar/fees" element={<BursarFinancePage view="fees" {...getFinancePermissions(permissionNames(user))} />} />
-        <Route path="/bursar/invoices" element={<BursarFinancePage view="invoices" {...getFinancePermissions(permissionNames(user))} />} />
-        <Route path="/bursar/payments" element={<BursarFinancePage view="payments" {...getFinancePermissions(permissionNames(user))} />} />
+        <Route path="/bursar/fees" element={<BursarFinancePage direct={!user?.officeMode && roleNames(user).includes('super_admin')} view="fees" {...getFinancePermissions(permissionNames(user))} />} />
+        <Route path="/bursar/newsletter" element={<BursarFinancePage direct={!user?.officeMode && roleNames(user).includes('super_admin')} view="newsletter" {...getFinancePermissions(permissionNames(user))} />} />
+        <Route path="/bursar/invoices" element={<BursarFinancePage direct={!user?.officeMode && roleNames(user).includes('super_admin')} view="invoices" {...getFinancePermissions(permissionNames(user))} />} />
+        <Route path="/bursar/payments" element={<BursarFinancePage direct={!user?.officeMode && roleNames(user).includes('super_admin')} view="payments" {...getFinancePermissions(permissionNames(user))} />} />
       </Route>
       <Route path="/bursar/*" element={<PlaceholderPage />} />
     </Route>
@@ -677,10 +678,11 @@ export function App() {
         <Route path="/admin/academics" element={<AcademicSetupPage />} />
       </Route>
       <Route element={<PermissionGate user={user} permission={['finance:read', 'finance:manage']} />}>
-        <Route path="/admin/finance" element={<BursarFinancePage view="invoices" {...getFinancePermissions(permissionNames(user))} />} />
-        <Route path="/admin/finance/fees" element={<BursarFinancePage view="fees" {...getFinancePermissions(permissionNames(user))} />} />
-        <Route path="/admin/finance/invoices" element={<BursarFinancePage view="invoices" {...getFinancePermissions(permissionNames(user))} />} />
-        <Route path="/admin/finance/payments" element={<BursarFinancePage view="payments" {...getFinancePermissions(permissionNames(user))} />} />
+        <Route path="/admin/finance" element={<BursarFinancePage direct={!user?.officeMode && roleNames(user).includes('super_admin')} view="invoices" {...getFinancePermissions(permissionNames(user))} />} />
+        <Route path="/admin/finance/fees" element={<BursarFinancePage direct={!user?.officeMode && roleNames(user).includes('super_admin')} view="fees" {...getFinancePermissions(permissionNames(user))} />} />
+        <Route path="/admin/finance/newsletter" element={<BursarFinancePage direct={!user?.officeMode && roleNames(user).includes('super_admin')} view="newsletter" {...getFinancePermissions(permissionNames(user))} />} />
+        <Route path="/admin/finance/invoices" element={<BursarFinancePage direct={!user?.officeMode && roleNames(user).includes('super_admin')} view="invoices" {...getFinancePermissions(permissionNames(user))} />} />
+        <Route path="/admin/finance/payments" element={<BursarFinancePage direct={!user?.officeMode && roleNames(user).includes('super_admin')} view="payments" {...getFinancePermissions(permissionNames(user))} />} />
         {!user?.officeMode && permissionNames(user).includes('finance:manage') && <Route path="/admin/finance/remittances" element={<Remittances />} />}
       </Route>
       {roleNames(user).includes('super_admin') && <Route path="/admin/finance/bank-account" element={<SchoolBankAccountSettings settings={settings} onSettingsChange={setSettings} />} />}

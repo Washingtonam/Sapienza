@@ -1,3 +1,4 @@
+import {quickReceipt} from './quick-receipt.js';
 import {createFeePlan} from './fee-planner.js';
 import { paymentAlert } from '../services/school-alerts.js';
 import { remittances } from './remittances.js';
@@ -278,13 +279,15 @@ router.get('/invoices', authenticate, requirePermission(['finance:read', 'financ
 
 router.get('/payments', authenticate, requirePermission(['finance:read', 'finance:manage']), async (request, response, next) => {
   try {
-    const payments = await Payment.find(financePaymentStudentFilter(request.query.studentId))
+    const paged = request.query.paged === '1';
+    const before = paged && request.query.before ? z.string().regex(/^[a-f0-9]{24}$/i).parse(request.query.before) : undefined;
+    const payments = await Payment.find({...financePaymentStudentFilter(request.query.studentId), ...(before ? {_id:{$lt:before}} : {})})
       .populate({ path: 'studentId', select: 'admissionNumber userId classId', populate: [{ path: 'userId', select: 'firstName lastName' }, { path: 'classId', select: 'name level section arm' }] })
       .populate({ path: 'invoiceId', select: 'amount amountPaid balance status dueDate feeStructureId', populate: { path: 'feeStructureId', select: 'name' } })
-      .sort({ createdAt: -1 })
+      .sort(paged ? { _id: -1 } : { createdAt: -1 })
       .limit(500)
       .lean();
-    response.json({ payments });
+    response.json({ payments, next: paged && payments.length === 500 ? payments.at(-1)?._id : undefined });
   } catch (error) { next(error); }
 });
 
@@ -559,6 +562,9 @@ router.post('/payments', authenticate, async (request: AuthenticatedRequest, res
     response.status(201).json({ payment, message: 'Payment initiated. Await provider confirmation.' });
   } catch (error) { next(error); }
 });
+
+router.post('/payments/confirm', authenticate, requirePermission('finance:manage'),
+  requirePermission('finance:invoice:approve'), requirePermission('finance:payment:approve'), quickReceipt);
 
 router.post('/payments/profile', authenticate, async (request: AuthenticatedRequest, response, next) => {
   try {
