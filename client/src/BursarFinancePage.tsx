@@ -1,3 +1,4 @@
+import {FeeEditor} from './FeeEditor';
 import {planTechnology} from './planTechnology';
 import {TechnologyPending} from './TechnologyPending';
 import {Bulletin,InvoiceDesk,ngn,Receipt} from './FinanceDesk';
@@ -275,6 +276,9 @@ export function BursarFinancePage({ direct, view, canManageFinance, canCreateInv
   const planned = planTechnology(fees,technology);
   const additional = fees.some(f=>f.classId._id===classId && f.schoolYearId._id===schoolYearId && f.termId && (technology?.frequency==='session'||f.termId._id===termId));
   const fixedFee = additional ? 0 : technology?.amount??0;
+  const [editing,editFees]=useState<{rows:FeeStructureRecord[],remove:boolean}>();
+  const [picked,pick]=useState<string[]>([]);
+  const editable=canManageFinance&&canApproveInvoices&&!localStorage.getItem('sapienza.officeMode');
   const matchingFees = fees.filter(f=>[f.name,f.category,f.classId?.name,f.classId?.section,f.classId?.level,f.schoolYearId?.name,f.termId?.name,...f.items.map(i=>i.name)].join(' ').toLowerCase().includes(feeQuery.trim().toLowerCase()));
   const title = view==='newsletter'?'Fee newsletter':view === 'fees' ? 'Fee structures' : view === 'invoices' ? 'Invoices' : 'Payment status';
   const confirmedAmount = visiblePayments.filter((payment) => payment.status === 'successful').reduce((sum, payment) => sum + payment.amount, 0);
@@ -329,9 +333,17 @@ export function BursarFinancePage({ direct, view, canManageFinance, canCreateInv
           <div className="bursar-form-footer"><strong>Total per student · {ngn(total+fixedFee)}</strong><button className="primary" type="submit" disabled={saving || !classId || !termId || !dueDate}>{saving ? 'Saving...' : 'Create term fee structure'}</button></div>
         </form>}
         </details><h3>Saved fee structures ({matchingFees.length})</h3>
-        <input className="fp-search" type="search" aria-label="Search fee structures" placeholder="Search by class, session, term or item" value={feeQuery} onChange={e=>{searchFees(e.target.value);showFees(20)}} />
+        <input className="fp-search" type="search" aria-label="Search fee structures" placeholder="Search by class, session, term or item" value={feeQuery} onChange={e=>{pick([]);searchFees(e.target.value);showFees(20)}} />
+        {editable&&matchingFees.length>0&&<div className="fe-buttons">
+          <button onClick={()=>pick(matchingFees.filter(f=>f.schoolYearId.status!=='closed').slice(0,500).map(f=>f._id))}>Select matching structures (up to 500)</button>
+          {!!picked.length&&<><button onClick={()=>pick([])}>Clear selection</button><button className="fe-delete" onClick={()=>editFees({rows:fees.filter(f=>picked.includes(f._id)),remove:true})}>Delete selected ({picked.length})</button></>}
+        </div>}
+        {editing&&<FeeEditor {...editing} technology={planned.get(editing.rows[0]._id)??0} close={()=>editFees(undefined)} done={msg=>{editFees(undefined);pick([]);setNotice(msg);setFeeStructureId('');void loadData(true)}}/>}
         {feeQuery&&!matchingFees.length&&<p>No matching fee structures.</p>}
-        <div className="bursar-table-wrap"><table className="bursar-table"><thead><tr><th>Fee structure</th><th>Category</th><th>School year</th><th>Term</th><th>Class</th><th>Due date</th><th>School charges</th><th>Technology fee</th><th>Total per student</th></tr></thead><tbody>{matchingFees.slice(0,feeLimit).map((fee) => <tr key={fee._id}><td><strong>{fee.name}</strong><small>{fee.items.map((item) => `${item.name}: ${money(item.amount)}`).join(' · ')}</small></td><td>{fee.category || 'General'}</td><td>{fee.schoolYearId.name}</td><td>{fee.termId?.name ?? 'Legacy'}</td><td>{classLabel(fee.classId)}</td><td>{feeDate(fee.dueDate)}</td><td>{ngn(fee.totalAmount)}</td><td>{planned.has(fee._id)?ngn(planned.get(fee._id)!):technology&&fee.termId?'Included elsewhere':'—'}</td><td><strong>{ngn(fee.totalAmount+(planned.get(fee._id)??0))}</strong></td></tr>)}</tbody></table>{fees.length === 0 && <p className="muted">No fee structures created yet. Student invoices appear separately under Invoices.</p>}</div>
+        <div className="bursar-table-wrap"><table className="bursar-table"><thead><tr><th>Fee structure</th><th>Category</th><th>School year</th><th>Term</th><th>Class</th><th>Due date</th><th>School charges</th><th>Technology fee</th><th>Total per student</th></tr></thead><tbody>{matchingFees.slice(0,feeLimit).map((fee) => <tr key={fee._id}><td><strong>{fee.name}</strong>{editable&&fee.schoolYearId.status!=='closed'&&<div className="fe-buttons">
+        <input type="checkbox" aria-label={'Select '+fee.name+' '+fee.classId.name} style={{width:18}} checked={picked.includes(fee._id)} disabled={picked.length>=500&&!picked.includes(fee._id)} onChange={e=>pick(e.target.checked?[...picked,fee._id]:picked.filter(id=>id!==fee._id))}/>
+        <button onClick={()=>editFees({rows:[fee],remove:false})}>Edit</button>
+        <button className="fe-delete" onClick={()=>editFees({rows:[fee],remove:true})}>Delete</button></div>}<small>{fee.items.map((item) => `${item.name}: ${money(item.amount)}`).join(' · ')}</small></td><td>{fee.category || 'General'}</td><td>{fee.schoolYearId.name}</td><td>{fee.termId?.name ?? 'Legacy'}</td><td>{classLabel(fee.classId)}</td><td>{feeDate(fee.dueDate)}</td><td>{ngn(fee.totalAmount)}</td><td>{planned.has(fee._id)?ngn(planned.get(fee._id)!):technology&&fee.termId?'Included elsewhere':'—'}</td><td><strong>{ngn(fee.totalAmount+(planned.get(fee._id)??0))}</strong></td></tr>)}</tbody></table>{fees.length === 0 && <p className="muted">No fee structures created yet. Student invoices appear separately under Invoices.</p>}</div>
         {matchingFees.length>feeLimit&&<button onClick={()=>showFees(feeLimit+20)}>Load more ({matchingFees.length-feeLimit} remaining)</button>}
           </>}
       {view === 'invoices' && <>

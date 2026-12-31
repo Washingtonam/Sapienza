@@ -1,3 +1,4 @@
+import { changeFees } from './fee-changes.js';
 import {technologyBalances} from '../services/technology-balances.js';
 import {issueTechnologyBalances} from './technology-balances.js';
 import {quickReceipt} from './quick-receipt.js';
@@ -235,6 +236,7 @@ router.get('/students', authenticate, requirePermission(['finance:read', 'financ
   } catch (error) { next(error); }
 });
 
+router.post('/fee-structures/change', authenticate, requirePermission('finance:manage'), requirePermission('finance:invoice:approve'), changeFees);
 router.post('/fee-structures/plan', authenticate, requirePermission('finance:manage'), createFeePlan);
 router.post('/fee-structures', authenticate, requirePermission('finance:manage'), async (request: AuthenticatedRequest, response, next) => {
   try {

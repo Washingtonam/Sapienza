@@ -189,6 +189,50 @@ try {
   await pay(1000, 1000);
   assert.equal((await report()).earned, 480000);
   assert.equal((await report()).studentPending, 600000);
+  const path = '/fee-structures/change';
+  const target = async (id) => ({
+    id: String(id),
+    updatedAt: (await m('FeeStructure').findById(id)).updatedAt.toISOString(),
+  });
+  const edit = {
+    name: 'Tuition',
+    category: 'General',
+    items: [
+      { name: 'Tuition', amount: 50000 },
+      { name: 'PTA levy', amount: 2500 },
+    ],
+    dueDate: '2030-01-01',
+  };
+  const change = { targets: [await target(second.feeStructureId)], edit };
+  const preview = (await post(path, change).expect(200)).body;
+  assert.equal(preview.count, 1);
+  assert.equal((await amended()).amount, 56000);
+  await post(path, { ...change, confirm: preview.token }).expect(200);
+  assert.equal((await amended()).balance, 8500);
+  assert.equal((await amended()).amountPaid, 50000);
+  assert.equal((await report()).earned, 480000);
+  await post(path, { ...change, confirm: preview.token }).expect(409);
+  const disposable = await original('Wrong fees');
+  await m('Invoice').updateOne(
+    { _id: disposable._id },
+    { $set: { amountPaid: 0, balance: 50000, status: 'unpaid' } },
+  );
+  const clean = {
+    targets: [await target(disposable.feeStructureId)],
+    edit: null,
+  };
+  await post(path, {
+    targets: [...clean.targets, await target(second.feeStructureId)],
+    edit: null,
+  }).expect(409);
+  const deletion = (await post(path, clean).expect(200)).body;
+  await post(path, { ...clean, confirm: deletion.token }).expect(200);
+  assert.equal(await m('Invoice').findById(disposable.id), null);
+  assert.equal(
+    await m('FeeStructure').findById(disposable.feeStructureId),
+    null,
+  );
+  console.log('PASS fee edits, stale preview, protected payments and deletion');
   console.log(
     'PASS technology balances, agreement scope, invoice preservation and remittance',
   );

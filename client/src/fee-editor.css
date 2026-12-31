@@ -1,0 +1,90 @@
+.fee-editor {
+  border: none;
+  border-radius: 18px;
+  padding: clamp(14px, 3vw, 26px);
+  width: min(570px, 94vw);
+  max-height: 90dvh;
+  box-sizing: border-box;
+  color: #173549;
+}
+.fee-editor::backdrop {
+  background: #0c233969;
+}
+.fee-editor form,
+.fee-editor fieldset,
+.fe-total {
+  display: grid;
+  gap: 12px;
+  border: 0;
+  padding: 0;
+  min-width: 0;
+  margin: 0;
+}
+.fee-editor h2,
+.fee-editor p {
+  margin: 0;
+}
+.fe-list {
+  max-height: 130px;
+  overflow: auto;
+  color: #456174;
+  font-size: 14px;
+}
+.fe-pair,
+.fe-line {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.fe-line {
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto;
+}
+.fee-editor label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.fee-editor input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  border: 1px solid #b8cbd3;
+  padding: 10px 6px;
+  border-radius: 8px;
+  color: inherit;
+  background: white;
+}
+.fe-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.fee-editor button,
+.fe-buttons button {
+  border: none;
+  border-radius: 8px;
+  padding: 9px;
+  background: #edf4f7;
+  color: #18485b;
+  cursor: pointer;
+  font-weight: 600;
+}
+.fe-buttons .fe-delete,
+.fee-editor [role='alert'] {
+  color: #a52525;
+  background: #fff1ef;
+}
+.fe-buttons .fe-save {
+  background: #10685e;
+  color: white;
+}
+.fe-total {
+  background: #ebfaf6;
+  color: #175c50;
+  padding: 14px;
+  border-radius: 12px;
+  gap: 6px;
+}
+.fee-editor button:disabled {
+  opacity: 0.55;
+}
