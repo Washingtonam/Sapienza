@@ -2,6 +2,7 @@ import { Schema } from 'mongoose';
 import { model } from '../config/school.js';
 
 const feeStructureSchema = new Schema({
+  planKey: {type:String,unique:true,sparse:true},
   name: { type: String, required: true, trim: true },
   category: { type: String, required: true, trim: true, default: 'General' },
   schoolYearId: { type: Schema.Types.ObjectId, ref: 'SchoolYear', required: true },

@@ -1498,3 +1498,7 @@ export function previewTeachingReset(year:string){
 export function confirmTeachingReset(year:string,confirm:string){
  return request<{deletedCount:number}>('/academics/teaching-assignments/reset',{method:'POST',body:JSON.stringify({year,confirm})})
 }
+
+export function createFeePlan(input: {schoolYearId:string;name:string;schedules:{classId:string;termId:string;dueDate:string;items:{name:string;amount:number}[]}[]}){
+ return request<{created:number}>('/finance/fee-structures/plan',{method:'POST',body:JSON.stringify(input)})
+}

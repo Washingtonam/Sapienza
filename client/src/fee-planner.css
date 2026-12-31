@@ -1,0 +1,182 @@
+.fp {
+  background: white;
+  border: 1px solid #d7e6de;
+  border-radius: 16px;
+  overflow: hidden;
+  color: #183c33;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.fp header {
+  background: #eaf6ef;
+  padding: 18px 22px;
+}
+.fp h3,
+.fp p {
+  margin: 4px 0;
+}
+.fp p {
+  color: #49665b;
+}
+.fp h4 {
+  font-size: 16px;
+  margin: 18px 0 10px;
+  border-top: 1px solid #e1ece4;
+  padding-top: 16px;
+}
+.fp h4:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border: 0;
+}
+.fp fieldset {
+  border: 0;
+  min-width: 0;
+  padding: 20px;
+  margin: 0;
+}
+.fp label {
+  display: grid;
+  min-width: 0;
+  gap: 5px;
+  color: #35574b;
+  font-size: 13px;
+  font-weight: 600;
+}
+.fp select,
+.fp input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  padding: 10px;
+  border: 1px solid #c3d7cd;
+  border-radius: 9px;
+  background: white;
+  color: #163f35;
+  font: inherit;
+}
+.fp-actions,
+.fp-options {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+  margin: 12px 0;
+}
+.fp-options {
+  max-height: 220px;
+  overflow: auto;
+}
+.fp-options label {
+  display: flex;
+  align-items: center;
+  padding: 7px;
+  background: #f3f7f5;
+  border-radius: 7px;
+}
+.fp-options input {
+  width: 18px;
+  height: 18px;
+  accent-color: #12664e;
+}
+.fp button {
+  padding: 9px 13px;
+  border: 1px solid #bbd2c6;
+  border-radius: 9px;
+  background: white;
+  color: #12614b;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+  max-width: 100%;
+}
+.fp button:hover {
+  background: #e5f5ed;
+}
+.fp button[aria-pressed='true'],
+.fp .fp-primary {
+  background: #11644e;
+  color: white;
+}
+.fp button[aria-pressed='true']::before {
+  content: '✓  ';
+}
+.fp button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.fp .fp-primary {
+  margin-top: 14px;
+}
+.fp-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 142px), 1fr));
+  gap: 10px;
+  margin: 10px 0;
+}
+.fp-grid > div {
+  min-width: 0;
+  display: grid;
+  align-content: start;
+  gap: 8px;
+}
+.fp-charge {
+  margin: 12px 0;
+  padding: 8px 14px;
+  background: #f4f8f6;
+  border: 1px solid #e0ece6;
+  border-radius: 12px;
+}
+.fp-charge button {
+  font-size: 12px;
+}
+.fp-review {
+  max-height: 380px;
+  overflow: auto;
+  margin: 14px 0;
+}
+.fp-review details {
+  border-bottom: 1px solid #e1ece4;
+  padding: 8px;
+}
+.fp-review b {
+  float: right;
+  color: #09654b;
+}
+.fp summary,
+.bursar-workspace > details > summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: #17624d;
+  padding: 6px 0;
+}
+.fp [role='status'] {
+  padding: 14px;
+  background: #fff6dc;
+}
+@media (max-width: 600px) {
+  .fp fieldset,
+  .fp header {
+    padding: 14px;
+  }
+  .fp-review b {
+    float: none;
+    display: block;
+  }
+  .fp-charge .fp-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+  .fp-charge label:nth-child(-n + 2) {
+    grid-column: 1/-1;
+  }
+}
+.fp-search {
+  box-sizing: border-box;
+  width: 100%;
+  border: 1px solid #c3d7cd;
+  padding: 12px;
+  border-radius: 9px;
+  margin: 0 0 14px;
+  font: inherit;
+}

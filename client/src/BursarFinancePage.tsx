@@ -1,3 +1,4 @@
+import {FeePlanner} from './FeePlanner';
 import { classLabel } from './class-groups';
 import { ClassOptions } from './ClassOptions';
 import { useEffect, useState } from 'react';
@@ -249,6 +250,9 @@ export function BursarFinancePage({ view, canManageFinance, canCreateInvoices, c
     }
   }
 
+  const [feeQuery, searchFees] = useState('');
+  const [feeLimit, showFees] = useState(20);
+  const matchingFees = fees.filter(f=>[f.name,f.category,f.classId?.name,f.classId?.section,f.classId?.level,f.schoolYearId?.name,f.termId?.name,...f.items.map(i=>i.name)].join(' ').toLowerCase().includes(feeQuery.trim().toLowerCase()));
   const title = view === 'fees' ? 'Fee structures' : view === 'invoices' ? 'Invoices' : 'Payment status';
   const confirmedAmount = visiblePayments.filter((payment) => payment.status === 'successful').reduce((sum, payment) => sum + payment.amount, 0);
   const pendingInvoiceCount = visibleInvoices.filter((invoice) => invoice.approvalStatus === 'pending').length;
@@ -267,9 +271,10 @@ export function BursarFinancePage({ view, canManageFinance, canCreateInvoices, c
       : error && !hasLoaded ? <p className="muted" role="status">Finance records could not be loaded, so this list is not being shown as empty. Resolve the error above and refresh.</p>
         : <>
       {view === 'fees' && <>
-        <p className="bursar-context-note">Fee structures are reusable term/class schedules. Student invoices are separate records created from a fee structure and are listed under Invoices.</p>
+        {canManageFinance && <FeePlanner classes={classes} terms={terms} fees={fees} technology={technology} initial={schoolYearId} refresh={()=>loadData(true)}/>}
+        <details hidden={!canManageFinance} open={!!searchParams.get("group")}><summary>Single class or additional charge</summary>
         {canManageFinance && <form className="bursar-form" onSubmit={submitFee}>
-          <header><small>FEE SETUP</small><h3>Create a fee structure</h3></header>
+          <header><small>FEE SETUP</small><h3>Create a fee structure</h3><p>Each additional structure can generate another invoice for every new enrolment in this class and term. Check saved fees first.</p></header>
           <div className="bursar-form-grid">
             <label>Fee schedule name<input value={feeName} onChange={(event) => setFeeName(event.target.value)} required /></label>
             <label>Fee category<input value={feeCategory} onChange={(event) => setFeeCategory(event.target.value)} placeholder="e.g. Tuition, PTA levy" required /></label>
@@ -283,7 +288,11 @@ export function BursarFinancePage({ view, canManageFinance, canCreateInvoices, c
           {technology && <p className="bursar-context-note"><strong>Technology fee · ₦{money(technology.amount)} per {technology.frequency}</strong><br />Marthington adds this automatically to the first invoice for each student. Leave it out of the charge items above. Total with fee: ₦{money(total + technology.amount)}.</p>}
           <div className="bursar-form-footer"><strong>{technology ? 'School charges' : 'Total'}: {money(total)}</strong><button className="primary" type="submit" disabled={saving || !classId || !termId}>{saving ? 'Saving...' : 'Create term fee structure'}</button></div>
         </form>}
-        <div className="bursar-table-wrap"><table className="bursar-table"><thead><tr><th>Fee structure</th><th>Category</th><th>School year</th><th>Term</th><th>Class</th><th>Due date</th><th>Total</th></tr></thead><tbody>{fees.map((fee) => <tr key={fee._id}><td><strong>{fee.name}</strong><small>{fee.items.map((item) => `${item.name}: ${money(item.amount)}`).join(' · ')}</small></td><td>{fee.category || 'General'}</td><td>{fee.schoolYearId.name}</td><td>{fee.termId?.name ?? 'Legacy'}</td><td>{classLabel(fee.classId)}</td><td>{new Date(fee.dueDate).toLocaleDateString()}</td><td>{money(fee.totalAmount)}</td></tr>)}</tbody></table>{fees.length === 0 && <p className="muted">No fee structures created yet. Student invoices appear separately under Invoices.</p>}</div>
+        </details><h3>Saved fee structures ({matchingFees.length})</h3>
+        <input className="fp-search" type="search" aria-label="Search fee structures" placeholder="Search by class, session, term or item" value={feeQuery} onChange={e=>{searchFees(e.target.value);showFees(20)}} />
+        {feeQuery&&!matchingFees.length&&<p>No matching fee structures.</p>}
+        <div className="bursar-table-wrap"><table className="bursar-table"><thead><tr><th>Fee structure</th><th>Category</th><th>School year</th><th>Term</th><th>Class</th><th>Due date</th><th>Total</th></tr></thead><tbody>{matchingFees.slice(0,feeLimit).map((fee) => <tr key={fee._id}><td><strong>{fee.name}</strong><small>{fee.items.map((item) => `${item.name}: ${money(item.amount)}`).join(' · ')}</small></td><td>{fee.category || 'General'}</td><td>{fee.schoolYearId.name}</td><td>{fee.termId?.name ?? 'Legacy'}</td><td>{classLabel(fee.classId)}</td><td>{new Date(fee.dueDate).toLocaleDateString()}</td><td>{money(fee.totalAmount)}</td></tr>)}</tbody></table>{fees.length === 0 && <p className="muted">No fee structures created yet. Student invoices appear separately under Invoices.</p>}</div>
+        {matchingFees.length>feeLimit&&<button onClick={()=>showFees(feeLimit+20)}>Load more ({matchingFees.length-feeLimit} remaining)</button>}
           </>}
       {view === 'invoices' && <>
         <p className="bursar-context-note">Invoices are student-specific bills linked to fee structures. Teacher submissions appear here for authorized Bursars and administrators, including while awaiting approval{pendingInvoiceCount ? ` (${pendingInvoiceCount} pending in this view)` : ''}.</p>

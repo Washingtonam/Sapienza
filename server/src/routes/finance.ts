@@ -1,3 +1,4 @@
+import {createFeePlan} from './fee-planner.js';
 import { paymentAlert } from '../services/school-alerts.js';
 import { remittances } from './remittances.js';
 import { activeFee, submitInvoice, approvalConflict } from '../services/technology-fee.js';
@@ -231,6 +232,7 @@ router.get('/students', authenticate, requirePermission(['finance:read', 'financ
   } catch (error) { next(error); }
 });
 
+router.post('/fee-structures/plan', authenticate, requirePermission('finance:manage'), createFeePlan);
 router.post('/fee-structures', authenticate, requirePermission('finance:manage'), async (request: AuthenticatedRequest, response, next) => {
   try {
     const input = feeInput.parse(request.body);
