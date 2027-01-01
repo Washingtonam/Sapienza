@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import {
   downloadSample,
+  colours,
+  type DemoBrand,
   grade,
   money,
   names,
@@ -10,10 +12,10 @@ import {
 } from './demo-data';
 import './demo.css';
 
-function Paper({ record }: { record: SampleRecord }) {
+function Paper({ record, brand }: { record: SampleRecord; brand: DemoBrand }) {
   return (
     <div className="try-paper" key={record.title}>
-      <small>Meadow School · Sample only</small>
+      <small>{brand.name} · Sample only</small>
       <h3>{record.title}</h3>
       <p>{record.caption}</p>
       <div className="try-scroll">
@@ -29,7 +31,10 @@ function Paper({ record }: { record: SampleRecord }) {
           </tbody>
         </table>
       </div>
-      <button className="try-link" onClick={() => downloadSample(record)}>
+      <button
+        className="try-link"
+        onClick={() => downloadSample([record], brand)}
+      >
         Download sample ↓
       </button>
     </div>
@@ -44,7 +49,21 @@ const roles = [
   'Registrar',
   'Parent',
 ];
-export function SchoolDemo({ tour }: { tour: React.ReactNode }) {
+export function SchoolDemo({
+  tour,
+  school,
+  rename,
+  start,
+}: {
+  tour: React.ReactNode;
+  school: string;
+  rename: (name: string) => void;
+  start: () => void;
+}) {
+  const [colour, tint] = useState<DemoBrand['colour']>('Forest');
+  const brand = { name: school.trim() || 'Meadow School', colour };
+  const style = { '--sample': colours[colour] } as React.CSSProperties;
+
   const [role, pick] = useState(0);
   const [doc, preview] = useState(3);
   const [paid, pay] = useState(0);
@@ -65,6 +84,8 @@ export function SchoolDemo({ tour }: { tour: React.ReactNode }) {
     : sampleRecords(50000, exam, marks, week)[1];
   const documents = [records[0], receipt, ...records.slice(2)];
   function reset() {
+    rename('');
+    tint('Forest');
     pay(0);
     enter('50000');
     mark(['Unmarked', 'Present', 'Present']);
@@ -80,16 +101,42 @@ export function SchoolDemo({ tour }: { tour: React.ReactNode }) {
   }
   return (
     <>
-      <section id="demo" className="mt-wrap try-block">
+      <section id="demo" style={style} className="mt-wrap try-block">
         <small>Interactive school demo</small>
         <h2>Take a seat at the school desk.</h2>
         <p>
           Choose a role and try a task. Changes follow you between roles and
           reset when you reload. All records are fictional.
         </p>
+        <div className="try-brand">
+          <label>
+            Preview your school name
+            <input
+              maxLength={90}
+              placeholder="Meadow School"
+              value={school}
+              onChange={(e) => rename(e.target.value)}
+            />
+          </label>
+          <fieldset>
+            <legend>School colour · {colour}</legend>
+            {(Object.keys(colours) as DemoBrand['colour'][]).map((c) => (
+              <button
+                key={c}
+                aria-label={c}
+                aria-pressed={colour === c}
+                style={{ background: colours[c] }}
+                onClick={() => tint(c)}
+              >
+                {colour === c ? '✓' : ''}
+              </button>
+            ))}
+          </fieldset>
+          <a href="#samples">View branded samples ↓</a>
+        </div>
         <div className="try-frame">
           <div className="try-head">
-            <strong>Meadow School &nbsp; / &nbsp; JSS 1A</strong>
+            <strong>{brand.name} &nbsp; / &nbsp; JSS 1A</strong>
             <button onClick={reset}>↺ Reset demo</button>
           </div>
           <div className="try-roles">
@@ -143,7 +190,7 @@ export function SchoolDemo({ tour }: { tour: React.ReactNode }) {
                     Outstanding balance <b>{money(balance)}</b>
                   </div>
                 </div>
-                <Paper record={records[paid ? 1 : 0]} />
+                <Paper brand={brand} record={records[paid ? 1 : 0]} />
               </>
             )}
             {role === 1 && (
@@ -209,7 +256,10 @@ export function SchoolDemo({ tour }: { tour: React.ReactNode }) {
                     </>
                   )}
                 </div>
-                <Paper record={records[task === 'Attendance' ? 2 : 3]} />
+                <Paper
+                  brand={brand}
+                  record={records[task === 'Attendance' ? 2 : 3]}
+                />
               </>
             )}
             {role === 2 && (
@@ -298,7 +348,7 @@ export function SchoolDemo({ tour }: { tour: React.ReactNode }) {
                     Fees collected for Ada <b>{money(paid)}</b>
                   </div>
                 </div>
-                <Paper record={records[4]} />
+                <Paper brand={brand} record={records[4]} />
               </>
             )}
             {role === 4 && (
@@ -359,10 +409,19 @@ export function SchoolDemo({ tour }: { tour: React.ReactNode }) {
                     </button>
                   </div>
                 </div>
-                <Paper record={records[family === 3 ? 3 : paid ? 1 : 0]} />
+                <Paper
+                  brand={brand}
+                  record={records[family === 3 ? 3 : paid ? 1 : 0]}
+                />
               </>
             )}
           </div>
+        </div>
+        <div className="try-next">
+          <p>Want to set this up for {school.trim() || 'your school'}?</p>
+          <button className="mt-btn" onClick={start} aria-haspopup="dialog">
+            Request onboarding →
+          </button>
         </div>
       </section>
       {tour}
@@ -397,7 +456,11 @@ export function SchoolDemo({ tour }: { tour: React.ReactNode }) {
           </div>
         </div>
       </section>
-      <section className="mt-wrap mt-section try-docs" id="samples">
+      <section
+        className="mt-wrap mt-section try-docs"
+        id="samples"
+        style={style}
+      >
         <div>
           <small>Sample documents</small>
           <h2>Explore sample school documents.</h2>
@@ -417,8 +480,17 @@ export function SchoolDemo({ tour }: { tour: React.ReactNode }) {
               </button>
             ))}
           </div>
+          <button
+            className="mt-btn"
+            onClick={() => downloadSample(documents, brand)}
+          >
+            Download all five samples ↓
+          </button>
+          <a className="try-edit" href="#demo">
+            Edit school name and colour ↑
+          </a>
         </div>
-        <Paper record={documents[doc]} />
+        <Paper brand={brand} record={documents[doc]} />
       </section>
     </>
   );

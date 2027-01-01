@@ -16,8 +16,16 @@ function initial(): SchoolEnquiry {
     note: '',
   };
 }
-export function SchoolInterview({ close }: { close: () => void }) {
+export function SchoolInterview({
+  close,
+  suggestedSchool,
+}: {
+  close: () => void;
+  suggestedSchool: string;
+}) {
   const [data, set] = useState(initial);
+  const [customSchool, customise] = useState(false);
+  const school = customSchool ? data.school : suggestedSchool;
   const [step, move] = useState(0);
   const [message, edit] = useState('');
   const [notice, say] = useState('');
@@ -66,11 +74,14 @@ export function SchoolInterview({ close }: { close: () => void }) {
       className="mt-interview"
       onSubmit={(event) => {
         event.preventDefault();
+        if (step === 0 && !customSchool && school)
+          set((old) => ({ ...old, school }));
+        if (step === 0 && school.trim()) customise(true);
         if (step === 0 && !data.levels.length) {
           say('Choose at least one school section.');
           return;
         }
-        if (step === 2) edit(enquiryMessage(data));
+        if (step === 2) edit(enquiryMessage({ ...data, school }));
         if (step < 3) go(step + 1);
       }}
     >
@@ -101,8 +112,11 @@ export function SchoolInterview({ close }: { close: () => void }) {
                 pattern=".*\S.*"
                 maxLength={90}
                 autoComplete="organization"
-                value={data.school}
-                onChange={(e) => change('school', e.target.value)}
+                value={school}
+                onChange={(e) => {
+                  customise(true);
+                  change('school', e.target.value);
+                }}
               />
             </label>
             <label>

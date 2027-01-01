@@ -283,6 +283,7 @@ function Tour() {
 }
 export function Platform({ destination }: { destination: string }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const [demoSchool, setDemoSchool] = useState('');
   const start = () => dialog.current?.showModal();
   const login = useMatch('/login');
   const action = destination === '/login' ? 'Sign in' : 'Open dashboard';
@@ -308,7 +309,10 @@ export function Platform({ destination }: { destination: string }) {
         className="mt-dialog"
         aria-labelledby="mt-enquiry-title"
       >
-        <SchoolInterview close={() => dialog.current?.close()} />
+        <SchoolInterview
+          suggestedSchool={demoSchool.trim()}
+          close={() => dialog.current?.close()}
+        />
       </dialog>
       <header className="mt-wrap">
         {brand}
@@ -349,6 +353,9 @@ export function Platform({ destination }: { destination: string }) {
         <Sample />
       </section>
       <SchoolDemo
+        school={demoSchool}
+        rename={setDemoSchool}
+        start={start}
         tour={
           <>
             <Tour />

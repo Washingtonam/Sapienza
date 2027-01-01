@@ -58,7 +58,7 @@
 .try-roles button:hover {
   border-color: #09725b;
 }
-.try-roles button[aria-pressed="true"] {
+.try-roles button[aria-pressed='true'] {
   background: #103e36;
   color: white;
 }
@@ -237,5 +237,98 @@
   to {
     opacity: 1;
     transform: none;
+  }
+}
+.try-brand,
+.try-next {
+  display: flex;
+  gap: 22px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  margin: 26px 0;
+}
+.try-brand {
+  background: #f1f5ed;
+  border: 1px solid #d5e4da;
+  border-radius: 18px;
+  padding: 20px 24px;
+  font-size: 15px;
+}
+.try-brand label,
+.try-brand legend {
+  font-weight: 700;
+}
+.try-brand label {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+.try-brand input {
+  display: block;
+  padding: 12px;
+  width: 100%;
+  margin-top: 6px;
+  border: 1px solid #a6c5b7;
+  border-radius: 10px;
+  font:
+    400 16px 'DM Sans',
+    sans-serif;
+  color: var(--ink);
+}
+.try-brand fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+.try-brand button {
+  color: white;
+  border-radius: 50%;
+  height: 38px;
+  width: 38px;
+  vertical-align: middle;
+  margin: 9px 10px 0 0;
+}
+.try-brand button[aria-pressed='true'] {
+  outline: 2px solid var(--sample);
+  outline-offset: 2px;
+}
+.try-frame .try-head,
+.try-frame .try-roles button[aria-pressed='true'],
+.try-docs .try-roles button[aria-pressed='true'] {
+  background: var(--sample);
+  border-color: var(--sample);
+}
+.try-head strong,
+.try-paper small,
+.try-next p {
+  overflow-wrap: anywhere;
+}
+.try-paper {
+  border-top-color: var(--sample);
+}
+.mt-page .try-paper :is(small, h3),
+.try-paper th {
+  color: var(--sample);
+}
+.try-paper th {
+  background: color-mix(in srgb, var(--sample) 9%, white);
+}
+.try-next p {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+.try-edit {
+  display: block;
+  margin-top: 16px;
+  font-size: 14px;
+}
+@media (max-width: 500px) {
+  .try-brand {
+    padding: 16px;
+  }
+  .try-brand button {
+    width: 34px;
+    height: 34px;
   }
 }

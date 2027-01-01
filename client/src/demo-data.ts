@@ -82,28 +82,56 @@ export function sampleRecords(
   ];
 }
 export type SampleRecord = ReturnType<typeof sampleRecords>[number];
-export function downloadSample(record: SampleRecord) {
+export const colours = {
+  Forest: '#105846',
+  Ocean: '#144881',
+  Plum: '#633b78',
+  Burgundy: '#832945',
+};
+export type DemoBrand = { name: string; colour: keyof typeof colours };
+export function renderSamples(records: SampleRecord[], brand: DemoBrand) {
+  const accent = colours[brand.colour];
+
   const escape = (s: string) =>
     s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  const table = record.rows
-    .map(
-      (row, i) =>
-        '<tr>' +
-        row
-          .map((v) =>
-            i ? '<td>' + escape(v) + '</td>' : '<th>' + escape(v) + '</th>',
-          )
-          .join('') +
-        '</tr>',
-    )
+  const pages = records
+    .map((record) => {
+      const table = record.rows
+        .map(
+          (row, i) =>
+            '<tr>' +
+            row
+              .map((v) =>
+                i ? '<td>' + escape(v) + '</td>' : '<th>' + escape(v) + '</th>',
+              )
+              .join('') +
+            '</tr>',
+        )
+        .join('');
+      return `<article><header>MARTHINGTON SMS · SAMPLE ONLY</header>
+  <h1>${escape(brand.name)}</h1><strong>JSS 1A · First term</strong>
+  <h2>${escape(record.title)}</h2><p>${escape(record.caption)}</p>
+  <table>${table}</table>
+  <footer>DEMONSTRATION ONLY · Fictional records · No financial value</footer></article>`;
+    })
     .join('');
-  const html = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sample · ${escape(record.title)}</title><style>body{font:16px/1.6 system-ui;color:#103e36;max-width:760px;margin:6% auto;padding:4%}header{border-top:6px solid #087259;padding-top:18px}b{color:#874311}table{border-collapse:collapse;width:100%;font-size:clamp(10px,2.5vw,16px);margin:30px 0}th,td{text-align:left;padding:1.4%;border-bottom:1px solid #aac7bc}th{background:#daf0e3}footer{margin-top:50px;border-top:2px solid #087259;padding-top:12px}</style><header>MARTHINGTON SMS &nbsp; / &nbsp; <b>SAMPLE ONLY · NO FINANCIAL VALUE</b></header><h1>${escape(record.title)}</h1><strong>Meadow School · JSS 1A · First term</strong><p>${escape(record.caption)}</p><table>${table}</table><footer>Fictional school and student data · Demonstration only</footer></html>`;
+  return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sample · ${escape(brand.name)}</title>
+  <style>body{font:16px/1.6 system-ui;color:#103e36;max-width:760px;margin:auto;padding:4%;overflow-wrap:anywhere}article{break-after:page;padding:24px 0 48px}article:last-child{break-after:auto}header{border-top:6px solid ${accent};padding-top:18px;color:#874311;font-weight:bold}h1,h2{color:${accent};line-height:1.2}table{border-collapse:collapse;width:100%;font-size:clamp(10px,2.5vw,16px);margin:30px 0}th,td{text-align:left;padding:1.4%;border-bottom:1px solid #aac7bc}th{background:${accent}14;color:${accent}}footer{margin-top:50px;border-top:2px solid ${accent};padding-top:12px}</style>${pages}</html>`;
+}
+export function downloadSample(records: SampleRecord[], brand: DemoBrand) {
+  const html = renderSamples(records, brand);
   const url = URL.createObjectURL(
     new Blob([html], { type: 'text/html;charset=utf-8' }),
   );
   const a = document.createElement('a');
   a.href = url;
-  a.download = 'Sample-' + record.title.replace(/ /g, '-') + '.html';
+  a.download =
+    'Sample-' +
+    (records.length === 1 ? records[0].title : 'School pack').replace(
+      / /g,
+      '-',
+    ) +
+    '.html';
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 30000);
 }

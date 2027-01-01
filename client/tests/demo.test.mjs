@@ -17,3 +17,14 @@ test('each weekly rotation has five days and four distinct lessons per morning',
  for(const row of rows)assert.equal(new Set(row.slice(1)).size,4);
  }
 });
+
+import { renderSamples } from '../src/demo-data.ts';
+test('print pack uses the preview colour and escapes names on every sample',()=>{
+ const docs=sampleRecords(50000,68,['Present','Late','Absent'],1);
+ const html=renderSamples(docs,{name:'A & B <Academy>',colour:'Plum'});
+ assert.equal(html.match(/<article>/g)?.length,5);
+ assert.equal(html.match(/SAMPLE ONLY/g)?.length,5);
+ assert.equal(html.match(/A &amp; B &lt;Academy&gt;/g)?.length,6);
+ assert.ok(html.includes('#633b78'));
+ assert.ok(!html.includes('<Academy>'));
+});
