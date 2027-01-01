@@ -1,3 +1,4 @@
+import { presets } from '../services/presets.js';
 import { Router } from 'express';
 import { Schema } from 'mongoose';
 import { z } from 'zod';
@@ -71,7 +72,8 @@ async function handle(
     const group = await SchoolClass.findById(classId)
       .select('level section schoolYearId')
       .lean();
-    if (!group || !(await Subject.exists({ _id: subjectId }))) {
+    const subject = await Subject.findById(subjectId).select('name').lean();
+    if (!group || !subject) {
       res.status(404).json({ error: 'Unknown class or subject.' });
       return;
     }
@@ -106,50 +108,84 @@ async function handle(
           ...(criteria.term ? { term: criteria.term } : {}),
         }),
       ]);
-      res.json({ items, count, topics: topics.sort(), terms });
+      res.json({
+        items,
+        count,
+        topics: topics.sort(),
+        terms,
+        starter: presets(subject.name, group.level),
+      });
       return;
     }
-    const data = input.parse(req.body);
-    if (!terms.includes(data.term)) {
-      res.status(400).json({ error: 'Choose a term for this session.' });
-      return;
+    const batch = Array.isArray(req.body.items);
+    const rows = batch
+      ? z.array(input).min(1).max(30).parse(req.body.items)
+      : [input.parse(req.body)];
+    for (const data of rows) {
+      if (!terms.includes(data.term)) {
+        res.status(400).json({ error: 'Choose a term for this session.' });
+        return;
+      }
+      if (data.type === 'true_false') data.options = ['True', 'False'];
+      if (data.type === 'short_answer') data.options = [];
+      if (
+        data.type !== 'short_answer' &&
+        (data.options.length < 2 ||
+          new Set(data.options.map((x) => x.toLowerCase())).size !==
+            data.options.length ||
+          !data.options.includes(data.correctAnswer))
+      ) {
+        res
+          .status(400)
+          .json({
+            error: 'Use distinct choices and select the correct answer.',
+          });
+        return;
+      }
     }
-    if (data.type === 'true_false') data.options = ['True', 'False'];
-    if (data.type === 'short_answer') data.options = [];
-    if (
-      data.type !== 'short_answer' &&
-      (data.options.length < 2 ||
-        new Set(data.options.map((x) => x.toLowerCase())).size !==
-          data.options.length ||
-        !data.options.includes(data.correctAnswer))
-    ) {
-      res
-        .status(400)
-        .json({ error: 'Use distinct choices and select the correct answer.' });
-      return;
-    }
-    if (
-      await Item.exists({
-        ...key,
-        term: data.term,
-        questionText: data.questionText,
-      })
-    ) {
+    const existing = await Item.find({
+      ...key,
+      term: { $in: rows.map((r) => r.term) },
+      questionText: { $in: rows.map((r) => r.questionText) },
+    })
+      .select('term questionText')
+      .lean();
+    const seen = new Set(
+      existing.map((r) => JSON.stringify([r.term, r.questionText])),
+    );
+    const fresh = rows.filter((row) => {
+      const token = JSON.stringify([row.term, row.questionText]);
+      if (seen.has(token)) return false;
+      seen.add(token);
+      return true;
+    });
+    if (!fresh.length && !batch) {
       res
         .status(409)
         .json({ error: 'This question is already saved for this term.' });
       return;
     }
-    const item = await Item.create({ ...key, ...data, author: req.user!.id });
-    await writeAuditLog({
-      request: req,
-      actorId: req.user!.id,
-      action: 'question.saved',
-      entityType: 'BankQuestion',
-      entityId: item.id,
-      after: key,
-    });
-    res.status(201).json({ id: item.id });
+    const saved = fresh.length
+      ? await Item.insertMany(
+          fresh.map((row) => ({ ...key, ...row, author: req.user!.id })),
+        )
+      : [];
+    if (saved.length)
+      await writeAuditLog({
+        request: req,
+        actorId: req.user!.id,
+        action: 'question.saved',
+        entityType: 'BankQuestion',
+        entityId: String(saved[0]._id),
+        after: { ...key, ids: saved.map((r) => r._id) },
+      });
+    res
+      .status(201)
+      .json({
+        id: saved[0]?._id,
+        saved: saved.length,
+        skipped: rows.length - saved.length,
+      });
   } catch (e) {
     next(e);
   }

@@ -426,6 +426,35 @@ try {
   console.log(
     'PASS weights, missing marks, section overrides and class snapshots',
   );
+  const { library: catalogue } =
+    await import('../dist/routes/subject-library.js');
+  const { presets } = await import('../dist/services/presets.js');
+  const names = new Set();
+  for (const band of catalogue)
+    for (const group of Object.values(band.groups))
+      for (const name of Object.values(group)) {
+        names.add(name);
+        for (const level of band.levels) {
+          const { packs, numeric } = presets(name, level);
+          assert.ok(packs.length + numeric.length, name + ' ' + level);
+          for (const pack of packs) {
+            assert.ok(pack.pairs.length >= 4, pack.topic);
+            assert.ok(
+              pack.pairs.every(
+                (pair) => pair.length === 2 && pair.every(Boolean),
+              ),
+              pack.topic,
+            );
+            for (const i of [0, 1])
+              assert.equal(
+                new Set(pack.pairs.map((pair) => pair[i])).size,
+                pack.pairs.length,
+                pack.topic,
+              );
+          }
+        }
+      }
+  console.log('PASS starter coverage', names.size, 'subject names');
   const bank = 'cbt/bank?classId=' + a.id + '&subjectId=' + maths.id;
   await get('student', bank, 403);
   await get('teacher', bank.replace(a.id, b.id), 403);
@@ -448,6 +477,21 @@ try {
   await saveQuestion(entry).expect(409);
   const library = await get('teacher', bank + '&topic=Numbers&difficulty=Easy');
   assert.equal(library.items[0].correctAnswer, '4');
+  assert.ok(library.starter.numeric.includes('Addition'));
+  const next = { ...entry, questionText: 'Which number is double two?' };
+  const group = {
+    classId: a.id,
+    subjectId: maths.id,
+    items: [entry, next, next],
+  };
+  await saveQuestion({
+    ...group,
+    items: [next, { ...next, correctAnswer: '7' }],
+  }).expect(400);
+  const batch = await saveQuestion(group).expect(201);
+  assert.equal(batch.body.saved, 1);
+  assert.equal(batch.body.skipped, 2);
+  assert.equal((await saveQuestion(group).expect(201)).body.saved, 0);
   assert.equal((await get('teacher', bank + '&difficulty=Hard')).count, 0);
   const term3 = await m('Term').create({
     schoolYearId: year.id,

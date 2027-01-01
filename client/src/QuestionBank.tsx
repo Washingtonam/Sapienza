@@ -1,3 +1,5 @@
+import { PresetBuilder } from './PresetBuilder';
+import type { Starter } from './question-generator';
 import { useEffect, useState } from 'react';
 import {
   request,
@@ -16,6 +18,7 @@ type Question = Omit<CbtQuestionRecord, 'id' | 'order'> & {
   _id: string;
 };
 type Page = {
+  starter?: Starter;
   items: Question[];
   count: number;
   terms: string[];
@@ -254,6 +257,25 @@ export function QuestionBank({
       {note && <p role="status">{note}</p>}
       {data && (
         <>
+          {data.starter && (
+            <PresetBuilder
+              key={classId + subjectId}
+              starter={data.starter}
+              terms={data.terms}
+              initialTerm={term}
+              initialDifficulty={difficulty}
+              classId={classId}
+              subjectId={subjectId}
+              done={(selected, message) => {
+                setPage(1);
+                setTopic('');
+                setDifficulty('');
+                setTerm(selected);
+                say(message);
+                refresh((v) => v + 1);
+              }}
+            />
+          )}
           <details>
             <summary>+ New bank question</summary>
             <form onSubmit={save}>
