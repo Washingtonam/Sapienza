@@ -1,3 +1,4 @@
+import { weightsSchema } from '../services/weighting.js';
 import { Router } from 'express';
 import { z } from 'zod';
 import { Role } from '../models/Role.js';
@@ -29,21 +30,21 @@ router.get('/', async (req: AuthenticatedRequest, res, next) => {
     next(error);
   }
 });
-router.put('/', async (req: AuthenticatedRequest, res, next) => {
+router.put(['/', '/weights'], async (req: AuthenticatedRequest, res, next) => {
   try {
     if (!(await editable(req))) {
-      res
-        .status(403)
-        .json({
-          error: 'Only administrators and head teachers may change grading.',
-        });
+      res.status(403).json({
+        error: 'Only administrators and head teachers may change grading.',
+      });
       return;
     }
+    const weighting = req.path.replace(/\/$/, '') === '/weights';
     const input = z
       .object({
         scope: z.string().refine((s) => scopes.includes(s)),
         revision: z.number().int().nonnegative(),
-        bands: bandsSchema.nullable(),
+        bands: weighting ? z.undefined() : bandsSchema.nullable(),
+        weights: weighting ? weightsSchema.nullable() : z.undefined(),
       })
       .safeParse(req.body);
     if (!input.success) {
@@ -51,12 +52,18 @@ router.put('/', async (req: AuthenticatedRequest, res, next) => {
       return;
     }
     const { scope, revision, bands } = input.data;
+    const field = weighting ? 'weights' : 'bands';
+    const value = weighting ? input.data.weights : bands;
+    if (value === undefined) {
+      res.status(400).json({ error: 'Missing grading configuration' });
+      return;
+    }
     const before = await Scale.findById(scope).lean();
     const scale = await Scale.findOneAndUpdate(
       { _id: scope, revision },
       {
         $inc: { revision: 1 },
-        ...(bands ? { $set: { bands } } : { $unset: { bands: 1 } }),
+        ...(value ? { $set: { [field]: value } } : { $unset: { [field]: 1 } }),
       },
       { upsert: revision === 0, new: true, setDefaultsOnInsert: false },
     ).lean();
@@ -69,7 +76,7 @@ router.put('/', async (req: AuthenticatedRequest, res, next) => {
     await writeAuditLog({
       request: req,
       actorId: req.user!.id,
-      action: 'grading.updated',
+      action: weighting ? 'weighting.updated' : 'grading.updated',
       entityType: 'GradingScale',
       entityId: scope,
       before,

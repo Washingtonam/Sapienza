@@ -1,4 +1,4 @@
-import { attendanceClasses, type FinanceClass } from './api';
+import { request, attendanceClasses, type FinanceClass } from './api';
 import { ClassOptions } from './ClassOptions';
 import { useEffect, useState } from 'react';
 import { classEnrollments, createRecordAssessment, createRecordAssignment, currentSchoolSettings, downloadOperationsReport, enrollmentClasses, operationsAttendanceReport, publicMedia, recordsAssessments, recordsAssignments, recordsAttendance, recordsGrades, saveAttendanceRollCall, saveRecordGrade, schoolSubjects, schoolYears, schoolTerms, submitRecordAssignment, type AssessmentRecord, type AttendanceReportRow, type AttendanceReportStatus, type AttendanceRecord, type EnrollmentClass, type SchoolSubject } from './api';
@@ -179,6 +179,23 @@ export function AssignmentsWorkspace({ isStudent }: { isStudent: boolean }) {
   </section>;
 }
 
+function TermWeights({classId,term}:{classId:string;term:string}){
+  const [summary,show]=useState('');
+  useEffect(()=>{
+    let active=true;
+    show('');
+    if(!classId || !term) return;
+    request<{locked:boolean;weights:Record<string,number>|null}>('/records/assessment-weights?'+new URLSearchParams({classId,term}))
+      .then(({locked,weights})=>{
+        if(!active)return;
+        const description=weights ? Object.entries(weights).map(([key,n])=>key+' '+n+'%').join(' · ') : 'Raw points';
+        show((locked?'Fixed for ':'Current weights for ')+term+' — '+description+(weights?'. Each category is shared equally between its assessments.':''));
+      }).catch(()=>{if(active)show('Unable to load assessment weights. Check with the head teacher.')});
+    return ()=>{active=false};
+  },[classId,term]);
+  return summary?<p className="records-wide" role="status">{summary}</p>:null;
+}
+
 export function GradesWorkspace() {
   const [classes, setClasses] = useState<EnrollmentClass[]>([]);
   const [subjects, setSubjects] = useState<SchoolSubject[]>([]);
@@ -269,6 +286,7 @@ export function GradesWorkspace() {
     {loading ? <p aria-live="polite">Loading grade workspace...</p> : !classes.length ? <p className="records-empty">No classes are assigned to your account.</p> : <>
       <form className="records-form records-form-wide" onSubmit={createAssessment}>
         <h3 className="records-wide">Create assessment</h3>
+        <TermWeights classId={classId} term={term} />
         <label>Title<input value={title} onChange={(event) => setTitle(event.target.value)} required /></label>
         <label>Type<select value={type} onChange={(event) => setType(event.target.value as AssessmentRecord['type'])}><option value="test">Test</option><option value="exam">Exam</option><option value="project">Project</option><option value="assignment">Assignment</option></select></label>
         <label>Subject<select required value={subjectId} onChange={(event) => setSubjectId(event.target.value)}><option value="">Select subject</option>{allowedSubjects.map((subject) => <option key={subject._id} value={subject._id}>{subject.name} · {subject.code}{classes.find(c => c._id === classId)?.plannedSubjects?.includes(subject._id) ? " · Planned" : ""}</option>)}</select></label>

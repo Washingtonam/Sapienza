@@ -232,10 +232,14 @@ export function createReportCardPdf(
   }
   page = start();
   for (const subject of card.subjects) {
-    if (y < 170) page = start();
+    if (y < (subject.components?.length ? 185 : 170)) page = start();
     text(page, subject.subjectName, 50, y);
     text(page, `${subject.average.toFixed(2)}%`, 360, y);
     text(page, subject.grade, 475, y);
+    if (subject.components?.length) {
+      y -= 14;
+      text(page, subject.components.map(c => c.type + ' ' + c.earned + '/' + c.weight).join('   |   '), 50, y, 8);
+    }
     line(page, 50, y - 7, 545, y - 7);
     y -= 25;
   }

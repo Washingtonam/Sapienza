@@ -1,3 +1,4 @@
+import {weightedResult,weightsFor,weightsSchema} from '../services/weighting.js';
 import { evaluate, scaleFor, defaults, type Bands } from '../services/grading.js';
 import { mutedRecipients } from '../services/alert-preferences.js';
 import { afterSave, assignmentAlert, resultAlert } from '../services/school-alerts.js';
@@ -487,6 +488,22 @@ router.post('/assignment-submissions', requirePermission('records:submit'), asyn
   } catch (error) { next(error); }
 });
 
+router.get('/assessment-weights', requirePermission('records:manage'), async (request: AuthenticatedRequest, response, next) => {
+  try {
+    const { classId, term } = z.object({ classId: z.string().regex(/^[a-f0-9]{24}$/i), term: z.string().min(1) }).parse(request.query);
+    if (!await hasSchoolwideRecordAccess(request.user!.roleIds)) {
+      const scope = await getTeacherScope(request.user!.id);
+      if (!scope.assignments.some(a => a.classId === classId)) {
+        response.status(403).json({error: 'Choose an assigned class.'}); return;
+      }
+    }
+    const group = await SchoolClass.findById(classId).select('schoolYearId');
+    if (!group) { response.status(404).json({error:'Class not found'}); return; }
+    const published = await ReportCard.findOne({ classId, schoolYearId:group.schoolYearId, term, publishedAt:{$ne:null} }).select('weights').lean();
+    response.json({locked:Boolean(published),weights:published ? published.weights ?? null : await weightsFor(classId)});
+  } catch (error) { next(error); }
+});
+
 router.get('/assessments', requirePermission('records:read'), async (request: AuthenticatedRequest, response, next) => {
   try {
     const filter: Record<string, unknown> = request.query.classId ? { classId: request.query.classId } : {};
@@ -695,22 +712,35 @@ router.post('/report-cards/:studentId/publish', requirePermission('records:publi
     const enrollment = await StudentEnrollment.findOne({ studentId: student._id, schoolYearId: input.schoolYearId }).select('classId');
     if (!enrollment) { response.status(400).json({ error: 'No class enrollment exists for this student in the selected school year. Review the historical record before publishing.' }); return; }
     const reportClassId = enrollment.classId;
-    const assessments = await Assessment.find({ classId: reportClassId, schoolYearId: input.schoolYearId, term: input.term }).select('_id subjectId maxScore');
+    const assessments = await Assessment.find({ classId: reportClassId, schoolYearId: input.schoolYearId, term: input.term }).select('_id subjectId maxScore title type');
     const grades = await Grade.find({ assessmentId: { $in: assessments.map((assessment) => assessment._id) }, studentId: student._id }).lean();
     const subjects = await Subject.find({ _id: { $in: assessments.map((assessment) => assessment.subjectId) } }).select('name').lean();
     // Re-publication keeps the original rules, including the legacy scale for older cards.
-    const previous = await ReportCard.findOne({studentId:student._id,schoolYearId:input.schoolYearId,term:input.term}).select('publishedAt gradingBands').lean();
+    const previous = await ReportCard.findOne({studentId:student._id,schoolYearId:input.schoolYearId,term:input.term}).select('publishedAt gradingBands weights').lean();
     const gradingBands = previous?.gradingBands?.length ? previous.gradingBands as Bands : previous?.publishedAt ? defaults : await scaleFor(reportClassId);
+    // Keep the same scoring method for classmates ranked together.
+    const prior = previous?.publishedAt ? previous : await ReportCard.findOne({classId:reportClassId,schoolYearId:input.schoolYearId,term:input.term,publishedAt:{$ne:null}}).select('weights').lean();
+    const rule = prior ? prior.weights : await weightsFor(reportClassId);
+    const weights = rule ? weightsSchema.parse(rule) : null;
+    if(weights && !subjects.length){response.status(400).json({error:'Add assessments before publishing a weighted report.'});return}
+    const missing:string[]=[];
+    const marks=new Map(grades.map(g=>[String(g.assessmentId),g.score]));
     const subjectSnapshots = subjects.map((subject) => {
       const subjectAssessments = assessments.filter((assessment) => String(assessment.subjectId) === String(subject._id));
+      if(weights){
+        const result=weightedResult(weights,subjectAssessments.map(a=>({type:a.type,title:a.title,maxScore:a.maxScore,score:marks.get(String(a._id))})));
+        if(result.missing.length)missing.push(subject.name+' — '+result.missing.join(', '));
+        return {subjectId:subject._id,subjectName:subject.name,average:result.average,components:result.components,...evaluate(gradingBands,result.average)};
+      }
       const subjectGrades = grades.filter((grade) => subjectAssessments.some((assessment) => String(assessment._id) === String(grade.assessmentId)));
       const totalMax = subjectAssessments.reduce((total, assessment) => total + assessment.maxScore, 0);
       const totalScore = subjectGrades.reduce((total, grade) => total + grade.score, 0);
       const average = totalMax ? Math.round((totalScore / totalMax) * 10000) / 100 : 0;
       return { subjectId: subject._id, subjectName: subject.name, average, ...evaluate(gradingBands, average) };
     });
+    if(missing.length){response.status(400).json({error:'Complete the weighted marks before publishing. '+missing.join('. ')});return}
     const average = subjectSnapshots.length ? Math.round(subjectSnapshots.reduce((total, subject) => total + subject.average, 0) / subjectSnapshots.length * 100) / 100 : 0;
-    const reportCard = await ReportCard.findOneAndUpdate({ studentId: student._id, schoolYearId: input.schoolYearId, term: input.term }, { ...input, studentId: student._id, classId: reportClassId, subjects: subjectSnapshots, gradingBands, average, publishedAt: new Date(), publishedBy: request.user!.id }, { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true });
+    const reportCard = await ReportCard.findOneAndUpdate({ studentId: student._id, schoolYearId: input.schoolYearId, term: input.term }, { ...input, studentId: student._id, classId: reportClassId, subjects: subjectSnapshots, weights, gradingBands, average, publishedAt: new Date(), publishedBy: request.user!.id }, { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true });
     const classmates = await ReportCard.find({ schoolYearId: input.schoolYearId, term: input.term, publishedAt: { $exists: true, $ne: null } })
       .select('_id studentId classId average')
       .lean();

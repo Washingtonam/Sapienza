@@ -43,6 +43,18 @@ export const Scale = model(
     {
       _id: { type: String, required: true },
       revision: { type: Number, required: true },
+      weights: {
+        type: new Schema(
+          {
+            test: { type: Number, required: true },
+            assignment: { type: Number, required: true },
+            project: { type: Number, required: true },
+            exam: { type: Number, required: true },
+          },
+          { _id: false },
+        ),
+        default: undefined,
+      },
       bands: {
         type: [
           new Schema(

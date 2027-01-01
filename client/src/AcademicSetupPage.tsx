@@ -1,3 +1,4 @@
+import { Weighting } from './Weighting';
 import {Grading} from './Grading';
 import { TeachingReset } from './TeachingReset';
 import { reassignTeacher } from './api';
@@ -319,7 +320,7 @@ export function AcademicSetupPage() {
               <strong>{tasks[task]}</strong>
             </div>
           )}
-          {year && task !== 'grading' && task !== 'wizard' && (
+          {year && task !== 'grading' && task !== 'weighting' &&  task !== 'wizard' && (
             <div className="guide-picker">
               <label htmlFor="academic-year">Working session</label>
               <select
@@ -352,6 +353,7 @@ export function AcademicSetupPage() {
             </div>
           )}
           {task === 'grading' && <Grading />}
+          {task === 'weighting' && <Weighting />}
           {year && task === 'overview' && (
             <AcademicOverview
               key={selectedYear + reloadKey}

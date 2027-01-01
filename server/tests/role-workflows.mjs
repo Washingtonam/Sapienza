@@ -319,6 +319,106 @@ try {
     if (!['super_admin', 'admin'].includes(role))
       assert.ok(guide.body.sources.every((s) => !s.href.startsWith('/admin/')));
   }
+  const setWeights = (role, scope, revision, weights) =>
+    api
+      .put('/api/academics/grading/weights')
+      .set('Authorization', tokens[role])
+      .send({ scope, revision, weights });
+  const allocations = { test: 40, assignment: 0, project: 0, exam: 60 };
+  await setWeights('registrar', 'school', 1, allocations).expect(403);
+  await setWeights('admin', 'school', 1, { ...allocations, test: 50 }).expect(
+    400,
+  );
+  await setWeights('admin', 'school', 1, allocations).expect(200);
+  assert.equal((await publish()).body.reportCard.subjects[0].average, 85);
+  const second = await m('Term').create({
+    schoolYearId: year.id,
+    name: 'Second',
+    order: 2,
+  });
+  const makeItem = async (type, maxScore, score) => {
+    const item = await m('Assessment').create({
+      title: type,
+      type,
+      maxScore,
+      classId: a.id,
+      schoolYearId: year.id,
+      subjectId: maths.id,
+      term: second.name,
+    });
+    if (score !== undefined)
+      await m('Grade').create({
+        studentId: student.id,
+        assessmentId: item.id,
+        score,
+        gradedBy: users.teacher.id,
+      });
+    return item;
+  };
+  const secondCard = (id = student.id) =>
+    api
+      .post('/api/records/report-cards/' + id + '/publish')
+      .set('Authorization', tokens.registrar)
+      .send({ schoolYearId: year.id, term: second.name });
+  const t1 = await makeItem('test', 20, 20);
+  const t2 = await makeItem('test', 50, 25);
+  await secondCard().expect(400);
+  const finalExam = await makeItem('exam', 100);
+  await secondCard().expect(400);
+  await m('Grade').create({
+    studentId: student.id,
+    assessmentId: finalExam.id,
+    score: 80,
+    gradedBy: users.teacher.id,
+  });
+  await setWeights('head_teacher', 'Primary', 2, {
+    ...allocations,
+    test: 20,
+    exam: 80,
+  }).expect(200);
+  const firstCard = await secondCard().expect(201);
+  assert.equal(firstCard.body.reportCard.average, 79);
+  assert.deepEqual(
+    firstCard.body.reportCard.subjects[0].components.map((c) => c.earned),
+    [15, 64],
+  );
+  await setWeights('admin', 'Primary', 3, null).expect(200);
+  assert.equal((await secondCard().expect(201)).body.reportCard.average, 79);
+  const hint = await get('teacher','records/assessment-weights?classId='+a.id+'&term=Second');
+  assert.equal(hint.locked,true);
+  assert.equal(hint.weights.test,20);
+  await get('teacher','records/assessment-weights?classId='+b.id+'&term=Second',403);
+  const other = await m('Student').create({
+    userId: new mongoose.Types.ObjectId(),
+    admissionNumber: 'ST02',
+    admissionDate: new Date(),
+    classId: a.id,
+  });
+  await m('StudentEnrollment').create({
+    studentId: other.id,
+    classId: a.id,
+    schoolYearId: year.id,
+    termId: second.id,
+    registeredBy: users.secretary.id,
+  });
+  for (const [item, score] of [
+    [t1, 20],
+    [t2, 25],
+    [finalExam, 80],
+  ])
+    await m('Grade').create({
+      studentId: other.id,
+      assessmentId: item.id,
+      score,
+      gradedBy: users.teacher.id,
+    });
+  assert.equal(
+    (await secondCard(other.id).expect(201)).body.reportCard.average,
+    79,
+  );
+  console.log(
+    'PASS weights, missing marks, section overrides and class snapshots',
+  );
   console.log(
     'PASS portal access, class scope, restricted records and role-specific help',
   );

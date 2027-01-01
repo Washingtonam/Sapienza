@@ -82,3 +82,27 @@
     grid-column: 1/-1;
   }
 }
+.weight-row {
+  display: grid;
+  grid-template-columns: 1.5fr 1fr 1fr 1fr;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 0;
+  border-bottom: 1px solid #dae6e3;
+}
+.weight-row output {
+  font-weight: 600;
+  text-align: right;
+}
+@media (max-width: 620px) {
+  .weight-row {
+    grid-template-columns: 1fr 1fr;
+  }
+  .weight-row strong {
+    grid-column: 1/-1;
+  }
+  .weight-row output {
+    grid-column: 1/-1;
+    text-align: left;
+  }
+}

@@ -335,7 +335,7 @@ export type StudentReportCard = {
   classId?: { _id: string; name: string; level: string } | null;
   schoolYearId: { _id: string; name: string };
   term: string;
-  subjects: Array<{ subjectName: string; average: number; grade: string; gradeRemark?: string }>;
+  subjects: Array<{ subjectName: string; average: number; grade: string; gradeRemark?: string; components?: Array<{type:string;weight:number;earned:number}> }>;
   average: number;
   position?: number;
   teacherComment?: string;

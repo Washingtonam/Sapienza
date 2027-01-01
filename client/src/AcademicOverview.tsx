@@ -8,6 +8,7 @@ import {
 
 export const tasks = {
   grading: 'Grading system',
+  weighting: 'Assessment weights',
   calendar: 'Session & terms',
   classes: 'Classes & arms',
   subjects: 'Subject plans',
@@ -223,6 +224,7 @@ export function AcademicOverview({
         : 'Check subject plans',
     timetable: 'Plan lessons and publish',
     grading: 'Grade boundaries and remarks',
+    weighting: 'Continuous assessment and exams',
     readiness:
       feeGaps || pending
         ? feeGaps + ' fee gaps · ' + pending + ' placements to review'
