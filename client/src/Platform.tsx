@@ -1,5 +1,7 @@
 import { Link, Outlet, useMatch } from 'react-router-dom';
 import './platform.css';
+import './showcase.css';
+import { useState } from 'react';
 
 function Campus() {
   return (
@@ -67,59 +69,362 @@ function Campus() {
   );
 }
 
+const stories = [
+  {
+    role: 'Registrar',
+    title: 'One entry starts a student’s record.',
+    body: 'The registrar imports the student list, checks class placements and enrols each learner for the session. Teachers can then open their class registers.',
+    example: 'Class register',
+    rows: [
+      ['Student', 'Ada Okoro'],
+      ['Class', 'JSS 1 · A'],
+      ['Enrolment', 'Active'],
+    ],
+  },
+  {
+    role: 'Teacher',
+    title: 'The class list is ready for lessons.',
+    body: 'Teachers see their assigned classes, mark attendance and set work. A maths teacher can pick questions from the bank and schedule a computer-based test for Ada’s class.',
+    example: 'Mathematics · JSS 1A',
+    rows: [
+      ['Topic', 'Fractions'],
+      ['Test length', '30 minutes'],
+      ['Counts towards', 'First term · 20 marks'],
+    ],
+  },
+  {
+    role: 'Student',
+    title: 'Ada takes the test in her portal.',
+    body: 'Ada signs in with her student code, checks the instructions and starts when the test opens. Answers save as she works. Her teacher can see which questions need another lesson.',
+    example: 'Mathematics · Submitted',
+    rows: [
+      ['Correct answers', '16 of 20'],
+      ['Test score', '80%'],
+      ['Mark in Grades', '16 / 20'],
+    ],
+  },
+  {
+    role: 'School leader',
+    title: 'From a test score to a term report.',
+    body: 'The teacher checks the marks alongside other assessments. The school’s grading scale and weighting rules apply when reports are generated. School leaders review the reports before publication.',
+    example: 'First term · Mathematics',
+    rows: [
+      ['Test', '16 / 20'],
+      ['Exam', '68 / 80'],
+      ['Subject total', '84 / 100'],
+    ],
+  },
+  {
+    role: 'Parent',
+    title: 'The family sees the published result.',
+    body: 'Ada’s parent signs in with a guardian account to read her published report, check attendance and follow school notices. The parent and student each have their own login.',
+    example: 'Ada’s first term',
+    rows: [
+      ['Mathematics', '84%'],
+      ['Attendance', '56 of 58 days'],
+      ['Report card', 'Published'],
+    ],
+  },
+  {
+    role: 'Bursar',
+    title: 'The same class list supports billing.',
+    body: 'The bursar prepares term fees by class. When Ada’s family pays by bank transfer, staff can record the payment for approval. The approved amount reduces the invoice balance.',
+    example: 'First term · Fee statement',
+    rows: [
+      ['Invoice', '₦120,000'],
+      ['Approved payment', '₦90,000'],
+      ['Balance', '₦30,000'],
+    ],
+  },
+];
+const tools = [
+  [
+    'School setup',
+    'Set your crest, colours, sessions and terms. Organise classes from daycare to SS 3, including separate arms.',
+    'M3 9L12 3L21 9M5 10V20H19V10M10 20V13H14V20',
+  ],
+  [
+    'Enrolment & staff',
+    'Import students and staff from spreadsheets, manage class registers and give each person access for their role.',
+    'M15 21V19Q15 14 8 14T1 19V21M12 7A4 4 0 1 1 4 7A4 4 0 1 1 12 7M17 4Q23 7 17 11M18 15Q23 16 23 21',
+  ],
+  [
+    'Lessons & attendance',
+    'Assign subject teachers, generate weekly timetables, adjust periods and see which classes have taken attendance.',
+    'M3 5H21V21H3ZM7 3V8M17 3V8M3 11H21M9 16L11 18L15 14',
+  ],
+  [
+    'Assignments & CBT',
+    'Reuse questions, schedule timed tests and collect submissions. See which students need help with a particular question.',
+    'M12 6Q7 3 2 5V19Q7 17 12 20Q17 17 22 19V5Q17 3 12 6V20',
+  ],
+  [
+    'Grades & reports',
+    'Choose which tests count, set grading scales, compare subject performance and publish approved report cards.',
+    'M4 3V21H22M9 16V12M14 16V5M19 16V9',
+  ],
+  [
+    'Fees & payments',
+    'Plan charges across classes, issue invoices, record offline payments and track outstanding balances by student.',
+    'M5 3H19V21L15 19L12 21L9 19L5 21ZM9 8H15M9 12H15M9 16H12',
+  ],
+];
+function Sample() {
+  return (
+    <div
+      className="mt-scene"
+      aria-label="Illustrative school dashboard with sample figures"
+    >
+      <div className="mt-window">
+        <div className="mt-bar">
+          <b> M </b> School overview <span>Sample data</span>
+        </div>
+        <div className="mt-welcome">
+          <div>
+            <small>FIRST TERM</small>
+            <strong>Good morning, Amaka</strong>
+          </div>
+          <Campus />
+        </div>
+        <div className="mt-numbers">
+          {[
+            ['Students', '864'],
+            ['Staff', '48'],
+            ['Classes', '26'],
+          ].map(([key, value]) => (
+            <div key={key}>
+              {key}
+              <b>{value}</b>
+            </div>
+          ))}
+        </div>
+        <div className="mt-chart">
+          <b>Weekly attendance</b>
+          <span>● Present</span>
+          <div>
+            {[88, 96, 78, 91, 94].map((v, i) => (
+              <div key={i}>
+                <i style={{ height: v + '%' }} />
+                {['Mon', 'Tue', 'Wed', 'Thu', 'Fri'][i]}
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+      <div className="mt-float">
+        <b>✓</b>
+        <div>
+          Report cards published<span>JSS 1A · 32 students</span>
+        </div>
+      </div>
+      <svg className="mt-spark" viewBox="0 0 68 70" aria-hidden="true">
+        <path
+          d="M34 0V70M0 35H68M10 10L58 60M58 10L10 60"
+          stroke="#f6ad38"
+          strokeWidth="9"
+        />
+      </svg>
+    </div>
+  );
+}
+function Tour() {
+  const [index, choose] = useState(0);
+  const story = stories[index];
+  return (
+    <section id="tour" className="mt-tour">
+      <div className="mt-wrap">
+        <small>Interactive tour</small>
+        <h2>Follow Ada through a school term.</h2>
+        <p>
+          Choose a role to see how one student’s information moves through the
+          school.
+        </p>
+        <div className="mt-tabs">
+          {stories.map((s, i) => (
+            <button
+              key={s.role}
+              aria-pressed={index === i}
+              onClick={() => choose(i)}
+            >
+              {s.role}
+            </button>
+          ))}
+        </div>
+        <div className="mt-story" aria-live="polite">
+          <div>
+            <small>
+              0{index + 1} / 06 &nbsp; · &nbsp; {story.role}
+            </small>
+            <h3>{story.title}</h3>
+            <p>{story.body}</p>
+            <button onClick={() => choose((index + 1) % stories.length)}>
+              {index === 5
+                ? 'Restart tour'
+                : 'Next · ' + stories[index + 1].role}{' '}
+              &nbsp; →
+            </button>
+          </div>
+          <div className="mt-slip">
+            <small>Example record</small>
+            <h3>{story.example}</h3>
+            {story.rows.map(([key, value]) => (
+              <div key={key}>
+                <span>{key}</span>
+                <b>{value}</b>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
 export function Platform({ destination }: { destination: string }) {
   const login = useMatch('/login');
   const action = destination === '/login' ? 'Sign in' : 'Open dashboard';
-  return (
-    <main className="sms">
-      <header>
-        <Link to="/" className="sms-brand">
-          <b>M</b> Marthington SMS
-        </Link>
-        <Link to={login ? '/' : destination}>{login ? 'Home' : action}</Link>
-      </header>
-      {login ? (
+  const brand = (
+    <Link to="/" className="sms-brand">
+      <b>M</b> Marthington SMS
+    </Link>
+  );
+  if (login)
+    return (
+      <main className="sms">
+        <header>
+          {brand}
+          <Link to="/">Home</Link>
+        </header>
         <Outlet />
-      ) : (
-        <>
-          <section className="sms-intro">
-            <div>
-              <small>School management system</small>
-              <h1>
-                Your school day,
-                <br />
-                <em>all in one place.</em>
-              </h1>
-              <p>
-                Take attendance, track fees and share results. Marthington SMS
-                connects school leaders, teachers and families in one portal.
-              </p>
-              <Link className="sms-action" to={destination}>
-                {destination === '/login' ? 'Sign in to your school' : action}
-                　→
-              </Link>
-            </div>
-            <Campus />
-          </section>
-          <div className="sms-features">
-            <div>
-              <strong>Administration</strong>
-              <p>Manage enrolment, staff records and school fees.</p>
-            </div>
-            <div>
-              <strong>Teaching</strong>
-              <p>Mark attendance, set assignments and prepare reports.</p>
-            </div>
-            <div>
-              <strong>Families</strong>
-              <p>Follow student progress and keep up with notices.</p>
-            </div>
+      </main>
+    );
+  return (
+    <main className="mt-page">
+      <header className="mt-wrap">
+        {brand}
+        <nav aria-label="Page sections">
+          <a href="#tour">How it works</a>
+          <a href="#features">Features</a>
+          <a href="#setup">Getting started</a>
+        </nav>
+        <Link className="mt-btn" to={destination}>
+          {action} →
+        </Link>
+      </header>
+      <section className="mt-wrap mt-hero">
+        <div>
+          <small>
+            <i /> School management for Nigeria
+          </small>
+          <h1>
+            One school.
+            <br />
+            Every role.
+            <br />
+            <em>Connected.</em>
+          </h1>
+          <p>
+            Marthington SMS brings enrolment, teaching, fees and results
+            together. Staff work from the same student records, and families
+            follow progress from home.
+          </p>
+          <div className="mt-actions">
+            <a href="#tour" className="mt-btn">
+              Explore the platform <span>↓</span>
+            </a>
+            <a href="#setup">Set up a school →</a>
           </div>
-          <footer>
-            <Link to="/school">School website and admissions</Link>
-          </footer>
-        </>
-      )}
+        </div>
+        <Sample />
+      </section>
+      <Tour />
+      <section id="features" className="mt-wrap mt-section">
+        <small>Platform features</small>
+        <h2>From the first register to the final report.</h2>
+        <div className="mt-tools">
+          {tools.map(([name, body, path]) => (
+            <article key={name}>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d={path} />
+              </svg>
+              <h3>{name}</h3>
+              <p>{body}</p>
+            </article>
+          ))}
+        </div>
+      </section>
+      <section id="setup" className="mt-wrap mt-section mt-setup">
+        <div>
+          <small>Getting started</small>
+          <h2>Bring your school on board.</h2>
+          <p>
+            Each school has its own code, branding, records and staff
+            permissions.
+          </p>
+          <Link className="mt-btn" to={destination}>
+            {destination === '/login' ? 'Sign in to your school' : action} →
+          </Link>
+        </div>
+        <ol>
+          {[
+            [
+              'Register with Marthington',
+              'Your school representative provides the school name and administrator’s contact details to Marthington. The administrator receives a school code and sign-in details.',
+            ],
+            [
+              'Prepare the new term',
+              'Open School setup to choose the session, terms, classes and subjects. Import staff and students, then assign teachers and prepare fees.',
+            ],
+            [
+              'Share access with your community',
+              'Give everyone the school sign-in link. Staff and parents use their registered email, while students use their school-issued login code. Each person uses their own password.',
+            ],
+          ].map(([title, body], i) => (
+            <li key={title}>
+              <b>0{i + 1}</b>
+              <div>
+                <h3>{title}</h3>
+                <p>{body}</p>
+              </div>
+            </li>
+          ))}
+        </ol>
+      </section>
+      <section className="mt-wrap mt-section mt-faq">
+        <small>Common questions</small>
+        <h2>Before your first term</h2>
+        {[
+          [
+            'Can we bring our existing student lists?',
+            'Yes. Set up your classes and download the school’s spreadsheet template. Enter the students and their classes together, then review the import before enrolment. Staff have a separate template.',
+          ],
+          [
+            'Do parents have to pay fees online?',
+            'No. Families can keep paying through the school’s usual channels. The bursar records payments and the school checks them before updating balances.',
+          ],
+          [
+            'Can we keep our own grading system?',
+            'Yes. The school can set grade boundaries and decide how much tests and exams count. Teachers can also run practice tests that stay out of term grades.',
+          ],
+          [
+            'Who can see school records?',
+            'Each person signs in to their school with an individual account. Teachers work with assigned classes and subjects, bursars handle finance, and parents follow the children linked to their accounts.',
+          ],
+          [
+            'What if the internet drops during a test?',
+            'Students can keep working in the open test while the browser tries to reconnect. The timer keeps running. Only answers received by the server before the deadline count.',
+          ],
+        ].map(([question, answer]) => (
+          <details key={question}>
+            <summary>{question}</summary>
+            <p>{answer}</p>
+          </details>
+        ))}
+      </section>
+      <footer className="mt-wrap">
+        {brand}
+        <Link to="/school">School website and admissions →</Link>
+        <Link to={destination}>{action} →</Link>
+      </footer>
     </main>
   );
 }
