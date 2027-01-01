@@ -561,3 +561,210 @@
   max-width: 70ch;
   margin: 0 0 26px;
 }
+.mt-page button.mt-btn {
+  font-weight: 700;
+}
+.mt-page .mt-hint {
+  font-size: 14px;
+  margin-top: 12px;
+}
+body:has(.mt-dialog[open]) {
+  overflow: hidden;
+}
+.mt-dialog {
+  width: min(540px, 94vw);
+  border: none;
+  border-radius: 24px;
+  background: #fffdf6;
+  color: var(--ink);
+  padding: 0;
+  max-height: 92dvh;
+  overscroll-behavior: contain;
+  box-shadow: 0 28px 90px #082e3655;
+}
+.mt-dialog::backdrop {
+  background: #072f28af;
+  backdrop-filter: blur(5px);
+}
+.mt-interview {
+  padding: clamp(18px, 4vw, 34px);
+  display: grid;
+  gap: 16px;
+}
+.mt-interview > * {
+  min-width: 0;
+}
+.mt-dialog-top,
+.mt-controls,
+.mt-options {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.mt-dialog-top button {
+  background: #e2efe7;
+  border-radius: 50%;
+  width: 36px;
+  height: 36px;
+  font-size: 24px;
+  color: inherit;
+  line-height: 1;
+}
+.mt-interview progress {
+  width: 100%;
+  height: 8px;
+  accent-color: var(--green);
+}
+.mt-interview h2 {
+  font-size: clamp(28px, 4vw, 37px);
+  letter-spacing: -0.035em;
+  margin: 5px 0;
+  outline: none;
+}
+.mt-step {
+  display: grid;
+  gap: 16px;
+  font-size: 15px;
+}
+.mt-step label,
+.mt-step legend {
+  display: grid;
+  gap: 6px;
+  font-weight: 700;
+}
+.mt-step :is(input, textarea, select) {
+  font:
+    400 16px/1.4 'DM Sans',
+    sans-serif;
+  min-width: 0;
+  width: 100%;
+  border: 1px solid #acc9bc;
+  padding: 11px 13px;
+  border-radius: 10px;
+  color: inherit;
+  background: white;
+}
+.mt-step textarea {
+  resize: vertical;
+}
+.mt-step fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.mt-step legend {
+  padding: 0;
+  margin-bottom: 8px;
+}
+.mt-options {
+  justify-content: start;
+  gap: 7px;
+}
+.mt-options button {
+  background: #fff;
+  border: 1px solid #acc9bc;
+  border-radius: 12px;
+  padding: 9px 12px;
+  color: inherit;
+  font-size: 14px;
+}
+.mt-options button[aria-pressed='true'] {
+  color: white;
+  background: var(--green);
+  border-color: var(--green);
+}
+.mt-controls {
+  border-top: 1px solid #ceded4;
+  padding-top: 16px;
+}
+.mt-controls span,
+.mt-step p {
+  font-size: 14px;
+}
+.mt-controls button:not(.mt-btn),
+.mt-copy {
+  color: var(--green);
+  background: none;
+  padding: 6px 0;
+  font-weight: 700;
+  justify-self: start;
+}
+.mt-controls .mt-btn {
+  padding: 12px 16px;
+  font-size: 15px;
+}
+.mt-interview [role='status'] {
+  font-weight: 700;
+  color: #79400b;
+}
+@media (max-width: 460px) {
+  .mt-controls .mt-btn {
+    flex: auto;
+  }
+  .mt-dialog-top small {
+    letter-spacing: 0.09em;
+  }
+  .mt-controls span {
+    width: 100%;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mt-window {
+    animation: mt-arrive 0.8s cubic-bezier(0.2, 0.8, 0.25, 1) both;
+  }
+  .mt-chart i {
+    transform-origin: bottom;
+    animation: mt-bars 0.75s 0.36s ease-out both;
+  }
+  .mt-chart > div > div:nth-child(even) i {
+    animation-delay: 0.53s;
+  }
+  .mt-float {
+    animation: mt-rise 0.7s 0.95s both;
+  }
+  .mt-spark {
+    animation: mt-turn 1.4s ease-out both;
+  }
+  .mt-slip,
+  .mt-step,
+  .mt-dialog[open],
+  .mt-faq details[open] p {
+    animation: mt-rise 0.32s ease-out both;
+  }
+  .mt-page :is(.mt-btn, .mt-tabs button, .mt-options button, .mt-tools svg) {
+    transition:
+      transform 0.2s,
+      background-color 0.2s;
+  }
+  .mt-page :is(.mt-btn, .mt-tabs button, .mt-options button):hover {
+    transform: translateY(-2px);
+  }
+  .mt-tools article:hover svg {
+    transform: rotate(-8deg) scale(1.1);
+  }
+}
+@keyframes mt-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(24px) rotate(3deg) scale(0.93);
+  }
+}
+@keyframes mt-bars {
+  from {
+    transform: scaleY(0);
+  }
+}
+@keyframes mt-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+@keyframes mt-turn {
+  from {
+    transform: rotate(-110deg) scale(0.5);
+  }
+}

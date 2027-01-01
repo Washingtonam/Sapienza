@@ -1,7 +1,8 @@
 import { Link, Outlet, useMatch } from 'react-router-dom';
 import './platform.css';
 import './showcase.css';
-import { useState } from 'react';
+import { SchoolInterview } from './SchoolEnquiry';
+import { useRef, useState } from 'react';
 
 function Campus() {
   return (
@@ -264,7 +265,7 @@ function Tour() {
               &nbsp; →
             </button>
           </div>
-          <div className="mt-slip">
+          <div className="mt-slip" key={index}>
             <small>Example record</small>
             <h3>{story.example}</h3>
             {story.rows.map(([key, value]) => (
@@ -280,6 +281,8 @@ function Tour() {
   );
 }
 export function Platform({ destination }: { destination: string }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const start = () => dialog.current?.showModal();
   const login = useMatch('/login');
   const action = destination === '/login' ? 'Sign in' : 'Open dashboard';
   const brand = (
@@ -299,6 +302,13 @@ export function Platform({ destination }: { destination: string }) {
     );
   return (
     <main className="mt-page">
+      <dialog
+        ref={dialog}
+        className="mt-dialog"
+        aria-labelledby="mt-enquiry-title"
+      >
+        <SchoolInterview close={() => dialog.current?.close()} />
+      </dialog>
       <header className="mt-wrap">
         {brand}
         <nav aria-label="Page sections">
@@ -328,11 +338,12 @@ export function Platform({ destination }: { destination: string }) {
             follow progress from home.
           </p>
           <div className="mt-actions">
-            <a href="#tour" className="mt-btn">
-              Explore the platform <span>↓</span>
-            </a>
-            <a href="#setup">Set up a school →</a>
+            <button className="mt-btn" onClick={start} aria-haspopup="dialog">
+              Get your school started →
+            </button>
+            <a href="#tour">Take the tour ↓</a>
           </div>
+          <p className="mt-hint">Request onboarding or a demo via WhatsApp.</p>
         </div>
         <Sample />
       </section>
@@ -360,15 +371,15 @@ export function Platform({ destination }: { destination: string }) {
             Each school has its own code, branding, records and staff
             permissions.
           </p>
-          <Link className="mt-btn" to={destination}>
-            {destination === '/login' ? 'Sign in to your school' : action} →
-          </Link>
+          <button className="mt-btn" onClick={start} aria-haspopup="dialog">
+            Start your WhatsApp enquiry →
+          </button>
         </div>
         <ol>
           {[
             [
-              'Register with Marthington',
-              'Your school representative provides the school name and administrator’s contact details to Marthington. The administrator receives a school code and sign-in details.',
+              'Tell us about your school',
+              'Answer a few questions and send your request on WhatsApp. We’ll discuss pricing and setup. After registration, your administrator receives a school code and sign-in details.',
             ],
             [
               'Prepare the new term',

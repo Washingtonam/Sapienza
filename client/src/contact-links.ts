@@ -1,3 +1,5 @@
+export const platformWhatsApp = '+2348129097599';
+
 export function normalizeInternationalPhone(phoneNumber: string | undefined) {
   const value = phoneNumber?.trim();
   if (!value || !/^\+[0-9\s().-]+$/.test(value)) return null;
@@ -16,7 +18,7 @@ export function buildSupportWhatsAppUrl(question: string) {
   const conciseQuestion = question.trim().replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').slice(0, 500);
   if (!conciseQuestion) return null;
   return buildWhatsAppUrl(
-    '+2348129097599',
+    platformWhatsApp,
     `Hello, I need help using the Sapienza school platform.\n\nMy question: ${conciseQuestion}`
   );
 }
