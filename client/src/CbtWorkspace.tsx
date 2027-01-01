@@ -1,3 +1,4 @@
+import {CbtMarks} from './CbtMarks';
 import './cbt.css';
 import { request } from './api';
 const wat = (ms: number) => new Date(ms + 3600000).toISOString().slice(0, 16);
@@ -467,7 +468,7 @@ export function CbtWorkspace({ user }: { user: SessionUser }) {
           <p>
             {isStudent
               ? 'Take your available assessments and review your recent results.'
-              : 'Create exams and reuse questions. To count a CBT, open Grades and choose it as the score source for a new assessment.'}
+              : 'Create exams and reuse questions. Open an exam to review results or count it towards term grades.'}
           </p>
         </div>
       </div>
@@ -633,6 +634,7 @@ export function CbtWorkspace({ user }: { user: SessionUser }) {
           </small>
           <h3>{selectedExam.title}</h3>
           <p>{selectedExam.instructions}</p>
+          <CbtMarks key={selectedExam._id} exam={selectedExam} schoolClass={classes.find(c=>c._id===selectedExam.classId)} linked={loadData}/>
           {selectedExam.locked ? (
             <p>The schedule is locked because students have started.</p>
           ) : (

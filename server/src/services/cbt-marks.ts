@@ -1,6 +1,10 @@
 import { CbtAttempt } from '../models/CbtAttempt.js';
 import type { Types } from 'mongoose';
 
+export function scaleCbtScore(score:number, maximum:number, target:number) {
+  return (score / maximum) * target;
+}
+
 type Linked = {
   _id: Types.ObjectId;
   cbtExamId?: Types.ObjectId | null;
@@ -25,7 +29,7 @@ export async function cbtMarks<T extends Linked>(
     .lean();
   return attempts.map((attempt) => {
     const a = links.get(String(attempt.examId))!;
-    const score = (attempt.score! / attempt.maxScore!) * a.maxScore;
+    const score = scaleCbtScore(attempt.score!, attempt.maxScore!, a.maxScore);
     return {
       _id: attempt._id,
       studentId: attempt.studentId,

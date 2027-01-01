@@ -1,3 +1,4 @@
+import { scaleCbtScore } from '../services/cbt-marks.js';
 import bank from './question-bank.js';
 import {Assessment} from '../models/Assessment.js';
 import { evaluate, scaleFor } from '../services/grading.js';
@@ -179,7 +180,7 @@ router.post('/attempts/:attemptId/submit', requirePermission('cbt:attempt'), asy
     const answerMap = new Map(input.answers.map((answer) => [answer.questionId, answer.answer?.trim() ?? '']));
     const answers = questions.map((question) => {
       const answer = answerMap.get(String(question._id)) ?? '';
-      const isCorrect = answer.localeCompare(question.correctAnswer.trim(), undefined, { sensitivity: 'accent' }) === 0;
+      const isCorrect = answer.length > 0 && answer.localeCompare(question.correctAnswer.trim(), undefined, { sensitivity: 'accent' }) === 0;
       return { questionId: question._id, answer, isCorrect, pointsAwarded: isCorrect ? question.points : 0 };
     });
     const maxScore = questions.reduce((total, question) => total + question.points, 0);
@@ -191,7 +192,11 @@ router.post('/attempts/:attemptId/submit', requirePermission('cbt:attempt'), asy
     if (maxScore) Object.assign(attempt, evaluate(await scaleFor(exam.classId), attempt.percentage));
     attempt.submittedAt = now;
     attempt.status = expired ? 'expired' : 'submitted';
-    await attempt.save();
+    const saved = await CbtAttempt.updateOne({_id:attempt._id,status:'in_progress'},{$set:{
+      answers,score,maxScore,percentage:attempt.percentage,grade:attempt.grade,gradeRemark:attempt.gradeRemark,
+      submittedAt:now,status:attempt.status
+    }});
+    if (!saved.matchedCount) {response.status(409).json({error:'This attempt was already submitted.'});return;}
     await writeAuditLog({ request, actorId: request.user!.id, action: expired ? 'cbt_attempt.expired' : 'cbt_attempt.submitted', entityType: 'CbtAttempt', entityId: attempt.id, after: { score, maxScore, percentage: attempt.percentage, status: attempt.status } });
     response.json({ result: { attemptId: attempt.id, grade: attempt.grade, gradeRemark: attempt.gradeRemark, score, maxScore, percentage: attempt.percentage, status: attempt.status, submittedAt: attempt.submittedAt } });
   } catch (error) { next(error); }
@@ -199,12 +204,33 @@ router.post('/attempts/:attemptId/submit', requirePermission('cbt:attempt'), asy
 
 router.get('/exams/:examId/results', requirePermission('cbt:manage'), async (request: AuthenticatedRequest, response, next) => {
   try {
-    if (await Role.exists({ _id: { $in: request.user!.roleIds }, name: 'teacher' }) && !await hasSchoolwideRecordAccess(request.user!.roleIds)) {
-      const exam = await CbtExam.findById(request.params.examId).select('classId subjectId');
-      const scope = await getTeacherScope(request.user!.id);
-      if (!exam || !isAssignedSubject(scope, String(exam.classId), String(exam.subjectId))) { response.status(403).json({ error: 'You are not assigned to this exam class and subject' }); return; }
+    const exam = await CbtExam.findById(request.params.examId).select('classId subjectId durationMinutes endsAt').lean();
+    if (!exam) { response.status(404).json({error:'Exam not found'}); return; }
+    if (!await hasSchoolwideRecordAccess(request.user!.roleIds) &&
+        !isAssignedSubject(await getTeacherScope(request.user!.id),String(exam.classId),String(exam.subjectId))) {
+      response.status(403).json({error:'You are not assigned to this class and subject.'}); return;
     }
-    response.json({ results: await CbtAttempt.find({ examId: request.params.examId }).populate('studentId').sort({ percentage: -1 }).lean() });
+    const [attempts,link] = await Promise.all([
+      CbtAttempt.find({examId:exam._id}).select('studentId status startedAt score maxScore percentage grade').lean(),
+      Assessment.findOne({cbtExamId:exam._id}).select('cbtExamId maxScore term type title').lean()
+    ]);
+    const students = await Student.find({$or:[
+      {classId:exam.classId,enrollmentStatus:'active'},
+      {_id:{$in:attempts.map(a=>a.studentId)}}
+    ]}).select('admissionNumber userId').populate('userId','firstName lastName').sort({admissionNumber:1}).lean();
+    const byStudent = new Map(attempts.map(a=>[String(a.studentId),a]));
+    const now = Date.now();
+    const results = students.map(student=>{
+      const a = byStudent.get(String(student._id));
+      const expired = a?.status==='in_progress' && now>=Math.min(exam.endsAt.getTime(),a.startedAt.getTime()+exam.durationMinutes*60000);
+      const status = expired?'expired':a?.status??'not_started';
+      const marks = a?.status==='submitted' ? {
+        score:a.score,maxScore:a.maxScore,percentage:a.percentage,grade:a.grade,
+        transferred:link && a.maxScore && a.score!=null ? scaleCbtScore(a.score,a.maxScore,link.maxScore):undefined
+      } : {};
+      return {_id:a?._id??student._id,studentId:student,status,...marks};
+    });
+    response.json({results,assessment:link});
   } catch (error) { next(error); }
 });
 

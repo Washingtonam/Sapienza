@@ -599,8 +599,21 @@ try {
       .set('Authorization', tokens.teacher)
       .send(data);
   await link({ ...payload, term: term.name }).expect(409);
+  const resultsPath = 'cbt/exams/' + exam.id + '/results';
+  await get('student', resultsPath, 403);
+  const practice = await get('teacher', resultsPath);
+  assert.equal(practice.assessment, null);
+  assert.equal(practice.results.find(r=>r._id===attempt.id).transferred, undefined);
   const linked = (await link(payload).expect(201)).body.assessment;
   await link(payload).expect(409);
+  const markedSheet = await get('teacher', resultsPath);
+  const markedRow = markedSheet.results.find(r=>r._id===attempt.id);
+  assert.equal(markedRow.transferred, 20);
+  assert.equal(markedRow.grade, 'Meeting');
+  assert.equal(markedRow.studentId.admissionNumber, student.admissionNumber);
+  assert.equal(markedRow.answers, undefined);
+  assert.equal(markedRow.studentId.address, undefined);
+  assert.equal(markedSheet.assessment.term, term3.name);
   const lookup = await get('teacher', 'records/grades');
   assert.equal(
     lookup.grades.find((g) => g.assessmentId._id === linked._id).score,
