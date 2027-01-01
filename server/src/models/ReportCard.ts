@@ -29,6 +29,15 @@ const reportCardSchema = new Schema(
     },
     subjects: [
       {
+        cbt: {
+          type: [
+            new Schema(
+              { title: String, score: Number, maxScore: Number, type: String },
+              { _id: false },
+            ),
+          ],
+          default: undefined,
+        },
         components: {
           type: [
             new Schema(

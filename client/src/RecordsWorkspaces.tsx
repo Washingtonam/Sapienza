@@ -1,3 +1,5 @@
+import {StudentMarkSheet} from './StudentMarkSheet';
+import {cbtExams,type CbtExamRecord} from './api';
 import { request, attendanceClasses, type FinanceClass } from './api';
 import { ClassOptions } from './ClassOptions';
 import { useEffect, useState } from 'react';
@@ -202,17 +204,17 @@ export function GradesWorkspace() {
   const [terms, setTerms] = useState<Array<{ _id: string; name: string }>>([]);
   const [classId, setClassId] = useState('');
   const [assessments, setAssessments] = useState<AssessmentRecord[]>([]);
-  const [assessmentId, setAssessmentId] = useState('');
+  const [exams,setExams]=useState<CbtExamRecord[]>([]);
+  const [source,setSource]=useState('');
+  const [dirty,setDirty]=useState(false);
+  const [ready,setReady]=useState(false);
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
-  const [studentId, setStudentId] = useState('');
   const [grades, setGrades] = useState<Awaited<ReturnType<typeof recordsGrades>>['grades']>([]);
   const [title, setTitle] = useState('');
   const [type, setType] = useState<AssessmentRecord['type']>('test');
   const [subjectId, setSubjectId] = useState('');
   const [maxScore, setMaxScore] = useState('100');
   const [term, setTerm] = useState('');
-  const [score, setScore] = useState('');
-  const [remarks, setRemarks] = useState('');
   const [published, setPublished] = useState(true);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -229,20 +231,22 @@ export function GradesWorkspace() {
   useEffect(() => {
     const selectedClass = classes.find((item) => item._id === classId);
     if (!selectedClass) return;
+    let active=true;
+    setReady(false);setSource('');setExams([]);
+    cbtExams(classId).then(r=>{if(active)setExams(r.exams)}).catch(()=>{if(active)setError('CBT sources unavailable')});
     Promise.all([
       recordsAssessments(classId),
       classEnrollments(classId, selectedClass.schoolYearId._id,true),
       schoolTerms(selectedClass.schoolYearId._id),
-      recordsGrades()
+      recordsGrades(undefined,classId)
     ]).then(([assessmentResult, roster, termResult, gradeResult]) => {
-      setAssessments(assessmentResult.assessments);
-      setAssessmentId((current) => assessmentResult.assessments.some((item) => item._id === current) ? current : assessmentResult.assessments[0]?._id ?? '');
+      if(!active)return; setReady(true);setAssessments(assessmentResult.assessments);
       setEnrollments(roster.enrollments);
-      setStudentId((current) => roster.enrollments.some((item) => item.studentId._id === current) ? current : roster.enrollments[0]?.studentId._id ?? '');
       setTerms(termResult.terms);
       setTerm((current) => termResult.terms.some((item) => item.name === current) ? current : termResult.terms[0]?.name ?? '');
       setGrades(gradeResult.grades);
     }).catch((loadError) => setError(messageText(loadError, 'Unable to load class grades')));
+    return ()=>{active=false};
   }, [classes, classId]);
 
   const assigned=classes.find(c=>c._id===classId)?.teachingSubjects;
@@ -257,54 +261,32 @@ export function GradesWorkspace() {
     if (!selectedClass) return;
     setSaving(true); setError(''); setMessage('');
     try {
-      const result = await createRecordAssessment({ title, type, subjectId, classId, schoolYearId: selectedClass.schoolYearId._id, term, maxScore: Number(maxScore), published });
-      setAssessments((current) => [result.assessment, ...current]); setAssessmentId(result.assessment._id); setTitle(''); setMessage('Assessment created.');
+      const result = await createRecordAssessment({ cbtExamId:source||undefined,title, type, subjectId, classId, schoolYearId: selectedClass.schoolYearId._id, term, maxScore: Number(maxScore), published });
+      setAssessments((current) => [result.assessment, ...current]); setTitle('');setSource('');setMessage('Assessment created.'); if(source)await recordsGrades(undefined,classId).then(r=>setGrades(r.grades)).catch(()=>setError('Link saved. Refresh to see the submitted marks.'));
     } catch (saveError) { setError(messageText(saveError, 'Unable to create assessment')); }
     finally { setSaving(false); }
   }
 
-  async function submitGrade(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault(); setSaving(true); setError(''); setMessage('');
-    try {
-      const result = await saveRecordGrade({ assessmentId, studentId, score: Number(score), remarks: remarks.trim() || undefined });
-      setGrades((current) => [result.grade, ...current.filter((item) => {
-        const itemAssessmentId = typeof item.assessmentId === 'string' ? item.assessmentId : item.assessmentId._id;
-        return itemAssessmentId !== assessmentId || item.studentId !== studentId;
-      })]);
-      setMessage('Grade saved.'); setScore(''); setRemarks('');
-    } catch (saveError) { setError(messageText(saveError, 'Unable to save grade')); }
-    finally { setSaving(false); }
-  }
-
-  const selectedAssessment = assessments.find((item) => item._id === assessmentId);
-  const assessmentGrades = grades.filter((item) => typeof item.assessmentId !== 'string' && item.assessmentId._id === assessmentId);
-
   return <section className="records-workspace">
     <header className="records-heading"><div><small>RECORDS</small><h2>Grades &amp; assessments</h2><p>Create assessments and record student scores.</p></div></header>
     {error && <p className="records-message error" role="alert">{error}</p>}{message && <p className="records-message" role="status">{message}</p>}
-    <div className="records-filters"><ClassPicker classes={classes} value={classId} onChange={setClassId} /></div>
-    {loading ? <p aria-live="polite">Loading grade workspace...</p> : !classes.length ? <p className="records-empty">No classes are assigned to your account.</p> : <>
+    <div className="records-filters"><ClassPicker classes={classes} value={classId} onChange={id=>{if(!saving&&id!==classId&&(!dirty||window.confirm('Discard unsaved marks and change class?'))){setDirty(false);setReady(false);setClassId(id)}}} />
+    <label>Term<select disabled={saving} value={term} onChange={e=>setTerm(e.target.value)}>{terms.map(t=><option key={t._id}>{t.name}</option>)}</select></label></div>
+    {loading ? <p aria-live="polite">Loading grade workspace...</p> : !classes.length ? <p className="records-empty">No classes are assigned to your account.</p> : !ready ? null : <>
+      <TermWeights classId={classId} term={term}/>
+      <StudentMarkSheet key={classId} dirty={setDirty} term={term} roster={enrollments} assessments={assessments} grades={grades} subjects={allowedSubjects} busy={saving} lock={setSaving} onSaved={saved=>setGrades(prev=>[...saved,...prev.filter(g=>!saved.some(v=>v._id===g._id))])}/>
       <form className="records-form records-form-wide" onSubmit={createAssessment}>
-        <h3 className="records-wide">Create assessment</h3>
-        <TermWeights classId={classId} term={term} />
+        <h3 className="records-wide">Create assessment or link a CBT</h3>
+
         <label>Title<input value={title} onChange={(event) => setTitle(event.target.value)} required /></label>
         <label>Type<select value={type} onChange={(event) => setType(event.target.value as AssessmentRecord['type'])}><option value="test">Test</option><option value="exam">Exam</option><option value="project">Project</option><option value="assignment">Assignment</option></select></label>
-        <label>Subject<select required value={subjectId} onChange={(event) => setSubjectId(event.target.value)}><option value="">Select subject</option>{allowedSubjects.map((subject) => <option key={subject._id} value={subject._id}>{subject.name} · {subject.code}{classes.find(c => c._id === classId)?.plannedSubjects?.includes(subject._id) ? " · Planned" : ""}</option>)}</select></label>
-        <label>Term<select required value={term} onChange={(event) => setTerm(event.target.value)}><option value="">Select term</option>{terms.map((item) => <option key={item._id} value={item.name}>{item.name}</option>)}</select></label>
+        <label>Subject<select required value={subjectId} onChange={(event) => {setSubjectId(event.target.value);setSource('')}}><option value="">Select subject</option>{allowedSubjects.map((subject) => <option key={subject._id} value={subject._id}>{subject.name} · {subject.code}{classes.find(c => c._id === classId)?.plannedSubjects?.includes(subject._id) ? " · Planned" : ""}</option>)}</select></label>
+        <label>Score source<select value={source} onChange={e=>{setSource(e.target.value);const exam=exams.find(x=>x._id===e.target.value);if(exam)setTitle(exam.title)}}><option value="">Teacher entry</option>{exams.filter(x=>!x.assessment&&!assessments.some(a=>a.cbtExamId===x._id)&&(typeof x.subjectId==='string'?x.subjectId:x.subjectId?._id)===subjectId).map(x=><option key={x._id} value={x._id}>CBT · {x.title}</option>)}</select></label>
+        {source&&<p className="records-wide">Submitted scores are scaled to this maximum. This link is permanent. Create it once, before publishing reports. A category weighted at 0% is excluded.</p>}
         <label>Maximum score<input type="number" min="1" step="any" value={maxScore} onChange={(event) => setMaxScore(event.target.value)} required /></label>
         <label className="records-check"><input type="checkbox" checked={published} onChange={(event) => setPublished(event.target.checked)} /> Publish to students</label>
         <button type="submit" disabled={saving || !subjectId || !term}>{saving ? 'Creating...' : 'Create assessment'}</button>
       </form>
-      <form className="records-form" onSubmit={submitGrade}>
-        <h3 className="records-wide">Record student grade</h3>
-        <label>Assessment<select required value={assessmentId} onChange={(event) => setAssessmentId(event.target.value)}><option value="">Select assessment</option>{assessments.map((item) => <option key={item._id} value={item._id}>{item.title} · {item.maxScore} points</option>)}</select></label>
-        <label>Student<select required value={studentId} onChange={(event) => setStudentId(event.target.value)}><option value="">Select student</option>{enrollments.map((item) => <option key={item.studentId._id} value={item.studentId._id}>{studentName(item)}</option>)}</select></label>
-        <label>Score<input type="number" min="0" max={selectedAssessment?.maxScore} step="any" value={score} onChange={(event) => setScore(event.target.value)} required /></label>
-        <p>Grades are calculated from the school grading system.</p>
-        <label className="records-wide">Remarks<input value={remarks} onChange={(event) => setRemarks(event.target.value)} /></label>
-        <button type="submit" disabled={saving || !assessmentId || !studentId}>{saving ? 'Saving...' : 'Save grade'}</button>
-      </form>
-      {selectedAssessment && <div className="records-table-wrap"><h3>{selectedAssessment.title} · recorded scores</h3><table className="records-table"><thead><tr><th>Student ID</th><th>Score</th><th>Grade</th><th>Remarks</th></tr></thead><tbody>{assessmentGrades.map((item) => <tr key={item._id}><td>{item.studentId}</td><td>{item.score} / {selectedAssessment.maxScore}</td><td>{item.grade || '—'}</td><td>{item.remarks || '—'}</td></tr>)}</tbody></table>{!assessmentGrades.length && <p className="records-empty">No grades have been entered for this assessment.</p>}</div>}
     </>}
   </section>;
 }

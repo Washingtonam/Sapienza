@@ -120,6 +120,7 @@ export type AssignmentRecord = {
 };
 
 export type AssessmentRecord = {
+  cbtExamId?:string;
   _id: string;
   title: string;
   type: 'test' | 'exam' | 'project' | 'assignment';
@@ -335,7 +336,7 @@ export type StudentReportCard = {
   classId?: { _id: string; name: string; level: string } | null;
   schoolYearId: { _id: string; name: string };
   term: string;
-  subjects: Array<{ subjectName: string; average: number; grade: string; gradeRemark?: string; components?: Array<{type:string;weight:number;earned:number}> }>;
+  subjects: Array<{ subjectName: string; average: number; grade: string; gradeRemark?: string; cbt?: Array<{title:string;score:number;maxScore:number;type:string}>; components?: Array<{type:string;weight:number;earned:number}> }>;
   average: number;
   position?: number;
   teacherComment?: string;
@@ -711,12 +712,12 @@ export function recordsAssessments(classId?: string) {
   return request<{ assessments: AssessmentRecord[] }>(`/records/assessments${query}`);
 }
 
-export function createRecordAssessment(input: { title: string; type: AssessmentRecord['type']; subjectId: string; classId: string; schoolYearId: string; term: string; maxScore: number; published: boolean }) {
+export function createRecordAssessment(input: { cbtExamId?:string; title: string; type: AssessmentRecord['type']; subjectId: string; classId: string; schoolYearId: string; term: string; maxScore: number; published: boolean }) {
   return request<{ assessment: AssessmentRecord }>('/records/assessments', { method: 'POST', body: JSON.stringify(input) });
 }
 
-export function recordsGrades(studentId?: string) {
-  const query = studentId ? `?studentId=${encodeURIComponent(studentId)}` : '';
+export function recordsGrades(studentId?: string,classId?:string) {
+  const query = studentId ? `?studentId=${encodeURIComponent(studentId)}` : classId ? '?classId='+encodeURIComponent(classId) : '';
   return request<{ grades: GradeRecord[] }>(`/records/grades${query}`);
 }
 
@@ -1178,6 +1179,7 @@ export function saveManagedMedia(media: { key: string; url: string; storageProvi
 }
 
 export type CbtExamRecord = {
+  assessment?: {title:string;term:string;type:string;maxScore:number};
   _id: string;
   title: string;
   instructions?: string;

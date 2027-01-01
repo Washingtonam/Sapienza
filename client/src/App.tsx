@@ -178,6 +178,7 @@ function AuthenticatedLayout({ user, schoolLogo }: { user: SessionUser; schoolLo
   const admissionsLink = permissions.includes('admissions:manage') ? [['Admissions inquiries', admin ? '/admin/admissions' : '/staff/admissions']] : [];
   const guardianLink = permissions.includes('guardians:manage') ? [['Guardian contacts', admin ? '/admin/guardians' : registrar ? '/registrar/guardians' : '/staff/guardians']] : [];
   const navigationLinks = [...links,
+    ...(admin && permissions.includes('cbt:manage')?[['CBT & question bank','/admin/cbt']]:[]),
     ...(!admin&&!registrar&&!bursar&&permissions.includes('welfare:health:read')?[['Health log','/staff/welfare/health']]:[]),
     ...(!admin&&!registrar&&!bursar&&permissions.includes('welfare:conduct:read')?[['Conduct & commendations','/staff/welfare/conduct']]:[]),
     ...(!user.officeMode&&(admin||roles.includes('head_teacher'))?[['Timetable reviews','/timetable-reviews']]:[]), ...(!user.officeMode?[['Notifications','/notifications']]:[]), ['School calendar','/calendar'], ...(!user.officeMode && roles.some(role=>['teacher','student','parent'].includes(role)) ? [['Weekly timetable','/timetable']] : []), ...registerLink, ...admissionsLink, ...guardianLink, ...(roles.includes('parent') || roles.some((role) => ['teacher', 'bursar', 'registrar', 'secretary', 'head_teacher', 'school_nurse', 'pta_executive'].includes(role)) ? [['Contact details', '/account/contact']] : []), ['Support desk', '/support'], ...(roles.includes('student') ? [['Student welfare', '/student/welfare']] : []), ...(permissions.includes('inventory:read') || permissions.includes('inventory:manage') ? [['Inventory', '/operations/inventory']] : []), ...(permissions.includes('maintenance:submit') || permissions.includes('maintenance:manage') ? [['Maintenance', '/operations/maintenance']] : []), ...(permissions.includes('staff:clock') ? [['My time clock', '/operations/time-clock']] : []), ...(permissions.includes('staff:attendance:read') ? [['Staff clock-in log', '/operations/staff-attendance']] : []), ...(canManageAcademics && !admin && !registrar ? [['Academic setup', '/academic-setup']] : []), ...(canManageSchoolContent ? [['Content & media', '/content-management']] : [])];
@@ -263,7 +264,7 @@ function AuthenticatedLayout({ user, schoolLogo }: { user: SessionUser; schoolLo
     ['Daily', ['/admin','/notifications','/admin/setup','/admin/attendance','/admin/finance','/admin/reports']],
     ['Students & families', ['/admin/student-profiles','/admin/students','/admin/admissions','/admin/guardians']],
     ['Staff & registers', ['/admin/staff-contacts','/admin/registers','/operations/staff-attendance','/operations/time-clock']],
-    ['Academics', ['/admin/academics','/timetable-reviews','/calendar','/admin/report-cards','/admin/attendance-notifications']],
+    ['Academics', ['/admin/academics','/admin/cbt','/timetable-reviews','/calendar','/admin/report-cards','/admin/attendance-notifications']],
     ['Student welfare', ['/admin/welfare/health','/admin/welfare/conduct']],
     ['Operations', ['/operations/inventory','/operations/maintenance','/support','/content-management']],
     ['Administration', ['/admin/branding','/admin/users','/admin/data-management','/admin/imports','/admin/audit-logs','/admin/staff-clock-settings','/admin/finance/remittances','/admin/finance/bank-account','/admin/finance/gating']]
@@ -645,6 +646,9 @@ export function App() {
       <Route path="/registrar/*" element={<PlaceholderPage />} />
     </Route>
     <Route element={<ProtectedRoute user={user} roles={['admin', 'super_admin']} schoolLogo={schoolLogo} authReady={authReady} />}>
+      <Route element={<PermissionGate user={user} permission="cbt:manage" />}>
+        <Route path="/admin/cbt" element={<CbtWorkspace user={{ ...user!, roles: activeRoles(user) }} />} />
+      </Route>
       <Route element={<PermissionGate user={user} permission="content:manage" />}>
         <Route path="/admin/branding" element={user?.officeMode?<Navigate to="/admin" replace/>:<Branding apply={(next,logo)=>{setSettings(next);setSchoolLogo(logo)}}/>}/>
       </Route>

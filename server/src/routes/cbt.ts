@@ -1,3 +1,5 @@
+import bank from './question-bank.js';
+import {Assessment} from '../models/Assessment.js';
 import { evaluate, scaleFor } from '../services/grading.js';
 import { Router } from 'express';
 import { z } from 'zod';
@@ -13,6 +15,7 @@ import type { AuthenticatedRequest } from '../types/auth.js';
 
 const router = Router();
 router.use(authenticate);
+router.use('/bank',bank);
 
 const examInput = z.object({ title: z.string().min(1), instructions: z.string().optional(), subjectId: z.string(), classId: z.string(), durationMinutes: z.number().int().positive(), startsAt: z.coerce.date(), endsAt: z.coerce.date(), status: z.enum(['draft', 'scheduled', 'open', 'closed']).optional(), published: z.boolean().optional() });
 const questionInput = z.object({ questionText: z.string().min(1), type: z.enum(['multiple_choice', 'true_false', 'short_answer']), options: z.array(z.string().min(1)).optional(), correctAnswer: z.string().min(1), points: z.number().int().positive(), order: z.number().int().positive() });
@@ -40,7 +43,8 @@ router.get('/exams', requirePermission('cbt:read'), async (request: Authenticate
       filter.$and = [teacherRecordFilter(await getTeacherScope(request.user!.id))];
     }
     const exams = await CbtExam.find(filter).populate('subjectId', 'name code').sort({ startsAt: -1 }).lean();
-    response.json({ exams });
+    const links = await Assessment.find({cbtExamId:{$in:exams.map(e=>e._id)}}).select('cbtExamId term type title maxScore').lean();
+    response.json({ exams:exams.map(e=>({...e,assessment:links.find(a=>String(a.cbtExamId)===String(e._id))})) });
   } catch (error) { next(error); }
 });
 
@@ -69,6 +73,7 @@ router.post('/exams/:examId/questions', requirePermission('cbt:manage'), async (
       const scope = await getTeacherScope(request.user!.id);
       if (!isAssignedSubject(scope, String(exam.classId), String(exam.subjectId))) { response.status(403).json({ error: 'You are not assigned to this exam class and subject' }); return; }
     }
+    if(await CbtAttempt.exists({examId:exam._id})){response.status(409).json({error:'Questions are locked once a student starts.'});return}
     const question = await CbtQuestion.create({ ...input, examId: exam._id });
     await writeAuditLog({ request, actorId: request.user!.id, action: 'cbt_question.created', entityType: 'CbtQuestion', entityId: question.id, after: { ...input, examId: exam.id } });
     response.status(201).json({ question: sanitizeQuestion(question) });
@@ -104,6 +109,7 @@ router.post('/exams/:examId/start', requirePermission('cbt:attempt'), async (req
     if (String(exam.classId) !== String(student.classId)) { response.status(403).json({ error: 'This exam is not assigned to your class' }); return; }
     const now = new Date();
     if (exam.status === 'draft' || exam.status === 'closed' || !exam.published || now < exam.startsAt || now > exam.endsAt) { response.status(400).json({ error: 'This exam is not currently available' }); return; }
+    if(!await CbtQuestion.exists({examId:exam._id})){response.status(400).json({error:'This test has no questions yet.'});return}
     const existing = await CbtAttempt.findOne({ examId: exam._id, studentId: student._id });
     if (existing) { response.json({ attempt: { id: existing.id, startedAt: existing.startedAt, status: existing.status } }); return; }
     const attempt = await CbtAttempt.create({ examId: exam._id, studentId: student._id, startedAt: now });
@@ -160,7 +166,9 @@ router.get('/my-results', requirePermission('cbt:attempt'), async (request: Auth
   try {
     const student = await currentStudent(request.user!.id);
     if (!student) { response.status(404).json({ error: 'Student profile not found' }); return; }
-    response.json({ results: await CbtAttempt.find({ studentId: student._id }).populate('examId', 'title subjectId').sort({ createdAt: -1 }).lean() });
+    const attempts=await CbtAttempt.find({studentId:student._id}).populate('examId','title subjectId').sort({createdAt:-1}).lean();
+    const links=await Assessment.find({cbtExamId:{$in:attempts.map(a=>a.examId?._id).filter(Boolean)}}).select('cbtExamId term type maxScore').lean();
+    response.json({results:attempts.map(a=>({...a,assessment:links.find(l=>String(l.cbtExamId)===String(a.examId?._id))}))});
   } catch (error) { next(error); }
 });
 

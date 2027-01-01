@@ -1,3 +1,4 @@
+import {QuestionBank} from './QuestionBank';
 import { useEffect, useMemo, useState } from 'react';
 import { addCbtQuestion, cbtExamQuestions, cbtExams, createCbtExam, myCbtResults, schoolClasses, schoolSubjects, startCbtExam, submitCbtExam, type CbtExamRecord, type CbtQuestionRecord, type SchoolClass, type SchoolSubject, type SessionUser } from './api';
 
@@ -30,11 +31,11 @@ function formatDateTime(value?: string) {
 
 export function CbtWorkspace({ user }: { user: SessionUser }) {
   const roles = user.roles?.map((role) => role.name) ?? [];
-  const isTeacher = roles.some((role) => ['teacher', 'admin', 'super_admin'].includes(role));
+  const isTeacher = roles.some((role) => ['teacher', 'head_teacher', 'admin', 'super_admin'].includes(role));
   const isStudent = roles.includes('student');
 
   const [exams, setExams] = useState<CbtExamRecord[]>([]);
-  const [examResults, setExamResults] = useState<Array<{ _id: string; examId?: { _id: string; title: string; subjectId?: { name: string; code?: string } }; score?: number; maxScore?: number; percentage?: number; grade?: string; gradeRemark?: string; status?: string; submittedAt?: string }>>([]);
+  const [examResults, setExamResults] = useState<Array<{ _id: string; assessment?:CbtExamRecord["assessment"]; examId?: { _id: string; title: string; subjectId?: { name: string; code?: string } }; score?: number; maxScore?: number; percentage?: number; grade?: string; gradeRemark?: string; status?: string; submittedAt?: string }>>([]);
   const [subjects, setSubjects] = useState<SchoolSubject[]>([]);
   const [classes, setClasses] = useState<SchoolClass[]>([]);
   const [selectedExamId, setSelectedExamId] = useState('');
@@ -81,7 +82,7 @@ export function CbtWorkspace({ user }: { user: SessionUser }) {
   }, [user.id]);
 
   async function openExam(examId: string) {
-    setSelectedExamId(examId);
+    setSelectedExamId(examId);setQuestions([]);
     setAttempt(null);
     setResult(null);
     setAnswers({});
@@ -115,7 +116,7 @@ export function CbtWorkspace({ user }: { user: SessionUser }) {
       const created = await createCbtExam(payload);
       setExams((current) => [created.exam, ...current.filter((exam) => exam._id !== created.exam._id)]);
       setExamForm(defaultExamForm());
-      setSelectedExamId(created.exam._id);
+      setSelectedExamId(created.exam._id);setQuestionForm(defaultQuestionForm());
       setQuestions([]);
       setStatusMessage('Exam created. Add questions below to make it ready for students.');
     } catch (createError) {
@@ -137,13 +138,14 @@ export function CbtWorkspace({ user }: { user: SessionUser }) {
     try {
       const payload = {
         ...questionForm,
+        order:1+Math.max(0,...questions.map(q=>q.order)),
         options: questionForm.type === 'multiple_choice' ? questionForm.options.split(',').map((value) => value.trim()).filter(Boolean) : questionForm.type === 'true_false' ? ['True', 'False'] : [],
         correctAnswer: questionForm.correctAnswer.trim(),
         points: Number(questionForm.points)
       };
       const created = await addCbtQuestion(selectedExamId, payload);
       setQuestions((current) => [...current, created.question].sort((left, right) => left.order - right.order));
-      setQuestionForm(defaultQuestionForm());
+      setQuestionForm({...defaultQuestionForm(),order:created.question.order+1});
       setStatusMessage('Question added to the exam.');
     } catch (questionError) {
       setError(questionError instanceof Error ? questionError.message : 'Unable to add question');
@@ -190,13 +192,14 @@ export function CbtWorkspace({ user }: { user: SessionUser }) {
       <div>
         <small>ASSESSMENTS</small>
         <h2>{isStudent ? 'CBT assessments' : 'Assessment workspace'}</h2>
-        <p>{isStudent ? 'Take your available assessments and review your recent results.' : 'Create examinations, add questions, and review completed attempts.'}</p>
+        <p>{isStudent ? 'Take your available assessments and review your recent results.' : 'Create exams and reuse questions. To count a CBT, open Grades and choose it as the score source for a new assessment.'}</p>
       </div>
     </div>
 
     {error && <p className="content-manager-message error" role="alert">{error}</p>}
     {statusMessage && <p className="content-manager-message" role="status">{statusMessage}</p>}
 
+    {isTeacher && <QuestionBank key={selectedExamId} classes={classes} subjects={subjects} exam={selectedExam} questions={questions} added={q=>{setQuestions(old=>[...old,q]);setQuestionForm(old=>({...old,order:q.order+1}))}}/>}
     {isTeacher && <form className="branding-editor" onSubmit={createExam}>
       <div className="branding-header">
         <div><small>NEW EXAM</small><h3>Create assessment</h3></div>
@@ -224,7 +227,7 @@ export function CbtWorkspace({ user }: { user: SessionUser }) {
       <div className="content-editor notice-editor">
         <div><small>{isStudent ? 'AVAILABLE EXAMS' : 'EXAM LIST'}</small><h3>{isStudent ? 'Your assessments' : 'Published assessments'}</h3></div>
         {exams.length ? exams.map((exam) => <button type="button" key={exam._id} className={`managed-list-item${selectedExamId === exam._id ? ' selected' : ''}`} onClick={() => { void openExam(exam._id); }}>
-          <strong>{exam.title}</strong>
+          <strong>{exam.title}</strong><span>{exam.assessment?'Linked to '+exam.assessment.term+' · '+exam.assessment.type+' / '+exam.assessment.maxScore:'Standalone CBT'}</span>
           <span>{typeof exam.subjectId === 'object' ? exam.subjectId.name : exam.subjectId} · {typeof exam.classId === 'object' ? `${exam.classId.name} ${exam.classId.level ?? ''}`.trim() : exam.classId}</span>
           <small>{exam.status} · {formatDateTime(exam.startsAt)} → {formatDateTime(exam.endsAt)}</small>
         </button>) : <p className="muted">No assessments are available yet.</p>}
@@ -260,7 +263,7 @@ export function CbtWorkspace({ user }: { user: SessionUser }) {
         </>}
 
         {isStudent && examResults.length > 0 && <div className="managed-list-title"><strong>Recent results</strong></div>}
-        {isStudent && examResults.map((entry) => <article key={entry._id} className="notice-item"><strong>{entry.examId?.title ?? 'Assessment'}</strong><span>{entry.percentage ?? 0}% {[entry.grade,entry.gradeRemark].filter(Boolean).join(" · ")}</span><small>{entry.status ?? 'completed'} · {entry.submittedAt ? new Date(entry.submittedAt).toLocaleString() : ''}</small></article>)}
+        {isStudent && examResults.map((entry) => <article key={entry._id} className="notice-item"><strong>{entry.examId?.title ?? 'Assessment'}</strong><div>{entry.assessment ? entry.status==='submitted'?'Linked to '+entry.assessment.term+' · '+entry.assessment.type+' · '+Number(((entry.score??0)*entry.assessment.maxScore/(entry.maxScore||1)).toFixed(2))+'/'+entry.assessment.maxScore:'No submitted mark transferred':'Standalone CBT'}</div><span>{entry.percentage ?? 0}% {[entry.grade,entry.gradeRemark].filter(Boolean).join(" · ")}</span><small>{entry.status ?? 'completed'} · {entry.submittedAt ? new Date(entry.submittedAt).toLocaleString() : ''}</small></article>)}
       </aside>
     </div>
   </section>;

@@ -1,3 +1,5 @@
+import {cbtMarks} from '../services/cbt-marks.js';
+import {CbtExam} from '../models/CbtExam.js';
 import {weightedResult,weightsFor,weightsSchema} from '../services/weighting.js';
 import { evaluate, scaleFor, defaults, type Bands } from '../services/grading.js';
 import { mutedRecipients } from '../services/alert-preferences.js';
@@ -43,7 +45,7 @@ router.use(authenticate);
 const attendanceInput = z.object({ studentId: z.string(), classId: z.string(), subjectId: z.string().optional(), date: z.coerce.date(), status: z.enum(['present', 'absent', 'late', 'excused']), remarks: z.string().optional() });
 const assignmentInput = z.object({ title: z.string().min(1), description: z.string().min(1), subjectId: z.string(), classId: z.string(), dueAt: z.coerce.date(), attachments: z.array(z.object({ name: z.string(), url: z.string().url() })).optional(), status: z.enum(['draft', 'published', 'closed']).optional() });
 const submissionInput = z.object({ assignmentId: z.string(), studentId: z.string().optional(), answerText: z.string().optional(), files: z.array(z.object({ name: z.string(), url: z.string().url() })).optional(), status: z.enum(['draft', 'submitted']).default('submitted') });
-const assessmentInput = z.object({ title: z.string().min(1), type: z.enum(['test', 'exam', 'project', 'assignment']), subjectId: z.string(), classId: z.string(), schoolYearId: z.string(), term: z.string().min(1), maxScore: z.number().positive(), published: z.boolean().optional() });
+const assessmentInput = z.object({ cbtExamId:z.string().regex(/^[a-f0-9]{24}$/i).optional(), title: z.string().min(1), type: z.enum(['test', 'exam', 'project', 'assignment']), subjectId: z.string(), classId: z.string(), schoolYearId: z.string(), term: z.string().min(1), maxScore: z.number().positive(), published: z.boolean().optional() });
 const gradeInput = z.object({ assessmentId: z.string(), studentId: z.string(), score: z.number().min(0), grade: z.string().optional(), remarks: z.string().optional() });
 const reportInput = z.object({ schoolYearId: z.string(), term: z.string().min(1), teacherComment: z.string().optional(), principalComment: z.string().optional() });
 const rollCallInput = z.object({
@@ -534,7 +536,18 @@ router.post('/assessments', requirePermission('records:manage'), async (request:
     if (String(schoolClass.schoolYearId) !== input.schoolYearId) { response.status(400).json({ error: 'The selected class does not belong to this school year' }); return; }
     const term = await Term.findOne({ schoolYearId: input.schoolYearId, name: input.term }).select('_id');
     if (!term) { response.status(400).json({ error: 'Select a configured term for this school year' }); return; }
-    const assessment = await Assessment.create(input);
+    if(input.cbtExamId){
+      if(!await CbtExam.exists({_id:input.cbtExamId,classId:input.classId,subjectId:input.subjectId})){response.status(400).json({error:'Choose a CBT for this class and subject.'});return}
+      if(await ReportCard.exists({classId:input.classId,schoolYearId:input.schoolYearId,term:input.term,publishedAt:{$ne:null}})){response.status(409).json({error:'Reports are already published for this class and term.'});return}
+      const weights=await weightsFor(input.classId);
+      if(weights&&weights[input.type]===0){response.status(400).json({error:'That category has zero weight. Choose a category that counts.'});return}
+      if(await Assessment.exists({cbtExamId:input.cbtExamId})){response.status(409).json({error:'This CBT already counts toward an assessment.'});return}
+    }
+    const assessment = await Assessment.create(input).catch(error=>{
+      if(error.code===11000 && input.cbtExamId)return null;
+      throw error;
+    });
+    if(!assessment){response.status(409).json({error:'This CBT already counts toward an assessment.'});return}
     await writeAuditLog({ request, actorId: request.user!.id, action: 'assessment.created', entityType: 'Assessment', entityId: assessment.id, after: input });
     response.status(201).json({ assessment });
   } catch (error) { next(error); }
@@ -557,14 +570,23 @@ router.get('/grades', requirePermission('records:read'), async (request: Authent
       const assignedAssessments = await Assessment.find(teacherRecordFilter(await getTeacherScope(request.user!.id))).select('_id').lean();
       filter.assessmentId = { $in: assignedAssessments.map((assessment) => assessment._id) };
     }
-    response.json({ grades: await Grade.find(filter).populate('assessmentId').sort({ createdAt: -1 }).lean() });
+    if(request.query.classId){
+      const classId=z.string().regex(/^[a-f0-9]{24}$/i).parse(request.query.classId);
+      const ids=await Assessment.find({classId,...(filter.assessmentId?{_id:filter.assessmentId}:{})}).distinct('_id');
+      filter.assessmentId={$in:ids};
+    }
+    const linked=await Assessment.find({cbtExamId:{$exists:true},...(filter.assessmentId?{_id:filter.assessmentId}:{})}).lean();
+    const manual=await Grade.find(filter).populate('assessmentId').sort({createdAt:-1}).lean();
+    const computed=typeof filter.studentId==='object' && !(filter.studentId instanceof Types.ObjectId) ? [] : await cbtMarks(linked,filter.studentId?String(filter.studentId):undefined);
+    response.json({grades:[...computed,...manual]});
   } catch (error) { next(error); }
 });
 
 router.post('/grades', requirePermission('records:manage'), async (request: AuthenticatedRequest, response, next) => {
   try {
     const input = gradeInput.parse(request.body);
-    const assessment = await Assessment.findById(input.assessmentId).select('maxScore classId subjectId');
+    const assessment = await Assessment.findById(input.assessmentId).select('maxScore classId subjectId cbtExamId');
+    if(assessment?.cbtExamId){response.status(409).json({error:'Linked scores come directly from CBT submissions.'});return}
     if (!assessment) { response.status(404).json({ error: 'Assessment not found' }); return; }
     const student = await Student.findById(input.studentId).select('classId');
     if (!student || String(student.classId) !== String(assessment.classId)) { response.status(400).json({ error: 'The student is not enrolled in the assessment class' }); return; }
@@ -712,7 +734,8 @@ router.post('/report-cards/:studentId/publish', requirePermission('records:publi
     const enrollment = await StudentEnrollment.findOne({ studentId: student._id, schoolYearId: input.schoolYearId }).select('classId');
     if (!enrollment) { response.status(400).json({ error: 'No class enrollment exists for this student in the selected school year. Review the historical record before publishing.' }); return; }
     const reportClassId = enrollment.classId;
-    const assessments = await Assessment.find({ classId: reportClassId, schoolYearId: input.schoolYearId, term: input.term }).select('_id subjectId maxScore title type');
+    const assessments = await Assessment.find({ classId: reportClassId, schoolYearId: input.schoolYearId, term: input.term }).select('_id subjectId maxScore title type cbtExamId').lean();
+    const linkedMarks=await cbtMarks(assessments,String(student._id));
     const grades = await Grade.find({ assessmentId: { $in: assessments.map((assessment) => assessment._id) }, studentId: student._id }).lean();
     const subjects = await Subject.find({ _id: { $in: assessments.map((assessment) => assessment.subjectId) } }).select('name').lean();
     // Re-publication keeps the original rules, including the legacy scale for older cards.
@@ -725,20 +748,26 @@ router.post('/report-cards/:studentId/publish', requirePermission('records:publi
     if(weights && !subjects.length){response.status(400).json({error:'Add assessments before publishing a weighted report.'});return}
     const missing:string[]=[];
     const marks=new Map(grades.map(g=>[String(g.assessmentId),g.score]));
+    for(const mark of linkedMarks)marks.set(String(mark.assessmentId._id),mark.score);
     const subjectSnapshots = subjects.map((subject) => {
       const subjectAssessments = assessments.filter((assessment) => String(assessment.subjectId) === String(subject._id));
+      const cbt=subjectAssessments.filter(a=>a.cbtExamId && (!weights||weights[a.type])).map(a=>{
+        const score=marks.get(String(a._id));
+        if(score===undefined&&!weights)missing.push(subject.name+' — missing CBT submission for '+a.title);
+        return {title:a.title,score,maxScore:a.maxScore,type:a.type};
+      });
       if(weights){
         const result=weightedResult(weights,subjectAssessments.map(a=>({type:a.type,title:a.title,maxScore:a.maxScore,score:marks.get(String(a._id))})));
         if(result.missing.length)missing.push(subject.name+' — '+result.missing.join(', '));
-        return {subjectId:subject._id,subjectName:subject.name,average:result.average,components:result.components,...evaluate(gradingBands,result.average)};
+        return {subjectId:subject._id,subjectName:subject.name,cbt,average:result.average,components:result.components,...evaluate(gradingBands,result.average)};
       }
-      const subjectGrades = grades.filter((grade) => subjectAssessments.some((assessment) => String(assessment._id) === String(grade.assessmentId)));
+
       const totalMax = subjectAssessments.reduce((total, assessment) => total + assessment.maxScore, 0);
-      const totalScore = subjectGrades.reduce((total, grade) => total + grade.score, 0);
+      const totalScore = subjectAssessments.reduce((total, item) => total + (marks.get(String(item._id))??0), 0);
       const average = totalMax ? Math.round((totalScore / totalMax) * 10000) / 100 : 0;
-      return { subjectId: subject._id, subjectName: subject.name, average, ...evaluate(gradingBands, average) };
+      return { subjectId: subject._id, subjectName: subject.name, cbt, average, ...evaluate(gradingBands, average) };
     });
-    if(missing.length){response.status(400).json({error:'Complete the weighted marks before publishing. '+missing.join('. ')});return}
+    if(missing.length){response.status(400).json({error:'Complete the marks before publishing. '+missing.join('. ')});return}
     const average = subjectSnapshots.length ? Math.round(subjectSnapshots.reduce((total, subject) => total + subject.average, 0) / subjectSnapshots.length * 100) / 100 : 0;
     const reportCard = await ReportCard.findOneAndUpdate({ studentId: student._id, schoolYearId: input.schoolYearId, term: input.term }, { ...input, studentId: student._id, classId: reportClassId, subjects: subjectSnapshots, weights, gradingBands, average, publishedAt: new Date(), publishedBy: request.user!.id }, { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true });
     const classmates = await ReportCard.find({ schoolYearId: input.schoolYearId, term: input.term, publishedAt: { $exists: true, $ne: null } })

@@ -384,10 +384,17 @@ try {
   );
   await setWeights('admin', 'Primary', 3, null).expect(200);
   assert.equal((await secondCard().expect(201)).body.reportCard.average, 79);
-  const hint = await get('teacher','records/assessment-weights?classId='+a.id+'&term=Second');
-  assert.equal(hint.locked,true);
-  assert.equal(hint.weights.test,20);
-  await get('teacher','records/assessment-weights?classId='+b.id+'&term=Second',403);
+  const hint = await get(
+    'teacher',
+    'records/assessment-weights?classId=' + a.id + '&term=Second',
+  );
+  assert.equal(hint.locked, true);
+  assert.equal(hint.weights.test, 20);
+  await get(
+    'teacher',
+    'records/assessment-weights?classId=' + b.id + '&term=Second',
+    403,
+  );
   const other = await m('Student').create({
     userId: new mongoose.Types.ObjectId(),
     admissionNumber: 'ST02',
@@ -419,6 +426,86 @@ try {
   console.log(
     'PASS weights, missing marks, section overrides and class snapshots',
   );
+  const bank = 'cbt/bank?classId=' + a.id + '&subjectId=' + maths.id;
+  await get('student', bank, 403);
+  await get('teacher', bank.replace(a.id, b.id), 403);
+  const entry = {
+    classId: a.id,
+    subjectId: maths.id,
+    term: term.name,
+    topic: 'Numbers',
+    difficulty: 'Easy',
+    type: 'multiple_choice',
+    questionText: 'What is 2 + 2?',
+    options: ['3', '4'],
+    correctAnswer: '4',
+    points: 1,
+  };
+  const saveQuestion = (data) =>
+    api.post('/api/cbt/bank').set('Authorization', tokens.teacher).send(data);
+  await saveQuestion({ ...entry, correctAnswer: '8' }).expect(400);
+  await saveQuestion(entry).expect(201);
+  await saveQuestion(entry).expect(409);
+  const library = await get('teacher', bank + '&topic=Numbers&difficulty=Easy');
+  assert.equal(library.items[0].correctAnswer, '4');
+  assert.equal((await get('teacher', bank + '&difficulty=Hard')).count, 0);
+  const term3 = await m('Term').create({
+    schoolYearId: year.id,
+    name: 'Third',
+    order: 3,
+  });
+  const payload = {
+    title: 'Numbers CBT',
+    classId: a.id,
+    subjectId: maths.id,
+    term: term3.name,
+    schoolYearId: year.id,
+    type: 'test',
+    maxScore: 20,
+    cbtExamId: exam.id,
+    published: true,
+  };
+  const link = (data) =>
+    api
+      .post('/api/records/assessments')
+      .set('Authorization', tokens.teacher)
+      .send(data);
+  await link({ ...payload, term: term.name }).expect(409);
+  const linked = (await link(payload).expect(201)).body.assessment;
+  await link(payload).expect(409);
+  const lookup = await get('teacher', 'records/grades');
+  assert.equal(
+    lookup.grades.find((g) => g.assessmentId._id === linked._id).score,
+    20,
+  );
+  await api
+    .post('/api/records/grades')
+    .set('Authorization', tokens.teacher)
+    .send({ studentId: student.id, assessmentId: linked._id, score: 7 })
+    .expect(409);
+  const final = await m('Assessment').create({
+    classId: a.id,
+    subjectId: maths.id,
+    term: term3.name,
+    schoolYearId: year.id,
+    type: 'exam',
+    title: 'Final',
+    maxScore: 100,
+  });
+  await m('Grade').create({
+    studentId: student.id,
+    assessmentId: final.id,
+    score: 50,
+    gradedBy: users.teacher.id,
+  });
+  const report = await api
+    .post('/api/records/report-cards/' + student.id + '/publish')
+    .set('Authorization', tokens.registrar)
+    .send({ schoolYearId: year.id, term: term3.name })
+    .expect(201);
+  assert.equal(report.body.reportCard.subjects[0].cbt[0].score, 20);
+  assert.equal(report.body.reportCard.average, 70);
+  console.log('PASS question bank, access, linked marks and weighted report');
   console.log(
     'PASS portal access, class scope, restricted records and role-specific help',
   );

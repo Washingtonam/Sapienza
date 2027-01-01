@@ -51,6 +51,7 @@ function Icon({ name }: { name: string }) {
   );
 }
 const aliases: Record<string, string> = {
+  '/staff/cbt': 'question bank curriculum tests exams',
   '/academic-setup': 'classes arms terms subjects teachers timetable',
   '/registrar/classes': 'classes arms terms subjects teachers timetable',
   '/staff/attendance': 'take attendance register',

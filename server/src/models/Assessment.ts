@@ -2,6 +2,7 @@ import { Schema } from 'mongoose';
 import { model } from '../config/school.js';
 
 const assessmentSchema = new Schema({
+  cbtExamId: {type: Schema.Types.ObjectId, ref:'CbtExam', unique:true, sparse:true},
   title: { type: String, required: true, trim: true },
   type: { type: String, enum: ['test', 'exam', 'project', 'assignment'], required: true },
   subjectId: { type: Schema.Types.ObjectId, ref: 'Subject', required: true },

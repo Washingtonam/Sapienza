@@ -1,0 +1,83 @@
+.mark-panel {
+  padding: clamp(15px, 2vw, 24px);
+  border: 1px solid #d0e1dd;
+  border-radius: 16px;
+  background: #fff;
+  color: #1c403a;
+  margin: 16px 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.mark-panel h3 {
+  margin: 12px 0;
+}
+.mark-fields,
+.mark-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr));
+  gap: 14px;
+  align-items: end;
+  margin: 12px 0;
+}
+.mark-row {
+  grid-template-columns: 2fr 1fr 2fr 1fr;
+  align-items: center;
+  border-top: 1px solid #deebe6;
+  padding-top: 14px;
+}
+.mark-panel label {
+  display: grid;
+  gap: 5px;
+  font-size: 0.86rem;
+  font-weight: 600;
+  min-width: 0;
+}
+.mark-panel :is(input, textarea, select) {
+  background: white;
+  border: 1px solid #bed4cd;
+  border-radius: 8px;
+  color: #163b36;
+  min-width: 0;
+  width: 100%;
+  padding: 10px;
+  box-sizing: border-box;
+}
+.mark-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin: 14px 0;
+}
+.mark-panel button {
+  padding: 10px 14px;
+  cursor: pointer;
+  border: 0;
+  border-radius: 8px;
+  font-weight: 600;
+}
+.mark-panel button:not(.primary) {
+  color: #12564c;
+  background: #e6f4ee;
+}
+.mark-panel button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.mark-panel article {
+  border-top: 1px solid #dae7e3;
+  padding: 12px 0;
+}
+.mark-panel summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: 12px 0;
+}
+@media (max-width: 720px) {
+  .mark-row {
+    grid-template-columns: 1fr 1fr;
+  }
+  .mark-row > div {
+    grid-column: 1/-1;
+  }
+}
