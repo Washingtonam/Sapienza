@@ -19,6 +19,20 @@ const icons: Record<string, string> = {
   Search: 'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0 M15 15l6 6',
   Arrow: 'M6 9l6 6 6-6',
 };
+for (const [name, icon] of Object.entries({
+  'Family dashboard': 'Dashboard', 'Academic setup': 'School setup',
+  'Mark attendance': 'Class Attendance', Attendance: 'Class Attendance',
+  'Attendance overview': 'Reports', 'Finance overview': 'Reports', 'Academic records': 'Reports',
+  'Report cards': 'Reports', Grades: 'Reports', 'Health log': 'Student welfare',
+  'Student register': 'Students & families', Students: 'Students & families',
+  'Guardian contacts': 'Staff & registers', Staff: 'Staff & registers',
+  'Admissions inquiries': 'Students & families', 'Fee structures': 'Finance',
+  Payments: 'Finance', Fees: 'Finance', Invoices: 'Finance', Assignments: 'Academics',
+  CBT: 'School setup', Inventory: 'Operations', 'More pages': 'Dashboard',
+  'Account & help': 'Administration', 'Support desk': 'Administration',
+})) icons[name] = icons[icon];
+icons['Weekly timetable'] = 'M3 5h18v16H3z M7 3v4 M17 3v4 M3 10h18 M7 15h3 M14 15h3';
+icons['School updates'] = icons.Notifications = 'M4 17h16l-2-4V9a6 6 0 0 0-12 0v4z M10 20q2 2 4 0';
 function Icon({ name }: { name: string }) {
   return (
     <svg
@@ -37,6 +51,10 @@ function Icon({ name }: { name: string }) {
   );
 }
 const aliases: Record<string, string> = {
+  '/academic-setup': 'classes arms terms subjects teachers timetable',
+  '/registrar/classes': 'classes arms terms subjects teachers timetable',
+  '/staff/attendance': 'take attendance register',
+  '/staff/attendance-command': 'class attendance absence summary pulse',
   '/admin/finance': 'fees invoices payments billing bursar',
   '/admin/data-management': 'delete remove archive restore recovery reset recycle bin student staff',
   '/admin/users': 'permissions access accounts passwords',
@@ -61,7 +79,7 @@ export function AdminMenu({ groups, expanded, setExpanded }: Props) {
     .filter(
       (path) =>
         pathname === path ||
-        (path !== '/admin' && pathname.startsWith(path + '/')) ||
+        (path !== daily[1][0]?.[1] && pathname.startsWith(path + '/')) ||
         (path === '/admin/academics' && pathname.startsWith('/admin/classes/')),
     )
     .sort((a, b) => b.length - a.length)[0];
