@@ -1,0 +1,233 @@
+// Run after build against an isolated local replica set on port 27181.
+import assert from 'node:assert/strict';
+import mongoose from 'mongoose';
+import supertest from 'supertest';
+import { randomUUID } from 'node:crypto';
+process.env.MONGODB_URI =
+  'mongodb://127.0.0.1:27181/import_' +
+  randomUUID().replaceAll('-', '') +
+  '?replicaSet=importTest';
+process.env.JWT_SECRET = randomUUID();
+process.env.PAYMENT_WEBHOOK_SECRET = randomUUID();
+const { app } = await import('../dist/app.js');
+const { syncDefaultRoles, Role } = await import('../dist/models/Role.js');
+const { User } = await import('../dist/models/User.js');
+const { createAccessToken } = await import('../dist/services/tokens.js');
+await mongoose.connect(process.env.MONGODB_URI, {
+  serverSelectionTimeoutMS: 3000,
+});
+mongoose.set('transactionAsyncLocalStorage', true);
+try {
+  await Promise.all(Object.values(mongoose.models).map((m) => m.init()));
+  await syncDefaultRoles();
+  const api = supertest(app);
+  const m = (name) => mongoose.model(name);
+  const users = {},
+    tokens = {};
+  for (const role of await Role.find()) {
+    const user = await User.create({
+      email: role.name + '@example.org',
+      passwordHash: 'test',
+      firstName: 'Demo',
+      lastName: role.name,
+      roleIds: [role._id],
+    });
+    users[role.name] = user;
+    tokens[role.name] =
+      'Bearer ' +
+      createAccessToken({
+        id: user.id,
+        email: user.email,
+        roleIds: user.roleIds,
+      });
+  }
+  const get = async (role, path, status = 200) => {
+    const result = await api
+      .get('/api/' + path)
+      .set('Authorization', tokens[role]);
+    assert.equal(
+      result.status,
+      status,
+      role + ' ' + path + ' ' + result.status + ' ' + String(result.body.error),
+    );
+    return result.body;
+  };
+  const year = await m('SchoolYear').create({
+    name: 'Test year',
+    status: 'active',
+    startsAt: new Date(),
+    endsAt: new Date(),
+  });
+  const term = await m('Term').create({
+    schoolYearId: year.id,
+    name: 'First',
+    order: 1,
+  });
+  const [a, b] = await m('Class').create(
+    ['Primary 1', 'Primary 2'].map((name) => ({
+      name,
+      level: name,
+      schoolYearId: year.id,
+    })),
+  );
+  const teacher = await m('Staff').create({
+    userId: users.teacher.id,
+    jobTitle: 'Teacher',
+    employeeNumber: 'T1',
+  });
+  const maths = await m('Subject').create({
+    name: 'Mathematics',
+    code: 'MATH',
+  });
+  await m('TeachingAssignment').create({
+    staffId: teacher.id,
+    classId: a.id,
+    subjectId: maths.id,
+    assignedBy: users.registrar.id,
+  });
+  const student = await m('Student').create({
+    userId: users.student.id,
+    admissionNumber: 'ST01',
+    admissionDate: new Date(),
+    classId: a.id,
+  });
+  await m('StudentEnrollment').create({
+    studentId: student.id,
+    classId: a.id,
+    schoolYearId: year.id,
+    termId: term.id,
+    registeredBy: users.secretary.id,
+  });
+  const roster = (c) =>
+    'academics/enrollments?schoolYearId=' + year.id + '&classId=' + c.id;
+  for (const role of ['head_teacher', 'registrar', 'admin', 'super_admin']) {
+    for (const path of [
+      'school-years',
+      'terms',
+      'classes',
+      'subjects',
+      'teachers',
+      'teaching-assignments',
+      'readiness/' + year.id,
+    ])
+      await get(role, 'academics/' + path);
+    assert.equal(
+      (await get(role, 'academics/enrollment-classes')).classes.length,
+      2,
+    );
+    await get(role, roster(a));
+  }
+  await get('head_teacher', 'records/attendance/command?date=2026-01-01');
+  await get('head_teacher', 'finance/invoices', 403);
+  await get('head_teacher', 'admin/users', 403);
+  await get('secretary', 'admissions/inquiries');
+  for (const role of ['registrar', 'secretary'])
+    await get(role, 'contacts/guardians');
+  await get('secretary', roster(a));
+  await get('bursar', 'finance/invoices');
+  await get('bursar', 'finance/invoice-options');
+  await get('school_nurse', 'welfare/health');
+  await get('teacher', 'welfare/health', 403);
+  for (const role of [
+    'teacher',
+    'secretary',
+    'school_nurse',
+    'bursar',
+    'parent',
+    'student',
+    'pta_executive',
+  ])
+    await get(role, 'academics/teachers', 403);
+  assert.equal(
+    (await get('teacher', 'academics/enrollment-classes')).classes.length,
+    0,
+  );
+  assert.deepEqual(
+    (
+      await get('teacher', 'academics/enrollment-classes?teaching=1')
+    ).classes.map((c) => c._id),
+    [a.id],
+  );
+  await get('teacher', roster(a), 403);
+  await get('teacher', roster(b) + '&teaching=1', 403);
+  const list = await get('teacher', roster(a) + '&teaching=1');
+  assert.equal(list.enrollments[0].studentId.userId.firstName, 'Demo');
+  assert.deepEqual(Object.keys(list.enrollments[0].studentId.userId).sort(), [
+    '_id',
+    'firstName',
+    'lastName',
+  ]);
+  for (const role of ['student', 'parent']) {
+    await get(role, 'finance/my-invoices');
+    await get(role, 'finance/invoices', 403);
+    await get(role, roster(a), 403);
+  }
+  for (const [role, question, href] of [
+    ['head_teacher', 'How do I view classes?', '/academic-setup#classes'],
+    [
+      'head_teacher',
+      'How do I change a class teacher?',
+      '/academic-setup#teachers',
+    ],
+    [
+      'secretary',
+      'How do I upload a student roster?',
+      '/staff/students?action=spreadsheet',
+    ],
+    [
+      'registrar',
+      'How do I link a parent to a student?',
+      '/registrar/guardians#guardian-import',
+    ],
+    ['bursar', 'How do I record a payment?', '/bursar/invoices'],
+    ['student', 'Where are my results?', '/student/records'],
+    ['teacher', 'How do I record grades?', '/staff/grades'],
+    [
+      'school_nurse',
+      'How do I record a clinic visit?',
+      '/staff/welfare/health',
+    ],
+    ['parent', 'How do I check school fees?', '/family/fees'],
+    ['pta_executive', 'How do I review assigned concerns?', '/support'],
+  ]) {
+    const chat = await api
+      .post('/api/help/chat')
+      .set('Authorization', tokens[role])
+      .send({ question, currentPath: '/staff' })
+      .expect(200);
+    assert.equal(
+      chat.body.sources[0].href,
+      href,
+      role + ' ' + JSON.stringify(chat.body),
+    );
+  }
+  for (const role of [
+    'head_teacher',
+    'secretary',
+    'bursar',
+    'teacher',
+    'parent',
+    'student',
+    'registrar',
+    'school_nurse',
+    'pta_executive',
+    'super_admin',
+    'admin',
+  ]) {
+    const guide = await api
+      .post('/api/help/chat')
+      .set('Authorization', tokens[role])
+      .send({ question: 'Where should I start?', currentPath: '/staff' })
+      .expect(200);
+    assert.equal(guide.body.kind, 'verified', role);
+    assert.ok(guide.body.sources.length);
+    if (!['super_admin', 'admin'].includes(role))
+      assert.ok(guide.body.sources.every((s) => !s.href.startsWith('/admin/')));
+  }
+  console.log(
+    'PASS portal access, class scope, restricted records and role-specific help',
+  );
+} finally {
+  await mongoose.connection.dropDatabase();
+  await mongoose.disconnect();
+}

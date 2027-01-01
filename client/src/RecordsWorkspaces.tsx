@@ -117,7 +117,7 @@ export function AssignmentsWorkspace({ isStudent }: { isStudent: boolean }) {
   const [message, setMessage] = useState('');
 
   useEffect(() => {
-    const requests = isStudent ? [recordsAssignments()] : [enrollmentClasses(), schoolSubjects()];
+    const requests = isStudent ? [recordsAssignments()] : [enrollmentClasses(true), schoolSubjects()];
     Promise.all(requests).then((results) => {
       if (isStudent) setAssignments((results[0] as Awaited<ReturnType<typeof recordsAssignments>>).assignments);
       else {
@@ -135,6 +135,12 @@ export function AssignmentsWorkspace({ isStudent }: { isStudent: boolean }) {
     if (isStudent || !classId) return;
     recordsAssignments(classId).then(({ assignments: nextAssignments }) => setAssignments(nextAssignments)).catch((loadError) => setError(messageText(loadError, 'Unable to load assignments')));
   }, [classId, isStudent]);
+
+  const assigned=classes.find(c=>c._id===classId)?.teachingSubjects;
+  const allowedSubjects=assigned?subjects.filter(s=>assigned.includes(s._id)):subjects;
+  useEffect(()=>{
+    if(assigned&&!assigned.includes(subjectId))setSubjectId(subjects.find(s=>assigned.includes(s._id))?._id??'');
+  },[assigned,subjectId,subjects]);
 
   async function createAssignment(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -163,7 +169,7 @@ export function AssignmentsWorkspace({ isStudent }: { isStudent: boolean }) {
     {error && <p className="records-message error" role="alert">{error}</p>}{message && <p className="records-message" role="status">{message}</p>}
     {!isStudent && <form className="records-form records-form-wide" onSubmit={createAssignment}>
       <ClassPicker classes={classes} value={classId} onChange={setClassId} />
-      <label>Subject<select required value={subjectId} onChange={(event) => setSubjectId(event.target.value)}><option value="">Select subject</option>{subjects.map((subject) => <option key={subject._id} value={subject._id}>{subject.name} · {subject.code}{classes.find(c => c._id === classId)?.plannedSubjects?.includes(subject._id) ? " · Planned" : ""}</option>)}</select></label>
+      <label>Subject<select required value={subjectId} onChange={(event) => setSubjectId(event.target.value)}><option value="">Select subject</option>{allowedSubjects.map((subject) => <option key={subject._id} value={subject._id}>{subject.name} · {subject.code}{classes.find(c => c._id === classId)?.plannedSubjects?.includes(subject._id) ? " · Planned" : ""}</option>)}</select></label>
       <label>Title<input value={title} onChange={(event) => setTitle(event.target.value)} required /></label>
       <label>Due date<input type="datetime-local" value={dueAt} onChange={(event) => setDueAt(event.target.value)} required /></label>
       <label className="records-wide">Instructions<textarea rows={4} value={description} onChange={(event) => setDescription(event.target.value)} required /></label>
@@ -198,7 +204,7 @@ export function GradesWorkspace() {
   const [message, setMessage] = useState('');
 
   useEffect(() => {
-    Promise.all([enrollmentClasses(), schoolSubjects()]).then(([classResult, subjectResult]) => {
+    Promise.all([enrollmentClasses(true), schoolSubjects()]).then(([classResult, subjectResult]) => {
       setClasses(classResult.classes); setClassId(classResult.classes[0]?._id ?? '');
       setSubjects(subjectResult.subjects); setSubjectId(subjectResult.subjects[0]?._id ?? '');
     }).catch((loadError) => setError(messageText(loadError, 'Unable to load grade workspace'))).finally(() => setLoading(false));
@@ -209,7 +215,7 @@ export function GradesWorkspace() {
     if (!selectedClass) return;
     Promise.all([
       recordsAssessments(classId),
-      classEnrollments(classId, selectedClass.schoolYearId._id),
+      classEnrollments(classId, selectedClass.schoolYearId._id,true),
       schoolTerms(selectedClass.schoolYearId._id),
       recordsGrades()
     ]).then(([assessmentResult, roster, termResult, gradeResult]) => {
@@ -222,6 +228,12 @@ export function GradesWorkspace() {
       setGrades(gradeResult.grades);
     }).catch((loadError) => setError(messageText(loadError, 'Unable to load class grades')));
   }, [classes, classId]);
+
+  const assigned=classes.find(c=>c._id===classId)?.teachingSubjects;
+  const allowedSubjects=assigned?subjects.filter(s=>assigned.includes(s._id)):subjects;
+  useEffect(()=>{
+    if(assigned&&!assigned.includes(subjectId))setSubjectId(subjects.find(s=>assigned.includes(s._id))?._id??'');
+  },[assigned,subjectId,subjects]);
 
   async function createAssessment(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -260,7 +272,7 @@ export function GradesWorkspace() {
         <h3 className="records-wide">Create assessment</h3>
         <label>Title<input value={title} onChange={(event) => setTitle(event.target.value)} required /></label>
         <label>Type<select value={type} onChange={(event) => setType(event.target.value as AssessmentRecord['type'])}><option value="test">Test</option><option value="exam">Exam</option><option value="project">Project</option><option value="assignment">Assignment</option></select></label>
-        <label>Subject<select required value={subjectId} onChange={(event) => setSubjectId(event.target.value)}><option value="">Select subject</option>{subjects.map((subject) => <option key={subject._id} value={subject._id}>{subject.name} · {subject.code}{classes.find(c => c._id === classId)?.plannedSubjects?.includes(subject._id) ? " · Planned" : ""}</option>)}</select></label>
+        <label>Subject<select required value={subjectId} onChange={(event) => setSubjectId(event.target.value)}><option value="">Select subject</option>{allowedSubjects.map((subject) => <option key={subject._id} value={subject._id}>{subject.name} · {subject.code}{classes.find(c => c._id === classId)?.plannedSubjects?.includes(subject._id) ? " · Planned" : ""}</option>)}</select></label>
         <label>Term<select required value={term} onChange={(event) => setTerm(event.target.value)}><option value="">Select term</option>{terms.map((item) => <option key={item._id} value={item.name}>{item.name}</option>)}</select></label>
         <label>Maximum score<input type="number" min="1" step="any" value={maxScore} onChange={(event) => setMaxScore(event.target.value)} required /></label>
         <label className="records-check"><input type="checkbox" checked={published} onChange={(event) => setPublished(event.target.checked)} /> Publish to students</label>

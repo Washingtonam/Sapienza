@@ -172,8 +172,11 @@ function AuthenticatedLayout({ user, schoolLogo }: { user: SessionUser; schoolLo
           : [['Dashboard', '/student'], ['Academic records', '/student/records'], ['Assignments', '/student/assignments'], ['CBT', '/student/cbt'], ['Fees', '/student/fees']];
   const registerLink = canEnrollStudents && !registrar && !admin ? [['Student register', '/staff/students']] : [];
   const admissionsLink = permissions.includes('admissions:manage') ? [['Admissions inquiries', admin ? '/admin/admissions' : '/staff/admissions']] : [];
-  const guardianLink = permissions.includes('guardians:manage') ? [['Guardian contacts', admin ? '/admin/guardians' : '/staff/guardians']] : [];
-  const navigationLinks = [...links,...(!user.officeMode&&(admin||roles.includes('head_teacher'))?[['Timetable reviews','/timetable-reviews']]:[]), ...(!user.officeMode?[['Notifications','/notifications']]:[]), ['School calendar','/calendar'], ...(!user.officeMode && roles.some(role=>['teacher','student','parent'].includes(role)) ? [['Weekly timetable','/timetable']] : []), ...registerLink, ...admissionsLink, ...guardianLink, ...(roles.includes('parent') || roles.some((role) => ['teacher', 'bursar', 'registrar', 'secretary', 'head_teacher', 'school_nurse', 'pta_executive'].includes(role)) ? [['Contact details', '/account/contact']] : []), ['Support desk', '/support'], ...(roles.includes('student') ? [['Student welfare', '/student/welfare']] : []), ...(permissions.includes('inventory:read') || permissions.includes('inventory:manage') ? [['Inventory', '/operations/inventory']] : []), ...(permissions.includes('maintenance:submit') || permissions.includes('maintenance:manage') ? [['Maintenance', '/operations/maintenance']] : []), ...(permissions.includes('staff:clock') ? [['My time clock', '/operations/time-clock']] : []), ...(permissions.includes('staff:attendance:read') ? [['Staff clock-in log', '/operations/staff-attendance']] : []), ...(canManageAcademics && !admin && !registrar ? [['Academic setup', '/academic-setup']] : []), ...(canManageSchoolContent ? [['Content & media', '/content-management']] : [])];
+  const guardianLink = permissions.includes('guardians:manage') ? [['Guardian contacts', admin ? '/admin/guardians' : registrar ? '/registrar/guardians' : '/staff/guardians']] : [];
+  const navigationLinks = [...links,
+    ...(!admin&&!registrar&&!bursar&&permissions.includes('welfare:health:read')?[['Health log','/staff/welfare/health']]:[]),
+    ...(!admin&&!registrar&&!bursar&&permissions.includes('welfare:conduct:read')?[['Conduct & commendations','/staff/welfare/conduct']]:[]),
+    ...(!user.officeMode&&(admin||roles.includes('head_teacher'))?[['Timetable reviews','/timetable-reviews']]:[]), ...(!user.officeMode?[['Notifications','/notifications']]:[]), ['School calendar','/calendar'], ...(!user.officeMode && roles.some(role=>['teacher','student','parent'].includes(role)) ? [['Weekly timetable','/timetable']] : []), ...registerLink, ...admissionsLink, ...guardianLink, ...(roles.includes('parent') || roles.some((role) => ['teacher', 'bursar', 'registrar', 'secretary', 'head_teacher', 'school_nurse', 'pta_executive'].includes(role)) ? [['Contact details', '/account/contact']] : []), ['Support desk', '/support'], ...(roles.includes('student') ? [['Student welfare', '/student/welfare']] : []), ...(permissions.includes('inventory:read') || permissions.includes('inventory:manage') ? [['Inventory', '/operations/inventory']] : []), ...(permissions.includes('maintenance:submit') || permissions.includes('maintenance:manage') ? [['Maintenance', '/operations/maintenance']] : []), ...(permissions.includes('staff:clock') ? [['My time clock', '/operations/time-clock']] : []), ...(permissions.includes('staff:attendance:read') ? [['Staff clock-in log', '/operations/staff-attendance']] : []), ...(canManageAcademics && !admin && !registrar ? [['Academic setup', '/academic-setup']] : []), ...(canManageSchoolContent ? [['Content & media', '/content-management']] : [])];
   if (user.mustChangePassword && !passwordChanged) return <PasswordChangeWorkspace onChanged={() => {
     if (admin && permissions.includes('users:manage') && !user.officeMode) {
       window.location.replace('/admin/setup');
@@ -342,7 +345,7 @@ function AuthenticatedLayout({ user, schoolLogo }: { user: SessionUser; schoolLo
         <Outlet />
       </fieldset>
     </section>
-    <HelpAssistant />
+    <HelpAssistant key={user.id+roles.join()} roles={roles} permissions={permissions}/>
   </main>;
 }
 
@@ -375,7 +378,7 @@ function DashboardPage({ kind, permissions = [] }: { kind: 'student' | 'staff' |
   const moduleSets: Record<typeof kind, DashboardModule[]> = {
     student: [['Academic records', '/student/records', 'REVIEW', 'See your grades and attendance.'], ['Student welfare', '/student/welfare', 'WELLBEING', 'Review your health updates and welfare records.'], ['Assignments', '/student/assignments', 'LEARNING', 'View work and submission status.'], ['CBT', '/student/cbt', 'ASSESSMENTS', 'Open tests and assessment history.'], ['Fees', '/student/fees', 'ACCOUNT', 'Review school fees and payments.'], ['Support desk', '/support', 'SCHOOL COMMUNITY', 'Send suggestions or raise a concern.']],
     staff: [['Attendance', '/staff/attendance', 'CLASSROOM', 'Open class registers and attendance.'], ['Assignments', '/staff/assignments', 'LEARNING', 'Manage learning tasks and submissions.'], ['Grades', '/staff/grades', 'RECORDS', 'Enter and review student grades.'], ['CBT', '/staff/cbt', 'ASSESSMENTS', 'Manage computer-based tests.']],
-    bursar: [['Fee structures', '/bursar/fees', 'FINANCE', 'Configure approved school fees.'], ['Invoices', '/bursar/invoices', 'ACCOUNTS', 'Create and review student invoices.'], ['Payments', '/bursar/payments', 'RECONCILIATION', 'Review receipts and payment status.'], ['Inventory', '/operations/inventory', 'ASSETS', 'Track school assets and supplies.'], ['Maintenance', '/operations/maintenance', 'FACILITIES', 'Submit and follow repair requests.']],
+    bursar: [['Finance overview','/bursar/overview','FINANCE','Track collections and outstanding balances.'], ['Fee structures', '/bursar/fees', 'FINANCE', 'Configure approved school fees.'], ['Invoices', '/bursar/invoices', 'ACCOUNTS', 'Create and review student invoices.'], ['Payments', '/bursar/payments', 'RECONCILIATION', 'Review receipts and payment status.'], ['Inventory', '/operations/inventory', 'ASSETS', 'Track school assets and supplies.'], ['Maintenance', '/operations/maintenance', 'FACILITIES', 'Submit and follow repair requests.']],
     registrar: [['Students', '/registrar/students', 'ENROLMENT', 'Maintain student records.'], ['Staff', '/registrar/staff', 'PEOPLE', 'Maintain staff profiles.'], ['Classes', '/registrar/classes', 'ACADEMICS', 'Review classes and assignments.'], ['Academic records', '/registrar/records', 'RECORDS', 'Manage school academic records.'], ['Maintenance', '/operations/maintenance', 'FACILITIES', 'Submit and follow repair requests.']],
   };
   const modules = kind === 'bursar'
@@ -386,6 +389,12 @@ function DashboardPage({ kind, permissions = [] }: { kind: 'student' | 'staff' |
         : permissions.includes('maintenance:submit') || permissions.includes('maintenance:manage'))
     : kind === 'staff'
     ? [
+      ...(permissions.includes('academics:manage') ? [
+        ['Academic setup','/academic-setup','ACADEMICS','Review sessions, subjects, teaching assignments and the weekly timetable.'] as DashboardModule,
+        ['Classes & arms','/academic-setup#classes','CLASSES','Open the school session and manage classes and arms.'] as DashboardModule] : []),
+      ...(permissions.includes('admissions:manage') ? [['Admissions inquiries','/staff/admissions','ADMISSIONS','Review applications and record follow-ups.'] as DashboardModule] : []),
+      ...(permissions.includes('guardians:manage') ? [['Guardian contacts','/staff/guardians','FAMILIES','Link parent accounts to students.'] as DashboardModule] : []),
+      ...(permissions.includes('records:read') ? [['Class Attendance','/staff/attendance-command','ATTENDANCE','Check progress and follow up on absences.'] as DashboardModule] : []),
       ...moduleSets.staff.filter(([, path]) => path === '/staff/attendance' || path === '/staff/assignments' || path === '/staff/grades' ? permissions.includes('records:read') : permissions.includes('cbt:read')),
       ...(permissions.includes('support:manage') || permissions.includes('support:assigned') ? [['Support desk', '/support', 'SCHOOL COMMUNITY', 'Review assigned concerns and follow-up actions.'] as DashboardModule] : []),
       ...(permissions.includes('inventory:read') || permissions.includes('inventory:manage') ? [['Inventory', '/operations/inventory', 'ASSETS', 'View equipment and stock records.'] as DashboardModule] : []),
@@ -614,6 +623,9 @@ export function App() {
     </Route>
     <Route element={<ProtectedRoute user={user} roles={['registrar']} schoolLogo={schoolLogo} authReady={authReady} />}>
       <Route path="/registrar" element={<DashboardPage kind="registrar" permissions={permissionNames(user)} />} />
+      <Route element={<PermissionGate user={user} permission="guardians:manage" />}>
+        <Route path="/registrar/guardians" element={<GuardianContactsWorkspace user={{ ...user!, roles: activeRoles(user) }} />} />
+      </Route>
       <Route path="/registrar/students" element={<StudentEnrollmentPage />} />
       <Route path="/registrar/staff" element={<RegistrarStaffPage />} />
       <Route path="/registrar/classes" element={<AcademicSetupPage />} />

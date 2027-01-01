@@ -10,7 +10,7 @@ export function AcademicReadiness({ year }: { year: SchoolYear }) {
   const [refresh, reload] = useState(0);
   const [section, filter] = useState('');
   const [term, choose] = useState('');
-  const registrar = useLocation().pathname.startsWith('/registrar');
+  const path = useLocation().pathname;
   useEffect(() => {
     let active = true;
     fail(false);
@@ -206,7 +206,7 @@ export function AcademicReadiness({ year }: { year: SchoolYear }) {
           <p key={g.id}>
             <Link
               to={
-                (registrar ? '/registrar' : '/admin') +
+                (path.startsWith('/registrar') ? '/registrar' : path.startsWith('/admin/') ? '/admin' : '/staff') +
                 '/students?review=' +
                 g.id +
                 '&destination=' +

@@ -18,7 +18,22 @@ function messageOf(error: unknown) {
   return error instanceof Error ? error.message : 'The help assistant is unavailable. Please try again.';
 }
 
-export function HelpAssistant() {
+export function HelpAssistant({roles,permissions}:{roles:string[];permissions:string[]}) {
+  const history = useRef<HTMLDivElement>(null);
+  const prompts=[
+    'Where should I start?',
+    ...(permissions.includes('academics:manage')?['How do I view classes?','How do I change a class teacher?','How do I plan the weekly timetable?']:[]),
+    ...(permissions.includes('admissions:manage')?['How do I review admissions?']:[]),
+    ...(permissions.includes('guardians:manage')?['How do I link a parent to a student?']:[]),
+    ...(permissions.includes('academics:enroll')?['How do I upload a student roster?']:[]),
+    ...(permissions.includes('finance:manage')?['How do I plan fees?','How do I record a payment?']:[]),
+    ...(roles.includes('teacher')?['How do I take attendance?','How do I record grades?']:[]),
+    ...(roles.includes('school_nurse')?['How do I record a clinic visit?']:[]),
+    ...(roles.includes('student')?['How do I submit an assignment?','Where are my results?']:[]),
+    ...(roles.includes('parent')?['Where are my linked children?']:[]),
+    ...(roles.some(r=>['student','parent'].includes(r))?['How do I check school fees?']:[]),
+    ...(roles.includes('pta_executive')?['How do I review assigned concerns?']:[])
+  ].slice(0,5);
   const location = useLocation();
   const navigate = useNavigate();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -39,6 +54,10 @@ export function HelpAssistant() {
     return () => document.removeEventListener('keydown', closeOnEscape);
   }, [open]);
 
+  useEffect(()=>{
+    const box=history.current;
+    if(box&&messages.length)box.lastElementChild?.scrollIntoView({block:'nearest'});
+  },[messages,open,loading]);
   async function ask(value: string, retry = false) {
     const trimmed = value.trim();
     if (!trimmed || loading) return;
@@ -87,8 +106,9 @@ export function HelpAssistant() {
         <div><small>PLATFORM GUIDE</small><h2 id="help-assistant-title">How can I help?</h2></div>
         <button type="button" aria-label="Close help assistant" onClick={() => setOpen(false)}>×</button>
       </header>
-      <div className="help-assistant-messages" aria-live="polite" aria-relevant="additions">
+      <div ref={history} className="help-assistant-messages" aria-live="polite" aria-relevant="additions">
         {!messages.length && <p className="help-assistant-welcome">Ask how to do something in your portal. I’ll use verified help for your role and the page you’re viewing.</p>}
+        {!messages.length&&<div className="help-starters">{prompts.map(q=><button key={q} type="button" disabled={loading} onClick={()=>void ask(q)}>{q}</button>)}</div>}
         {messages.map((message, index) => <article className={`help-assistant-message help-assistant-${message.role}`} key={`${message.role}-${index}`}>
           {message.role === 'assistant' && message.kind && <small className="help-assistant-kind">
             {message.kind === 'verified'
@@ -130,7 +150,7 @@ export function HelpAssistant() {
         />
         <button type="submit" disabled={loading || question.trim().length < 2}>{loading ? '…' : 'Send'}</button>
       </form>
-      <p className="help-assistant-support">Need more help? <Link to="/support" onClick={() => setOpen(false)}>Contact Support</Link></p>
+      <p className="help-assistant-support">{messages.length>0&&<button type="button" disabled={loading} onClick={()=>{setMessages([]);setError('');setRetryQuestion('');}}>Start again</button>} <Link to="/support" onClick={() => setOpen(false)}>Contact Support</Link></p>
     </section>}
     <button className="help-assistant-toggle" type="button" aria-expanded={open} aria-controls="help-assistant-panel" onClick={() => setOpen((current) => !current)}>
       <span aria-hidden="true">?</span> Help

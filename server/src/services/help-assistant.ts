@@ -1,3 +1,4 @@
+import { guides, firstTasks } from './role-guides.js';
 import { isSafeGeneralHelpQuestion, resolveHelpArticleWithAI } from './help-ai.js';
 import { answerSchoolDataQuestion, isSchoolDataQuestion } from './help-data.js';
 
@@ -53,7 +54,7 @@ export const helpArticles: HelpArticle[] = [
       'create student account',
       'add student to class'
     ],
-    roles: ['teacher', 'secretary', 'registrar', 'admin', 'super_admin'],
+    roles: ['teacher', 'head_teacher', 'secretary', 'registrar', 'admin', 'super_admin'],
     permissions: ['academics:enroll'],
     prerequisites: [
       'Your account needs student-enrollment access, and a class/session and term must be available.',
@@ -68,6 +69,7 @@ export const helpArticles: HelpArticle[] = [
       'Select Register student and wait for the confirmation. Any login credentials shown are sensitive; share them securely.'
     ],
     hrefByRole: {
+      head_teacher: '/staff/students',
       teacher: '/staff/students',
       secretary: '/staff/students',
       registrar: '/registrar/students',
@@ -117,7 +119,7 @@ export const helpArticles: HelpArticle[] = [
     title: 'Importing a student roster',
     summary: 'Register students using the spreadsheet import in your student register.',
     keywords: ['student roster', 'student roster import', 'import students', 'upload student roster', 'upload student spreadsheet', 'student csv', 'register students from spreadsheet'],
-    roles: ['teacher', 'secretary', 'registrar', 'admin', 'super_admin'],
+    roles: ['teacher', 'head_teacher', 'secretary', 'registrar', 'admin', 'super_admin'],
     permissions: ['academics:enroll'],
     prerequisites: ['Choose a class and term in the student register before importing.'],
     steps: [
@@ -128,6 +130,7 @@ export const helpArticles: HelpArticle[] = [
       'Review the import preview, correct any rows that need attention, then select Import for the valid rows.'
     ],
     hrefByRole: {
+      head_teacher: '/staff/students?action=spreadsheet',
       teacher: '/staff/students?action=spreadsheet',
       secretary: '/staff/students?action=spreadsheet',
       registrar: '/registrar/students?action=spreadsheet',
@@ -174,7 +177,7 @@ export const helpArticles: HelpArticle[] = [
     title: 'Linking a parent account to a student',
     summary: 'Guardian contacts lets authorized staff maintain parent-to-student links.',
     keywords: ['link guardian', 'link parent', 'link parent to student', 'guardian contacts', 'guardian link csv', 'import family links'],
-    roles: ['secretary', 'admin', 'super_admin'],
+    roles: ['secretary','registrar','admin','super_admin'],
     permissions: ['guardians:manage'],
     prerequisites: ['The student and an active parent account must already exist.'],
     steps: [
@@ -185,6 +188,7 @@ export const helpArticles: HelpArticle[] = [
       'Select Create valid links. Existing links and invalid rows are skipped.'
     ],
     hrefByRole: {
+      registrar:'/registrar/guardians#guardian-import',
       secretary: '/staff/guardians#guardian-import',
       admin: '/admin/guardians#guardian-import',
       super_admin: '/admin/guardians#guardian-import'
@@ -210,7 +214,7 @@ export const helpArticles: HelpArticle[] = [
     id: 'submit-assignment',
     title: 'Submitting an assignment',
     summary: 'Students can review published work and submit an answer from their Assignments page.',
-    keywords: ['submit assignment', 'student homework', 'answer assignment', 'turn in assignment'],
+    keywords: ['my assignments','view assignments','submit assignment', 'student homework', 'answer assignment', 'turn in assignment'],
     roles: ['student'],
     permissions: ['records:read', 'records:submit'],
     prerequisites: ['The assignment must be published for your class.'],
@@ -243,17 +247,17 @@ export const helpArticles: HelpArticle[] = [
     title: 'Setting up school years, terms, and classes',
     summary: 'Academic setup organizes school years, terms, classes, and teaching assignments.',
     keywords: ['academic setup', 'add school year', 'add academic year', 'create school year', 'create term', 'add term', 'add class', 'class setup', 'assign class subject', 'assign subject'],
-    roles: ['registrar', 'admin', 'super_admin'],
+    roles: ['head_teacher','registrar', 'admin', 'super_admin'],
     permissions: ['academics:manage'],
     prerequisites: ['Create or select a school year before adding its terms or classes.'],
     steps: [
       'Open Academic setup from your portal navigation.',
-      'Use Add a session to enter the school-year name and start and end dates, then select Add school year.',
-      'Select the school year, then use Add a term to choose the term name and dates.',
-      'Use Add a class to enter the class name and level; assign a class teacher if one is available.',
-      'Use Assign class subjects to choose the teacher, class, and subject, then select Assign subject.'
+      'Choose the active or planned session. Use New session only when you need to create another session.',
+      'Check Session & terms, Classes & arms and Subject plans.',
+      'Assign class and subject teachers, then review the Weekly timetable.'
     ],
     hrefByRole: {
+      head_teacher:'/academic-setup',
       registrar: '/registrar/classes',
       admin: '/admin/academics',
       super_admin: '/admin/academics'
@@ -320,7 +324,8 @@ export const helpArticles: HelpArticle[] = [
       admin: '/operations/time-clock',
       super_admin: '/operations/time-clock'
     }
-  }
+  },
+  ...guides
 ];
 
 const stopWords = new Set(['a', 'an', 'and', 'can', 'do', 'for', 'how', 'i', 'in', 'is', 'it', 'me', 'my', 'of', 'the', 'to', 'what', 'where', 'with']);
@@ -424,7 +429,7 @@ export function bestHelpArticle(question: string, articles: HelpArticle[], curre
   const queryWords = words(question);
   if (queryWords.some((word) => word === 'transcript' || word === 'transcripts')) return undefined;
 
-  const importIntent = /\b(?:spreadsheet|csv|excel|template|upload|import|bulk|roster)\b/i.test(question);
+  const importIntent = /\b(?:students?|pupils?|learners?)\b/i.test(question) && /\b(?:spreadsheet|csv|excel|template|upload|import|bulk|roster)\b/i.test(question);
   const ranked = articles.map((article) => ({
     article,
     score: Math.max(0, ...article.keywords.map((keyword) => keywordScore(question, keyword)))
@@ -434,6 +439,7 @@ export function bestHelpArticle(question: string, articles: HelpArticle[], curre
   if (!best || best.score < 3) return undefined;
   const tied = ranked.filter((candidate) => candidate.score === best.score);
   if (tied.length === 1) return best.article;
+  if(tied.some(c=>c.article.id==='classes')&&tied.some(c=>c.article.id==='register'))return tied.find(c=>c.article.id==='classes')?.article;
   return tied.find((candidate) => candidate.article.title === currentPage)?.article;
 }
 
@@ -462,6 +468,17 @@ export async function answerHelpQuestion(input: {
 }): Promise<HelpChatAnswer> {
   const currentPage = accessibleHelpPage(input.currentPath, input.roleNames, input.permissions);
   const articles = availableHelpArticles(input.roleNames, input.permissions);
+  const q=input.question.toLowerCase().replace(/[’']/g,'').trim();
+  const start=/^(?:i am (?:the |a )?head(?:mistress| ?teacher)[, .]+)?(?:hello|hi|help|what can i do|what should i do|where (?:do|should) i (?:start|begin)|how do i get started|what can you do|im (?:lost|new)|i am (?:lost|new)|i dont know (?:where to start|what to do)|what is my role|what are my duties|what can i do here|how do i use this page|i need help|guide me|what do i do|what is my job)\b/.test(q);
+  const blocked=/\b(?:access denied|permission denied|insufficient permissions?|necessary permissions?|(?:dont|do not) have (?:the )?(?:access|permission)|not authori[sz]ed|unable to access|cannot access|cant access|cant see|cannot see|no access|no permission)\b/.test(q);
+  if((start||blocked)&&!isSchoolDataQuestion(q.replace(/^why /,''))){
+    const ids=input.roleNames.flatMap(r=>firstTasks[r==='super_admin'?'admin':r]??[]);
+    const focus=bestHelpArticle(q,articles,currentPage)??articles.find(a=>a.title===currentPage);
+    const sources=[...new Set([focus,...ids.map(id=>articles.find(a=>a.id===id))])].flatMap(a=>a?helpSourceFor(a,input.roleNames)??[]:[]).slice(0,5);
+    if(!sources.length)return {kind:'support',answer:unsupportedHelpAnswer,sources:[supportSource]};
+    const opening=blocked?'Check that you signed in to the right school and office. If a class is missing, check the session and ask the head teacher or registrar to verify your assignment. For a permission error, ask the school administrator to check your role.':focus?focus.summary:'Here are useful starting points for your role. Choose a task below to open it.';
+    return {kind:'verified',answer:[opening,...sources.map((s,i)=>String(i+1)+'. '+s.title+' — '+(articles.find(a=>a.title===s.title)?.steps[0]??''))].join('\n'),sources};
+  }
   const dataAnswer = await answerSchoolDataQuestion({
     question: input.question,
     roleNames: input.roleNames,
@@ -469,7 +486,7 @@ export async function answerHelpQuestion(input: {
     userId: input.userId
   });
   if (dataAnswer) return { answer: dataAnswer.answer, sources: [dataAnswer.source], kind: 'data' };
-  if (isSchoolDataQuestion(input.question)) {
+  if (isSchoolDataQuestion(input.question) && !/^(?:how (?:do|can) i|where (?:do|can) i) (?:find|open|view|check|see) (?:my |the )?(?:school fees|fee balance|classes|student register|grades|report cards?|timetable|assignments)\??$/.test(q)) {
     return { answer: unsupportedHelpAnswer, sources: [supportSource], kind: 'support' };
   }
 
@@ -501,7 +518,7 @@ export async function answerHelpQuestion(input: {
     : article.summary;
   const answer = [
     opening,
-    `Prerequisites: ${article.prerequisites.join(' ')}`,
+    ...article.prerequisites,
     ...article.steps.map((step, index) => `${index + 1}. ${step}`)
   ].join('\n');
 

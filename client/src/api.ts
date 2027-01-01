@@ -318,7 +318,7 @@ export type MyWelfareRecords = {
   healthRecords: Array<Pick<StudentHealthRecord, '_id' | 'studentId' | 'visitedAt' | 'visitReason' | 'medication' | 'allergyNote' | 'guardianSummary'>>;
   conductRecords: Array<Pick<StudentConductRecord, '_id' | 'studentId' | 'recordType' | 'category' | 'occurredAt' | 'guardianSummary'>>;
 };
-export type EnrollmentClass = { _id: string; name: string; level: string; section?: string; arm?: string; plannedSubjects?: string[]; schoolYearId: { _id: string; name: string; startsAt: string; endsAt: string; status: SchoolYear['status'] } };
+export type EnrollmentClass = { teachingSubjects?:string[]; _id: string; name: string; level: string; section?: string; arm?: string; plannedSubjects?: string[]; schoolYearId: { _id: string; name: string; startsAt: string; endsAt: string; status: SchoolYear['status'] } };
 export type ClassEnrollment = { _id: string; additionalTerms?:string[]; studentId: { classId?:string; enrollmentStatus?:string; _id: string; admissionNumber: string; userId: { firstName: string; middleName?: string; lastName: string; loginCode: string } }; termId: string };
 export type FinanceClass = { _id: string; name: string; level: string; section?: string; arm?: string; schoolYearId: { _id: string; name: string; status: SchoolYear['status'] } };
 export type FinanceStudent = { _id: string; admissionNumber: string; userId: { firstName: string; lastName: string }; classId?: { _id: string; name: string; level: string } };
@@ -616,12 +616,13 @@ export function register(firstName: string, lastName: string, email: string, pas
   });
 }
 
-export function enrollmentClasses() {
-  return request<{ classes: EnrollmentClass[] }>('/academics/enrollment-classes');
+export function enrollmentClasses(teaching=false) {
+  return request<{ classes: EnrollmentClass[] }>('/academics/enrollment-classes'+(teaching?'?teaching=1':''));
 }
 
-export function classEnrollments(classId: string, schoolYearId: string) {
+export function classEnrollments(classId: string, schoolYearId: string,teaching=false) {
   const query = new URLSearchParams({ classId, schoolYearId });
+  if(teaching)query.set('teaching','1');
   return request<{ enrollments: ClassEnrollment[] }>(`/academics/enrollments?${query}`);
 }
 

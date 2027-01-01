@@ -690,6 +690,14 @@ router.get('/enrollment-classes', requirePermission('academics:enroll'), async (
       response.json({ classes: await SchoolClass.find().populate('schoolYearId', 'name status startsAt endsAt').sort({ schoolYearId: -1, level: 1, name: 1 }).lean() });
       return;
     }
+    if (request.query.teaching === '1' && await isTeacherScoped(request.user!.roleIds)) {
+      const scope = await getTeacherScope(request.user!.id);
+      const assignments = scope.assignments;
+      const classes = await SchoolClass.find({ _id: { $in: assignments.map(a=>a.classId) } })
+        .select('name level arm section schoolYearId').populate('schoolYearId','name status startsAt endsAt').sort({level:1,name:1}).lean();
+      response.json({ classes: classes.map(c=>({...c,teachingSubjects:assignments.filter(a=>a.classId===String(c._id)).map(a=>a.subjectId)})) });
+      return;
+    }
     const staff = await Staff.findOne({ userId: request.user!.id, employmentStatus: 'active' }).select('_id');
     const classes = staff ? await SchoolClass.find({ classTeacherId: staff._id }).populate('schoolYearId', 'name status startsAt endsAt').sort({ schoolYearId: -1, level: 1, name: 1 }).lean() : [];
     response.json({ classes });
@@ -704,6 +712,16 @@ router.get('/enrollments', requirePermission('academics:enroll'), async (request
     if (!schoolClass) { response.status(404).json({ error: 'Class not found for that school year' }); return; }
     const canManageAll = await canManageAllEnrollments(request.user!.roleIds);
     if (!canManageAll) {
+      // Subject teachers need names for grading, never login codes or register management.
+      if (request.query.teaching === '1' && await isTeacherScoped(request.user!.roleIds)) {
+        const scope = await getTeacherScope(request.user!.id);
+        if (!scope.assignments.some(a=>a.classId===classId)) {
+          response.status(403).json({error:'Only assigned teaching classes are available.'}); return;
+        }
+        const roster=await StudentEnrollment.find({classId,schoolYearId}).select('studentId')
+          .populate<{studentId:{userId:unknown}|null}>({path:'studentId',select:'admissionNumber userId',populate:{path:'userId',select:'firstName middleName lastName'}}).lean();
+        response.json({enrollments:roster.filter(e=>e.studentId?.userId)});return;
+      }
       const staff = await Staff.findOne({ userId: request.user!.id, employmentStatus: 'active' }).select('_id');
       if (!staff || String(schoolClass.classTeacherId) !== String(staff._id)) { response.status(403).json({ error: 'You can only access your assigned class register' }); return; }
     }

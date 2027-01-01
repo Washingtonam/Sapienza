@@ -31,3 +31,7 @@
 .help-assistant-support a{color:#14532d;font-weight:650}
 .help-assistant-sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 @media(max-width:480px){.help-assistant{right:12px;bottom:12px}.help-assistant-panel{right:-2px;bottom:58px;height:min(570px,calc(100dvh - 88px))}}
+.help-starters{display:grid;gap:8px}
+.help-starters button,.help-assistant-support button{font:inherit;color:#155742;border:1px solid #bcdbce;background:#f1faf6;border-radius:10px;padding:10px 12px;text-align:left;cursor:pointer}
+.help-starters button:hover,.help-starters button:focus-visible{background:#d9f2e6}
+.help-assistant-support button{padding:5px 10px;margin-right:8px}
