@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   cbtExamResults,
   createRecordAssessment,
@@ -104,9 +104,33 @@ export function CbtMarks({
     ]
       .filter(Boolean)
       .join(' ');
+  const [threshold, setThreshold] = useState(50);
+  const [questionLimit, setQuestionLimit] = useState(5);
+  const scored = rows.filter(
+    (r) => r.status === 'submitted' && typeof r.percentage === 'number',
+  );
+  const scores = scored.map((r) => r.percentage!).sort((a, b) => a - b);
+  const selectedQuestion = sheet?.insights?.questions.find(
+    (q) => 'missed:' + q.id === filter,
+  );
+  const missed = new Set(selectedQuestion?.missed);
+  const followUp = useRef<HTMLDivElement>(null);
+  const below = scored.filter((r) => r.percentage! < threshold).length;
+  function focusRows(value: string) {
+    if (value) requestAnimationFrame(() => followUp.current?.scrollIntoView({block:'center'}));
+    search('');
+    select(value);
+    show(25);
+  }
   const visible = rows.filter(
     (r) =>
-      (!filter || filter === r.status) &&
+      (!filter ||
+        filter === r.status ||
+        missed.has(r._id) ||
+        (filter === 'support' &&
+          r.status === 'submitted' &&
+          r.percentage != null &&
+          r.percentage < threshold)) &&
       name(r).toLowerCase().includes(query.trim().toLowerCase()),
   );
   const assessment = sheet ? sheet.assessment : exam.assessment;
@@ -206,6 +230,152 @@ export function CbtMarks({
               weighting when generated. Published reports stay unchanged.
             </p>
           )}
+          {sheet?.insights && (
+            <div className="cbt-insights">
+              <div className="cbt-actions">
+                <strong>{schoolClass?.name} · Exam performance</strong>
+                <span>{scored.length} scored</span>
+              </div>
+              {!scored.length ? (
+                <p>
+                  Performance will appear after the first marked submission.
+                </p>
+              ) : (
+                <>
+                  <div className="cbt-stats">
+                    <div>
+                      Class average
+                      <b>
+                        {(
+                          scores.reduce((a, b) => a + b, 0) / scores.length
+                        ).toFixed(1)}
+                        %
+                      </b>
+                    </div>
+                    <div>
+                      Median
+                      <b>
+                        {(
+                          (scores[Math.floor((scores.length - 1) / 2)] +
+                            scores[Math.floor(scores.length / 2)]) /
+                          2
+                        ).toFixed(1)}
+                        %
+                      </b>
+                    </div>
+                    <div>
+                      Score range
+                      <b>
+                        {scores[0]}–{scores[scores.length - 1]}%
+                      </b>
+                    </div>
+                  </div>
+                  <div className="cbt-actions">
+                    <label>
+                      Follow up below{' '}
+                      <select
+                        aria-label="Follow-up threshold"
+                        value={threshold}
+                        onChange={(e) => setThreshold(+e.target.value)}
+                      >
+                        {[30, 40, 50, 60, 70, 80, 90].map((n) => (
+                          <option value={n} key={n}>
+                            {n}%
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <button
+                      aria-pressed={filter === 'support'}
+                      onClick={() => focusRows('support')}
+                    >
+                      View {below} {below===1?'student':'students'}
+                    </button>
+                  </div>
+                  <small>
+                    This filter does not change grades. Only submitted scores
+                    are included.
+                  </small>
+                  <details>
+                    <summary>Questions to revisit · hardest first</summary>
+                    <p>
+                      Select a question to see students who missed it, including
+                      blank answers.
+                    </p>
+                    {sheet.insights.questions
+                      .slice(0, questionLimit)
+                      .map((q) => (
+                        <button
+                          type="button"
+                          key={q.id}
+                          className="cbt-question-stat"
+                          disabled={!q.missed.length}
+                          aria-pressed={selectedQuestion?.id === q.id}
+                          onClick={() => focusRows('missed:' + q.id)}
+                        >
+                          <strong>
+                            Q{q.order} · {q.text}
+                          </strong>
+                          <progress
+                            max={q.correct + q.missed.length || 1}
+                            value={q.correct}
+                            aria-label="Correct answers"
+                          />
+                          <span>
+                            {q.correct} correct · {q.missed.length - q.blank}{' '}
+                            incorrect · {q.blank} blank
+                          </span>
+                        </button>
+                      ))}
+                    {sheet.insights.questions.length > questionLimit && (
+                      <button
+                        className="save-content"
+                        onClick={() => setQuestionLimit(questionLimit + 10)}
+                      >
+                        More questions
+                      </button>
+                    )}
+                  </details>
+                </>
+              )}
+              {assessment && sheet.insights.subjects.length > 0 && (
+                <details>
+                  <summary>Subject averages · {assessment.term}</summary>
+                  <p>
+                    Each marked submission counts equally across linked CBTs for
+                    this class and term, before report weighting. Only subjects
+                    you manage appear.
+                  </p>
+                  {sheet.insights.subjects.map((s, i) => (
+                    <div className="cbt-subject-stat" key={i}>
+                      <strong>
+                        {s.name} · {s.average.toFixed(1)}%
+                      </strong>
+                      <progress
+                        max={100}
+                        value={s.average}
+                        aria-label={s.name}
+                      />
+                      <small>
+                        {s.count} {s.count===1?'submission':'submissions'} across {s.exams} {s.exams===1?'CBT':'CBTs'}
+                      </small>
+                    </div>
+                  ))}
+                </details>
+              )}
+            </div>
+          )}
+          {(filter === 'support' || selectedQuestion) && (
+            <div ref={followUp} className="cbt-actions" role="status">
+              <strong>
+                {selectedQuestion
+                  ? 'Missed Q' + selectedQuestion.order
+                  : 'Below ' + threshold + '%'}{' '}
+                · {visible.length} {visible.length===1?'match':'matches'}
+              </strong>
+              <button onClick={() => focusRows('')}>Show all students</button>
+            </div>
+          )}
           <div className="cbt-actions">
             <strong>
               {rows.filter((r) => r.status === 'submitted').length} of{' '}
@@ -227,6 +397,10 @@ export function CbtMarks({
               onChange={(e) => select(e.target.value)}
             >
               <option value="">All students</option>
+              <option value="support">Below {threshold}%</option>
+              {selectedQuestion && (
+                <option value={filter}>Missed Q{selectedQuestion.order}</option>
+              )}
               {Object.entries(labels).map(([key, value]) => (
                 <option key={key} value={key}>
                   {value}

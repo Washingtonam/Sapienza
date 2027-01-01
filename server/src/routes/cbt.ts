@@ -1,3 +1,4 @@
+import { questionStats, subjectAverages } from '../services/cbt-insights.js';
 import { finishSavedAttempts, scaleCbtScore } from '../services/cbt-marks.js';
 import bank from './question-bank.js';
 import {Assessment} from '../models/Assessment.js';
@@ -236,13 +237,13 @@ router.get('/exams/:examId/results', requirePermission('cbt:manage'), async (req
   try {
     const exam = await CbtExam.findById(request.params.examId).select('classId subjectId durationMinutes endsAt').lean();
     if (!exam) { response.status(404).json({error:'Exam not found'}); return; }
-    if (!await hasSchoolwideRecordAccess(request.user!.roleIds) &&
-        !isAssignedSubject(await getTeacherScope(request.user!.id),String(exam.classId),String(exam.subjectId))) {
+    const scope = await hasSchoolwideRecordAccess(request.user!.roleIds) ? null : await getTeacherScope(request.user!.id);
+    if (scope && !isAssignedSubject(scope,String(exam.classId),String(exam.subjectId))) {
       response.status(403).json({error:'You are not assigned to this class and subject.'}); return;
     }
     await finishSavedAttempts({examId:exam._id});
     const [attempts,link] = await Promise.all([
-      CbtAttempt.find({examId:exam._id}).select('studentId status startedAt score maxScore percentage grade').lean(),
+      CbtAttempt.find({examId:exam._id}).select('studentId status startedAt score maxScore percentage grade answers.questionId answers.answer answers.isCorrect').lean(),
       Assessment.findOne({cbtExamId:exam._id}).select('cbtExamId maxScore term type title').lean()
     ]);
     const students = await Student.find({$or:[
@@ -261,7 +262,11 @@ router.get('/exams/:examId/results', requirePermission('cbt:manage'), async (req
       } : {};
       return {_id:a?._id??student._id,studentId:student,status,...marks};
     });
-    response.json({results,assessment:link});
+    const [questions,subjects] = await Promise.all([
+      questionStats(exam._id,attempts),
+      link ? subjectAverages(exam.classId,link.term,scope) : []
+    ]);
+    response.json({results,assessment:link,insights:{questions,subjects}});
   } catch (error) { next(error); }
 });
 

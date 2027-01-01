@@ -730,6 +730,27 @@ try {
   assert.equal(recovered.score,1);
   await saveDraft(again.session,3,'7').expect(409);
   console.log('PASS CBT recovery, private drafts, stale sessions and deadline protection');
+  const otherSubject = await m('Subject').create({name:'Music theory',code:'MTHY'});
+  const otherExam = await m('CbtExam').create({
+    title:'Music',classId:a.id,subjectId:otherSubject.id,durationMinutes:30,
+    startsAt:new Date(),endsAt:new Date(Date.now()+3600000),status:'open',published:true
+  });
+  await m('Assessment').create({...payload,subjectId:otherSubject.id,cbtExamId:otherExam.id,title:'Music'});
+  await m('CbtAttempt').create({studentId:student.id,examId:otherExam.id,startedAt:new Date(),status:'submitted',score:7,maxScore:10,percentage:70});
+  for(const [i,status] of ['submitted','in_progress','expired'].entries()){
+    const extra=await m('Student').create({userId:new mongoose.Types.ObjectId(),admissionNumber:'IT'+i,admissionDate:new Date(),classId:a.id});
+    await m('CbtAttempt').create({studentId:extra.id,examId:exam.id,status,startedAt:new Date(),score:0,maxScore:1,percentage:0,answers:[{questionId:q.id,answer:'',isCorrect:false}]});
+  }
+  const insights=(await get('teacher',resultsPath)).insights;
+  assert.deepEqual(insights.subjects,[{name:'Mathematics',average:50,count:2,exams:1}]);
+  assert.equal(insights.questions[0].correct,1);
+  assert.equal(insights.questions[0].missed.length,1);
+  assert.equal(insights.questions[0].blank,1);
+  assert.equal(insights.questions[0].correctAnswer,undefined);
+  assert.equal((await get('admin',resultsPath)).insights.subjects.length,2);
+  await get('teacher','cbt/exams/'+otherExam.id+'/results',403);
+  assert.deepEqual(practice.insights.subjects,[]);
+  console.log('PASS CBT question analysis, subject scope and incomplete attempt exclusions');
   console.log('PASS CBT scheduling and attempt locks');
   console.log(
     'PASS portal access, class scope, restricted records and role-specific help',

@@ -1237,7 +1237,10 @@ export function myCbtResults() {
 }
 
 export function cbtExamResults(examId: string) {
-  return request<{ assessment?: CbtExamRecord['assessment'] | null; results: Array<{
+  return request<{ insights?:{
+    subjects:Array<{name:string;average:number;count:number;exams:number}>;
+    questions:Array<{id:string;text:string;order:number;correct:number;blank:number;missed:string[]}>;
+  }; assessment?: CbtExamRecord['assessment'] | null; results: Array<{
     _id:string; studentId:{admissionNumber:string; userId?:{firstName:string;lastName:string}};
     score?:number;maxScore?:number;percentage?:number;grade?:string;transferred?:number;
     status:'submitted'|'expired'|'in_progress'|'not_started'

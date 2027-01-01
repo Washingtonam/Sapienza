@@ -67,3 +67,59 @@
   border-radius: 12px;
   z-index: 2;
 }
+.cbt-insights {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.cbt-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr));
+  gap: 10px;
+}
+.cbt-stats div {
+  background: #edf7f5;
+  border-radius: 12px;
+  padding: 14px;
+  color: #285950;
+}
+.cbt-stats b {
+  display: block;
+  font-size: 1.35rem;
+  line-height: 1.4;
+}
+.cbt-insights summary {
+  cursor: pointer;
+  font-weight: 650;
+  padding: 10px 0;
+  border-top: 1px solid #dce7e4;
+}
+.cbt-question-stat,
+.cbt-subject-stat {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  text-align: left;
+  background: white;
+  color: inherit;
+  border: 1px solid #dce7e4;
+  border-radius: 12px;
+  margin-top: 10px;
+  padding: 12px;
+  font: inherit;
+  overflow-wrap: anywhere;
+}
+.cbt-question-stat:enabled {
+  cursor: pointer;
+}
+.cbt-question-stat:enabled:hover,
+.cbt-question-stat[aria-pressed='true'] {
+  background: #edf7f5;
+  border-color: #105b50;
+}
+.cbt-insights progress {
+  width: 100%;
+  min-width: 0;
+  height: 10px;
+  accent-color: #15705d;
+}
