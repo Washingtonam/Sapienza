@@ -1,3 +1,4 @@
+import { finishSavedAttempts } from '../services/cbt-marks.js';
 import inbox from './inbox.js';
 import { schoolInsights } from '../services/school-insights.js';
 import { Router } from 'express';
@@ -155,6 +156,7 @@ router.get('/dashboard', requirePermission('reports:read'), async (_request, res
     const approvedInvoiceFilter = {
       $or: [{ approvalStatus: 'approved' }, { approvalStatus: { $exists: false } }]
     };
+    await finishSavedAttempts({});
     const [students, attendance, invoices, payments, attempts, openSupportTickets, openMaintenanceRequests, clockedInStaff, newAdmissionsInquiries] = await Promise.all([
       Student.countDocuments({ enrollmentStatus: 'active' }),
       AttendanceRecord.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
@@ -217,6 +219,7 @@ router.get('/exports/invoices.csv', requirePermission('reports:read'), async (_r
 
 router.get('/exports/cbt-results.csv', requirePermission('reports:read'), async (_request, response, next) => {
   try {
+    await finishSavedAttempts({});
     const attempts = await CbtAttempt.find({ status: { $in: ['submitted', 'expired'] } }).lean();
     csvResponse(response, 'cbt-results.csv', ['Exam', 'Student', 'Score', 'Maximum', 'Percentage', 'Status'], attempts.map((attempt) => [attempt.examId, attempt.studentId, attempt.score, attempt.maxScore, attempt.percentage, attempt.status]));
   } catch (error) { next(error); }

@@ -1225,11 +1225,11 @@ export function addCbtQuestion(examId: string, input: { questionText: string; ty
 }
 
 export function startCbtExam(examId: string) {
-  return request<{ attempt: { id: string; startedAt: string; status: string } }>(`/cbt/exams/${encodeURIComponent(examId)}/start`, { method: 'POST', body: JSON.stringify({}) });
+  return request<{ serverNow:string; attempt: { id:string;startedAt:string;status:string;session:number;savedAt?:string;draft?:Array<{questionId:string;answer:string}> } }>(`/cbt/exams/${encodeURIComponent(examId)}/start`, { method: 'POST', body: JSON.stringify({}) });
 }
 
-export function submitCbtExam(attemptId: string, answers: Array<{ questionId: string; answer?: string }>) {
-  return request<{ result: { attemptId: string; score: number; maxScore: number; percentage: number; status: string; submittedAt?: string } }>(`/cbt/attempts/${encodeURIComponent(attemptId)}/submit`, { method: 'POST', body: JSON.stringify({ answers }) });
+export function submitCbtExam(attemptId: string, session:number, answers: Array<{ questionId: string; answer?: string }>) {
+  return request<{ result: { attemptId: string; score: number; maxScore: number; percentage: number; status: string; submittedAt?: string } }>(`/cbt/attempts/${encodeURIComponent(attemptId)}/submit`, { method: 'POST', body: JSON.stringify({ answers,session }) });
 }
 
 export function myCbtResults() {

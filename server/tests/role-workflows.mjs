@@ -703,6 +703,33 @@ try {
   assert.equal(opened.questions.length, 1);
   assert.equal(opened.questions[0].correctAnswer, undefined);
   await reschedule({ published: false }).expect(409);
+  const resumed = (await postExam(paper+'/start',{},'student').expect(200)).body.attempt;
+  const savePath='/api/cbt/attempts/'+resumed.id+'/';
+  const saveDraft=(session,sequence,answer,action='save')=>api.post(savePath+action)
+    .set('Authorization',tokens.student)
+    .send({session,sequence,answers:[{questionId:opened.questions[0].id,answer}]});
+  const checkpoint=await saveDraft(resumed.session,2,'5').expect(200);
+  assert.deepEqual(Object.keys(checkpoint.body),['savedAt']);
+  await saveDraft(resumed.session,1,'6').expect(409);
+  const personal=async()=> (await get('student','cbt/my-results')).results.find(r=>r._id===resumed.id);
+  assert.equal((await personal()).score,undefined);
+  assert.equal((await personal()).answers,undefined);
+  const again=(await postExam(paper+'/start',{},'student').expect(200)).body.attempt;
+  assert.equal(again.startedAt,resumed.startedAt);
+  assert.deepEqual(again.draft,[{questionId:opened.questions[0].id,answer:'5'}]);
+  await saveDraft(resumed.session,3,'7','submit').expect(409);
+  await saveDraft(again.session,1,'5').expect(200);
+  const past=new Date(Date.now()-1000);
+  await m('CbtAttempt').updateOne({_id:resumed.id},{
+    startedAt:new Date(Date.now()-46*60000),deadline:past,submittedAt:past
+  });
+  await saveDraft(again.session,2,'7','submit').expect(409);
+  const recovered=await personal();
+  assert.equal(recovered.status,'submitted');
+  assert.equal(recovered.autoSubmitted,true);
+  assert.equal(recovered.score,1);
+  await saveDraft(again.session,3,'7').expect(409);
+  console.log('PASS CBT recovery, private drafts, stale sessions and deadline protection');
   console.log('PASS CBT scheduling and attempt locks');
   console.log(
     'PASS portal access, class scope, restricted records and role-specific help',

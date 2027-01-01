@@ -1,4 +1,4 @@
-import {CbtMarks} from './CbtMarks';
+import { CbtMarks } from './CbtMarks';
 import './cbt.css';
 import { request } from './api';
 const wat = (ms: number) => new Date(ms + 3600000).toISOString().slice(0, 16);
@@ -88,6 +88,7 @@ export function CbtWorkspace({ user }: { user: SessionUser }) {
   const [examForm, setExamForm] = useState(defaultExamForm());
   const [questionForm, setQuestionForm] = useState(defaultQuestionForm());
   const [attempt, setAttempt] = useState<{
+    session: number;
     id: string;
     startedAt: string;
     status: string;
@@ -272,12 +273,29 @@ export function CbtWorkspace({ user }: { user: SessionUser }) {
       setTick(Date.now());
       setAttempt(started?.attempt ?? null);
       if (started) {
+        const a = started.attempt;
+        setOffset(Date.parse(started.serverNow) - Date.now());
+        const remote = Object.fromEntries(
+          (a.draft ?? []).map((d) => [d.questionId, d.answer]),
+        );
+        let restored = remote;
         try {
-          const saved = sessionStorage.getItem('cbt:' + started.attempt.id);
-          if (saved) setAnswers(JSON.parse(saved));
+          const raw = sessionStorage.getItem('cbt:' + a.id);
+          const local = raw ? JSON.parse(raw) : null;
+          if (
+            local?.pending &&
+            local.session === a.session - 1 &&
+            local.base === a.savedAt
+          )
+            restored = local.answers;
+          else if (local && !local.session && !a.savedAt) restored = local;
         } catch {
-          /* Storage can be unavailable on managed devices. */
+          /* Use server copy. */
         }
+        setAnswers(restored);
+        setSync(a.savedAt ? 'Saved to school server' : 'Ready');
+        base.current = a.savedAt;
+        confirmed.current = remote;
       }
     } catch (examError) {
       setError(
@@ -388,14 +406,119 @@ export function CbtWorkspace({ user }: { user: SessionUser }) {
   }
 
   const automatic = useRef('');
+  const [sync, setSync] = useState('');
+  const base = useRef<string | undefined>(undefined);
+  const confirmed = useRef<Record<string, string>>({});
+  const latest = useRef(answers);
+  const active =
+    !!attempt && attempt.status === 'in_progress' && !result && remaining > 0;
   useEffect(() => {
-    if (!attempt || attempt.status !== 'in_progress' || result) return;
+    latest.current = answers;
+    if (!attempt || !active || confirmed.current === answers) return;
     try {
-      sessionStorage.setItem('cbt:' + attempt.id, JSON.stringify(answers));
+      sessionStorage.setItem(
+        'cbt:' + attempt.id,
+        JSON.stringify({
+          pending: true,
+          session: attempt.session,
+          base: base.current,
+          answers,
+        }),
+      );
     } catch {
-      /* Keep answers in memory. */
+      /* Keep in memory if storage is unavailable. */
     }
-  }, [attempt, answers, result]);
+    setSync(navigator.onLine ? 'Saving…' : 'Offline · waiting to reconnect');
+  }, [attempt, active, answers]);
+  useEffect(() => {
+    if (!attempt || !active) return;
+    let stopped = false,
+      sequence = 0,
+      sending = false;
+    let retryAt = 0;
+    const save = async () => {
+      const copy = latest.current;
+      if (
+        stopped ||
+        sending ||
+        copy === confirmed.current ||
+        Date.now() < retryAt
+      )
+        return;
+      if (!navigator.onLine) {
+        setSync('Offline · waiting to reconnect');
+        return;
+      }
+      sending = true;
+      try {
+        const saved = await request<{ savedAt: string }>(
+          '/cbt/attempts/' + attempt.id + '/save',
+          {
+            method: 'POST',
+            signal: AbortSignal.timeout(8000),
+            body: JSON.stringify({
+              session: attempt.session,
+              sequence: ++sequence,
+              answers: Object.entries(copy).map(([questionId, answer]) => ({
+                questionId,
+                answer,
+              })),
+            }),
+          },
+        );
+        if (stopped) return;
+        base.current = saved.savedAt;
+        confirmed.current = copy;
+        try {
+          if (copy === latest.current)
+            sessionStorage.removeItem('cbt:' + attempt.id);
+          else
+            sessionStorage.setItem(
+              'cbt:' + attempt.id,
+              JSON.stringify({
+                pending: true,
+                session: attempt.session,
+                base: saved.savedAt,
+                answers: latest.current,
+              }),
+            );
+        } catch {
+          /* Server copy is safe. */
+        }
+        setSync(copy === latest.current ? 'Saved to school server' : 'Saving…');
+      } catch (e) {
+        if (stopped) return;
+        if (e instanceof Error && e.message.startsWith('Attempt')) {
+          stopped = true;
+          setSync(e.message);
+        } else {
+          setSync('Save unconfirmed · retrying automatically');
+          retryAt = Date.now() + 3000;
+        }
+      } finally {
+        sending = false;
+      }
+    };
+    const resume = () => {
+      retryAt = 0;
+      if (navigator.onLine && confirmed.current === latest.current)
+        setSync(base.current ? 'Saved to school server' : 'Ready');
+      void save();
+    };
+    const offline = () =>
+      setSync('Offline · only server saves count at the deadline');
+    const timer = setInterval(save, 1200);
+    window.addEventListener('online', resume);
+    window.addEventListener('offline', offline);
+    document.addEventListener('visibilitychange', resume);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+      window.removeEventListener('online', resume);
+      window.removeEventListener('offline', offline);
+      document.removeEventListener('visibilitychange', resume);
+    };
+  }, [attempt, active]);
   useEffect(() => {
     if (
       attempt?.status === 'in_progress' &&
@@ -424,7 +547,11 @@ export function CbtWorkspace({ user }: { user: SessionUser }) {
         questionId: question.id,
         answer: answers[question.id] ?? '',
       }));
-      const response = await submitCbtExam(attempt.id, payload);
+      const response = await submitCbtExam(
+        attempt.id,
+        attempt.session,
+        payload,
+      );
       try {
         sessionStorage.removeItem('cbt:' + attempt.id);
       } catch {
@@ -608,7 +735,7 @@ export function CbtWorkspace({ user }: { user: SessionUser }) {
                                 window.confirm(
                                   'Start or resume ' +
                                     exam.title +
-                                    '? The timer continues even if you leave.',
+                                    '? The timer continues if you leave. Only the latest tab can save. At timeout, the last server save counts.',
                                 )
                               )
                                 void openExam(exam);
@@ -634,7 +761,12 @@ export function CbtWorkspace({ user }: { user: SessionUser }) {
           </small>
           <h3>{selectedExam.title}</h3>
           <p>{selectedExam.instructions}</p>
-          <CbtMarks key={selectedExam._id} exam={selectedExam} schoolClass={classes.find(c=>c._id===selectedExam.classId)} linked={loadData}/>
+          <CbtMarks
+            key={selectedExam._id}
+            exam={selectedExam}
+            schoolClass={classes.find((c) => c._id === selectedExam.classId)}
+            linked={loadData}
+          />
           {selectedExam.locked ? (
             <p>The schedule is locked because students have started.</p>
           ) : (
@@ -832,7 +964,7 @@ export function CbtWorkspace({ user }: { user: SessionUser }) {
       )}
 
       {view === 'exam' && (
-        <aside className="cbt-card">
+        <section className="cbt-card">
           {isStudent && selectedExam && (
             <>
               <div className="managed-list-title">
@@ -847,6 +979,7 @@ export function CbtWorkspace({ user }: { user: SessionUser }) {
                   {String(remaining % 60).padStart(2, '0')} remaining ·{' '}
                   {Object.values(answers).filter((a) => a.trim()).length} of{' '}
                   {questions.length} answered · Auto-submit at 3 seconds
+                  <div role="status">{remaining ? sync : 'Time ended'}</div>
                 </div>
               )}
               {(!remaining || result) && (
@@ -934,7 +1067,12 @@ export function CbtWorkspace({ user }: { user: SessionUser }) {
                   </fieldset>
                 </form>
               ) : (
-                !result && <p>Time has ended.</p>
+                !result && (
+                  <p>
+                    Only answers saved to the server before time ended count.
+                    Reconnect and open your results to confirm.
+                  </p>
+                )
               )}
               {result?.status === 'submitted' && (
                 <div className="content-manager-message">
@@ -1071,7 +1209,7 @@ export function CbtWorkspace({ user }: { user: SessionUser }) {
               ))}
             </>
           )}
-        </aside>
+        </section>
       )}
       {view === 'list' && (
         <div className="cbt-grid">

@@ -1,4 +1,4 @@
-import { scaleCbtScore } from '../services/cbt-marks.js';
+import { finishSavedAttempts, scaleCbtScore } from '../services/cbt-marks.js';
 import bank from './question-bank.js';
 import {Assessment} from '../models/Assessment.js';
 import { evaluate, scaleFor } from '../services/grading.js';
@@ -151,7 +151,18 @@ router.post('/exams/:examId/start', requirePermission('cbt:attempt'), async (req
     if (exam.status === 'draft' || exam.status === 'closed' || !exam.published || now < exam.startsAt || now >= exam.endsAt) { response.status(400).json({ error: 'This exam is not currently available' }); return; }
     if(!await CbtQuestion.exists({examId:exam._id})){response.status(400).json({error:'This test has no questions yet.'});return}
     const existing = await CbtAttempt.findOne({ examId: exam._id, studentId: student._id });
-    if (existing) { response.json({ attempt: { id: existing.id, startedAt: existing.startedAt, status: existing.status } }); return; }
+    if (existing) {
+      if (existing.status!=='in_progress' || Date.now()>=existing.startedAt.getTime()+exam.durationMinutes*60000) {
+        response.status(409).json({error:'Attempt ended. Refresh your results.'});return;
+      }
+      const resumed = await CbtAttempt.findOneAndUpdate({_id:existing._id,status:'in_progress'},
+        {$inc:{session:1},$set:{sequence:0}},{new:true});
+      if(!resumed){response.status(409).json({error:'Attempt already closed.'});return;}
+      response.json({serverNow:new Date(),attempt:{id:resumed.id,startedAt:resumed.startedAt,status:resumed.status,
+        session:resumed.session,savedAt:resumed.savedAt,
+        draft:resumed.answers.map(a=>({questionId:a.questionId,answer:a.answer}))}});
+      return;
+    }
     // Concurrent starts for the same window may share the lock.
     if (!exam.locked && !await CbtExam.findOneAndUpdate({
       _id:exam._id, published:true, status:exam.status, startsAt:exam.startsAt,
@@ -159,25 +170,38 @@ router.post('/exams/:examId/start', requirePermission('cbt:attempt'), async (req
     }, {locked:true})) {
       response.status(409).json({error:'Schedule changed. Refresh and try again.'}); return;
     }
-    const attempt = await CbtAttempt.create({ examId: exam._id, studentId: student._id, startedAt: now });
+    const attempt = await CbtAttempt.create({ examId: exam._id, studentId: student._id, startedAt: now, session:1, sequence:0 });
     await writeAuditLog({ request, actorId: request.user!.id, action: 'cbt_attempt.started', entityType: 'CbtAttempt', entityId: attempt.id, after: { examId: exam._id, studentId: student._id } });
-    response.status(201).json({ attempt: { id: attempt.id, startedAt: attempt.startedAt, status: attempt.status } });
+    response.status(201).json({serverNow:new Date(), attempt: { session:attempt.session,id: attempt.id, startedAt: attempt.startedAt, status: attempt.status } });
   } catch (error) { next(error); }
 });
 
-router.post('/attempts/:attemptId/submit', requirePermission('cbt:attempt'), async (request: AuthenticatedRequest, response, next) => {
+router.post(['/attempts/:attemptId/submit','/attempts/:attemptId/save'], requirePermission('cbt:attempt'), async (request: AuthenticatedRequest, response, next) => {
   try {
-    const input = z.object({ answers: z.array(answerInput) }).parse(request.body);
+    const draft = /\/save\/?$/i.test(request.path);
+    const input = z.object({ answers:z.array(answerInput),session:z.number().int().positive().optional(),sequence:z.number().int().positive().optional() }).parse(request.body);
     const student = await currentStudent(request.user!.id);
     const attempt = await CbtAttempt.findById(request.params.attemptId);
     if (!attempt || !student || String(attempt.studentId) !== String(student._id)) { response.status(404).json({ error: 'Attempt not found' }); return; }
-    if (attempt.status !== 'in_progress') { response.status(400).json({ error: 'This attempt has already been submitted' }); return; }
-    const exam = await CbtExam.findById(attempt.examId).select('durationMinutes endsAt classId');
-    if (!exam) { response.status(404).json({ error: 'Exam not found' }); return; }
+    if (attempt.status!=='in_progress' || attempt.session!==input.session) {
+      response.status(409).json({error:'Attempt closed or resumed elsewhere. Refresh to check your results.'});return;
+    }
+    const exam = await CbtExam.findById(attempt.examId);
+    if (!exam || !exam.published || !['open','scheduled'].includes(exam.status) || String(exam.classId)!==String(student.classId)) {
+      response.status(403).json({error:'Exam unavailable.'});return;
+    }
     const now = new Date();
-    const expired = now.getTime() > attempt.startedAt.getTime() + exam.durationMinutes * 60000 || now >= exam.endsAt;
+    const deadline = new Date(Math.min(attempt.startedAt.getTime()+exam.durationMinutes*60000,exam.endsAt.getTime()));
+    if (now>=deadline || now<exam.startsAt) {
+      await finishSavedAttempts({studentId:student._id,examId:exam._id});
+      response.status(409).json({error:'Exam window closed. Refresh to check your results.'});return;
+    }
+    if (draft && (!input.session || !input.sequence)) {response.status(400).json({error:'Missing save revision.'});return;}
     const questions = await CbtQuestion.find({ examId: exam._id }).select('+correctAnswer').lean();
     const answerMap = new Map(input.answers.map((answer) => [answer.questionId, answer.answer?.trim() ?? '']));
+    if(answerMap.size!==input.answers.length || questions.filter(q=>answerMap.has(String(q._id))).length!==answerMap.size){
+      response.status(400).json({error:'Invalid or duplicate question.'});return;
+    }
     const answers = questions.map((question) => {
       const answer = answerMap.get(String(question._id)) ?? '';
       const isCorrect = answer.length > 0 && answer.localeCompare(question.correctAnswer.trim(), undefined, { sensitivity: 'accent' }) === 0;
@@ -190,14 +214,20 @@ router.post('/attempts/:attemptId/submit', requirePermission('cbt:attempt'), asy
     attempt.maxScore = maxScore;
     attempt.percentage = maxScore ? Math.round(score / maxScore * 10000) / 100 : 0;
     if (maxScore) Object.assign(attempt, evaluate(await scaleFor(exam.classId), attempt.percentage));
-    attempt.submittedAt = now;
-    attempt.status = expired ? 'expired' : 'submitted';
-    const saved = await CbtAttempt.updateOne({_id:attempt._id,status:'in_progress'},{$set:{
+    // Store a private scored snapshot so deadline recovery never relies on the student's clock.
+    const saved = await CbtAttempt.updateOne({
+      _id:attempt._id,status:'in_progress',session:input.session??{$exists:false},
+      ...(draft?{sequence:{$lt:input.sequence}}:{})
+    },{$set:{
       answers,score,maxScore,percentage:attempt.percentage,grade:attempt.grade,gradeRemark:attempt.gradeRemark,
-      submittedAt:now,status:attempt.status
+      savedAt:now,deadline,submittedAt:draft?deadline:now,status:draft?'in_progress':'submitted',
+      ...(draft?{sequence:input.sequence}:{})
     }});
-    if (!saved.matchedCount) {response.status(409).json({error:'This attempt was already submitted.'});return;}
-    await writeAuditLog({ request, actorId: request.user!.id, action: expired ? 'cbt_attempt.expired' : 'cbt_attempt.submitted', entityType: 'CbtAttempt', entityId: attempt.id, after: { score, maxScore, percentage: attempt.percentage, status: attempt.status } });
+    if (!saved.matchedCount) {response.status(409).json({error:'Attempt changed. Refresh to resume.'});return;}
+    if(draft){response.json({savedAt:now});return;}
+    attempt.status='submitted';
+    attempt.submittedAt=now;
+    await writeAuditLog({ request, actorId: request.user!.id, action:'cbt_attempt.submitted', entityType:'CbtAttempt', entityId:attempt.id, after:{score,maxScore,percentage:attempt.percentage,status:attempt.status} });
     response.json({ result: { attemptId: attempt.id, grade: attempt.grade, gradeRemark: attempt.gradeRemark, score, maxScore, percentage: attempt.percentage, status: attempt.status, submittedAt: attempt.submittedAt } });
   } catch (error) { next(error); }
 });
@@ -210,6 +240,7 @@ router.get('/exams/:examId/results', requirePermission('cbt:manage'), async (req
         !isAssignedSubject(await getTeacherScope(request.user!.id),String(exam.classId),String(exam.subjectId))) {
       response.status(403).json({error:'You are not assigned to this class and subject.'}); return;
     }
+    await finishSavedAttempts({examId:exam._id});
     const [attempts,link] = await Promise.all([
       CbtAttempt.find({examId:exam._id}).select('studentId status startedAt score maxScore percentage grade').lean(),
       Assessment.findOne({cbtExamId:exam._id}).select('cbtExamId maxScore term type title').lean()
@@ -238,9 +269,12 @@ router.get('/my-results', requirePermission('cbt:attempt'), async (request: Auth
   try {
     const student = await currentStudent(request.user!.id);
     if (!student) { response.status(404).json({ error: 'Student profile not found' }); return; }
+    await finishSavedAttempts({studentId:student._id});
     const attempts=await CbtAttempt.find({studentId:student._id}).populate('examId','title subjectId').sort({createdAt:-1}).lean();
     const links=await Assessment.find({cbtExamId:{$in:attempts.map(a=>a.examId?._id).filter(Boolean)}}).select('cbtExamId term type maxScore').lean();
-    response.json({results:attempts.map(a=>({...a,assessment:links.find(l=>String(l.cbtExamId)===String(a.examId?._id))}))});
+    response.json({results:attempts.map(a=>({_id:a._id,examId:a.examId,startedAt:a.startedAt,status:a.status,
+      ...(a.status==='submitted'?{score:a.score,maxScore:a.maxScore,grade:a.grade,gradeRemark:a.gradeRemark,percentage:a.percentage,submittedAt:a.submittedAt,autoSubmitted:a.autoSubmitted}:{}),
+      assessment:links.find(l=>String(l.cbtExamId)===String(a.examId?._id))}))});
   } catch (error) { next(error); }
 });
 
