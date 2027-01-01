@@ -1,0 +1,75 @@
+.access-box {
+  background: white;
+  color: #173d39;
+  padding: clamp(16px, 3vw, 28px);
+  border: 1px solid #d7e6e3;
+  border-radius: 18px;
+  margin-bottom: 20px;
+  min-width: 0;
+}
+.access-box small {
+  letter-spacing: 0.12em;
+  color: #14685d;
+  font-weight: 700;
+}
+.access-box :is(h2, h3) {
+  margin: 6px 0;
+}
+.access-box p,
+.access-tip {
+  line-height: 1.5;
+  font-size: 0.94rem;
+  color: #415f5b;
+}
+.access-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 12px;
+  margin: 16px 0;
+}
+.access-grid :is(article, a) {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  padding: 16px;
+  border-radius: 12px;
+  background: #eef7f5;
+  color: #174f49;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.access-grid a:hover,
+.access-grid a:focus-visible {
+  background: #d7eee8;
+}
+.access-grid span {
+  font-size: 0.88rem;
+}
+.access-grid code {
+  display: block;
+  background: white;
+  padding: 8px;
+  border-radius: 6px;
+  user-select: all;
+  white-space: pre-wrap;
+}
+.access-grid summary,
+.access-box button {
+  cursor: pointer;
+  font-weight: 600;
+  padding: 8px 0;
+}
+.access-box button {
+  background: #195c55;
+  color: white;
+  border-radius: 9px;
+  padding: 10px 16px;
+  border: 0;
+}
+.login-panel .access-tip {
+  padding: 12px;
+  background: #eef7f5;
+  border-radius: 10px;
+  margin: 0;
+  color: #174f49;
+}

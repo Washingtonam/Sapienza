@@ -1,3 +1,4 @@
+import { ParentHome } from './PortalAccess';
 import { portalMenu } from './portalMenu';
 import {FinanceTabs} from './FinanceOverview';
 import {StudentFeeReminder} from './FeeDates';
@@ -91,6 +92,7 @@ function Landing({ user, settings }: { user: SessionUser | null; settings: Schoo
   const roles = roleNames(user);
   const destinations = [
     ['Student Portal', roles.includes('student') ? '/student' : '/login'],
+    ['Parent Portal', roles.includes('parent') ? '/family/welfare' : '/login'],
     ['Staff Portal', roles.some((role) => ['teacher', 'bursar', 'registrar', 'secretary', 'head_teacher', 'school_nurse', 'pta_executive'].includes(role)) ? homeFor(user!) : '/login'],
     ['Admin Portal', roles.some((role) => ['admin', 'super_admin'].includes(role)) ? '/admin' : '/login']
   ];
@@ -108,10 +110,12 @@ function AuthPage({ onAuthenticated }: { onAuthenticated: (user: SessionUser) =>
   const [identifier, setIdentifier] = useState(''); const [password, setPassword] = useState(''); const [error, setError] = useState(''); const [loading, setLoading] = useState(false);
   async function submit(event: React.FormEvent) { event.preventDefault(); setLoading(true); setError(''); try { const result = await login(identifier, password, linkedCode || schoolCode.trim() || undefined); localStorage.setItem('sapienza.token', result.token); const session = await currentUser(); onAuthenticated(session.user); window.location.replace(homeFor(session.user)); } catch (authError) { setError(authError instanceof Error ? authError.message : 'Unable to continue'); } finally { setLoading(false); } }
   if(linkedCode && (!brand||brand.code!==linkedCode))return <div className="auth-page">{broken?<p>School link unavailable. <Link to="/login">Use the main sign-in page</Link></p>:'Loading school…'}</div>;
-  return <div className="auth-page"><form className="login-panel" style={brand?{background:'white',borderTop:'5px solid '+brand.palette.primary}:undefined} onSubmit={submit}>{brand?<div className="sms-brand-login">{brand.logo&&<img src={brand.logo} alt="School crest"/>}<h2 style={{color:brand.palette.primary}}>{brand.schoolName}</h2><p>{brand.tagline}</p><small style={{color:brand.palette.accent}}>School portal · {brand.code}</small><Link to="/login">Change school</Link></div>:<><small>SCHOOL PORTAL</small><h2>Sign in to continue.</h2><label>School code{requiredCode ? '' : ' (optional)'}<input required={requiredCode} placeholder={requiredCode ? 'Enter your school code' : 'Leave blank for the original school'} maxLength={32} autoCapitalize="characters" value={schoolCode} onChange={(event) => setSchoolCode(event.target.value)} /></label></>}<label>Email or student login code<input type="text" autoComplete="username" value={identifier} onChange={(event) => setIdentifier(event.target.value)} required /></label><label>Password<input type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required /></label>{error && <p className="form-error">{error}</p>}<button className="primary" style={brand?{background:brand.palette.primary,color:"white"}:undefined} disabled={loading}>{loading ? 'Please wait...' : 'Sign in'}</button></form></div>;
+  return <div className="auth-page"><form className="login-panel" style={brand?{background:'white',borderTop:'5px solid '+brand.palette.primary}:undefined} onSubmit={submit}>{brand?<div className="sms-brand-login">{brand.logo&&<img src={brand.logo} alt="School crest"/>}<h2 style={{color:brand.palette.primary}}>{brand.schoolName}</h2><p>{brand.tagline}</p><small style={{color:brand.palette.accent}}>School portal · {brand.code}</small><Link to="/login">Change school</Link></div>:<><small>SCHOOL PORTAL</small><h2>Sign in to continue.</h2><label>School code{requiredCode ? '' : ' (optional)'}<input required={requiredCode} placeholder={requiredCode ? 'Enter your school code' : 'Leave blank for the original school'} maxLength={32} autoCapitalize="characters" value={schoolCode} onChange={(event) => setSchoolCode(event.target.value)} /></label></>}<p className="access-tip"><strong>Students</strong> use the school-issued student code. <strong>Parents</strong> use the guardian email. Each account has its own password.</p><label>Email or student login code<input type="text" autoComplete="username" value={identifier} onChange={(event) => setIdentifier(event.target.value)} required /></label><label>Password<input type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required /></label>{error && <p className="form-error">{error}</p>}<button className="primary" style={brand?{background:brand.palette.primary,color:"white"}:undefined} disabled={loading}>{loading ? 'Please wait...' : 'Sign in'}</button></form></div>;
 }
 
-function PasswordChangeWorkspace({ onChanged }: { onChanged: () => void }) {
+function PasswordChangeWorkspace({ user, onChanged }: { user: SessionUser; onChanged: () => void }) {
+  const home = homeFor(user);
+  const portal = home === '/student' ? 'Student portal' : home === '/family/welfare' ? 'Parent portal' : 'School portal';
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
@@ -134,7 +138,7 @@ function PasswordChangeWorkspace({ onChanged }: { onChanged: () => void }) {
     }
   }
 
-  return <main className="auth-page"><form className="login-panel" onSubmit={submit}><small>ACCOUNT SECURITY</small><h2>Set a new password</h2><p>Your temporary password must be changed before you can use the portal.</p><label>Temporary or current password<input type="password" autoComplete="current-password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} required /></label><label>New password<input type="password" minLength={8} autoComplete="new-password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} required /></label><label>Confirm new password<input type="password" minLength={8} autoComplete="new-password" value={confirmation} onChange={(event) => setConfirmation(event.target.value)} required /></label>{error && <p className="form-error" role="alert">{error}</p>}<button className="primary" disabled={saving}>{saving ? 'Saving...' : 'Change password'}</button></form></main>;
+  return <main className="auth-page"><form className="login-panel" onSubmit={submit}><small>{portal} · {user.firstName} {user.lastName}</small><h2>Set a new password</h2><p>Your temporary password must be changed before you can use the portal.</p><label>Temporary or current password<input type="password" autoComplete="current-password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} required /></label><label>New password<input type="password" minLength={8} autoComplete="new-password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} required /></label><label>Confirm new password<input type="password" minLength={8} autoComplete="new-password" value={confirmation} onChange={(event) => setConfirmation(event.target.value)} required /></label>{error && <p className="form-error" role="alert">{error}</p>}<button className="primary" disabled={saving}>{saving ? 'Saving...' : 'Change password'}</button><button type="button" disabled={saving} onClick={()=>{localStorage.removeItem('sapienza.token');window.location.replace('/login')}}>Wrong account? Sign out</button></form></main>;
 }
 
 function ProtectedRoute({ user, roles, schoolLogo, authReady }: { user: SessionUser | null; roles?: string[]; schoolLogo: SchoolLogo | null; authReady: boolean }) { if (!authReady) return <p className="auth-restoring" role="status">Restoring your session...</p>; if (!user) return <Navigate to="/login" replace />; if (roles && !roles.some((role) => roleNames(user).includes(role))) return <Navigate to={homeFor(user)} replace />; return <AuthenticatedLayout user={user} schoolLogo={schoolLogo} />; }
@@ -147,7 +151,6 @@ function AuthenticatedLayout({ user, schoolLogo }: { user: SessionUser; schoolLo
   const location = useLocation();
   useEffect(() => { if(location.state?.setup && location.hash === "#add-staff") document.getElementById("add-staff")?.scrollIntoView(); }, [location]);
   const [menuOpen, setMenuOpen] = useState(() => window.matchMedia('(min-width: 701px)').matches);
-  const [passwordChanged, setPasswordChanged] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<Array<{ key: string; kind: string; title: string; subtitle: string; href: string }>>([]);
   const [searchLoading, setSearchLoading] = useState(false);
@@ -178,10 +181,10 @@ function AuthenticatedLayout({ user, schoolLogo }: { user: SessionUser; schoolLo
     ...(!admin&&!registrar&&!bursar&&permissions.includes('welfare:health:read')?[['Health log','/staff/welfare/health']]:[]),
     ...(!admin&&!registrar&&!bursar&&permissions.includes('welfare:conduct:read')?[['Conduct & commendations','/staff/welfare/conduct']]:[]),
     ...(!user.officeMode&&(admin||roles.includes('head_teacher'))?[['Timetable reviews','/timetable-reviews']]:[]), ...(!user.officeMode?[['Notifications','/notifications']]:[]), ['School calendar','/calendar'], ...(!user.officeMode && roles.some(role=>['teacher','student','parent'].includes(role)) ? [['Weekly timetable','/timetable']] : []), ...registerLink, ...admissionsLink, ...guardianLink, ...(roles.includes('parent') || roles.some((role) => ['teacher', 'bursar', 'registrar', 'secretary', 'head_teacher', 'school_nurse', 'pta_executive'].includes(role)) ? [['Contact details', '/account/contact']] : []), ['Support desk', '/support'], ...(roles.includes('student') ? [['Student welfare', '/student/welfare']] : []), ...(permissions.includes('inventory:read') || permissions.includes('inventory:manage') ? [['Inventory', '/operations/inventory']] : []), ...(permissions.includes('maintenance:submit') || permissions.includes('maintenance:manage') ? [['Maintenance', '/operations/maintenance']] : []), ...(permissions.includes('staff:clock') ? [['My time clock', '/operations/time-clock']] : []), ...(permissions.includes('staff:attendance:read') ? [['Staff clock-in log', '/operations/staff-attendance']] : []), ...(canManageAcademics && !admin && !registrar ? [['Academic setup', '/academic-setup']] : []), ...(canManageSchoolContent ? [['Content & media', '/content-management']] : [])];
-  if (user.mustChangePassword && !passwordChanged) return <PasswordChangeWorkspace onChanged={() => {
+  if (user.mustChangePassword) return <PasswordChangeWorkspace user={user} onChanged={() => {
     if (admin && permissions.includes('users:manage') && !user.officeMode) {
       window.location.replace('/admin/setup');
-    } else setPasswordChanged(true);
+    } else window.location.replace(homeFor(user));
   }} />;
   const changeMode = (mode: string) => {
     officeModeState.setMode(mode);
@@ -371,13 +374,21 @@ function DashboardPage({ kind, permissions = [] }: { kind: 'student' | 'staff' |
     {permissions.includes('staff:clock') && <details className="so-panel"><summary>My time clock</summary><MyStaffClockWorkspace compact /></details>}
   </div>;
   const copy = {
-    student: ['Your school day, in one place.', 'Review your records, assignments, tests, and fees.'],
+    student: ['My classroom', 'Submit assignments, take tests and follow your progress.'],
     staff: ['Keep the school moving forward.', 'Open the workspaces assigned to your role.'],
     bursar: ['Finance office workspace.', 'Manage school fees, invoices, and payment records.'],
     registrar: ['School records workspace.', 'Maintain student, staff, class, and academic records.'],
   }[kind];
   const moduleSets: Record<typeof kind, DashboardModule[]> = {
-    student: [['Academic records', '/student/records', 'REVIEW', 'See your grades and attendance.'], ['Student welfare', '/student/welfare', 'WELLBEING', 'Review your health updates and welfare records.'], ['Assignments', '/student/assignments', 'LEARNING', 'View work and submission status.'], ['CBT', '/student/cbt', 'ASSESSMENTS', 'Open tests and assessment history.'], ['Fees', '/student/fees', 'ACCOUNT', 'Review school fees and payments.'], ['Support desk', '/support', 'SCHOOL COMMUNITY', 'Send suggestions or raise a concern.']],
+    student: [
+      ['Assignments', '/student/assignments', 'CLASSWORK', 'Open tasks and submit your answers.'],
+      ['CBT', '/student/cbt', 'TESTS', 'Take scheduled tests and review scores.'],
+      ['Weekly timetable', '/timetable', 'LESSONS', 'See your classes for the week.'],
+      ['Academic records', '/student/records', 'PROGRESS', 'Check grades and attendance.'],
+      ['Student welfare', '/student/welfare', 'WELLBEING', 'Review health updates and conduct.'],
+      ['Fees', '/student/fees', 'ACCOUNT', 'Review school fees and payments.'],
+      ['Support desk', '/support', 'HELP', 'Ask the school for help.']
+    ],
     staff: [['Mark attendance', '/staff/attendance', 'CLASSROOM', 'Open class registers and attendance.'], ['Assignments', '/staff/assignments', 'LEARNING', 'Manage learning tasks and submissions.'], ['Grades', '/staff/grades', 'RECORDS', 'Enter and review student grades.'], ['CBT', '/staff/cbt', 'ASSESSMENTS', 'Manage computer-based tests.']],
     bursar: [['Finance overview','/bursar/overview','FINANCE','Track collections and outstanding balances.'], ['Fee structures', '/bursar/fees', 'FINANCE', 'Configure approved school fees.'], ['Invoices', '/bursar/invoices', 'ACCOUNTS', 'Create and review student invoices.'], ['Payments', '/bursar/payments', 'RECONCILIATION', 'Review receipts and payment status.'], ['Inventory', '/operations/inventory', 'ASSETS', 'Track school assets and supplies.'], ['Maintenance', '/operations/maintenance', 'FACILITIES', 'Submit and follow repair requests.']],
     registrar: [['Students', '/registrar/students', 'ENROLMENT', 'Maintain student records.'], ['Staff', '/registrar/staff', 'PEOPLE', 'Maintain staff profiles.'], ['Academic setup', '/registrar/classes', 'ACADEMICS', 'Review classes and assignments.'], ['Academic records', '/registrar/records', 'RECORDS', 'Manage school academic records.'], ['Maintenance', '/operations/maintenance', 'FACILITIES', 'Submit and follow repair requests.']],
@@ -409,7 +420,7 @@ function DashboardPage({ kind, permissions = [] }: { kind: 'student' | 'staff' |
       ...(permissions.includes('records:publish') ? [['Report cards', '/staff/report-cards', 'ACADEMIC RECORDS', 'Review and publish student report cards.'] as DashboardModule] : [])
     ]
     : moduleSets[kind];
-  return <div className="dashboard-grid"><article className="dashboard-lead"><small>OVERVIEW</small><h2>{copy[0]}</h2><p>{copy[1]}</p></article>{kind !== 'student' && permissions.includes('staff:clock') && <div className="dashboard-wide"><MyStaffClockWorkspace compact /></div>}{modules.map(([label, path, category, description]) => <Link className="dashboard-tile" key={path} to={path}><small>{category}</small><h3>{label}</h3><p>{description}</p><span className="tile-arrow" aria-hidden="true">→</span></Link>)}</div>;
+  return <div className="dashboard-grid"><article className="dashboard-lead"><small>{kind === 'student' ? 'STUDENT PORTAL' : 'OVERVIEW'}</small><h2>{copy[0]}</h2><p>{copy[1]}</p></article>{kind !== 'student' && permissions.includes('staff:clock') && <div className="dashboard-wide"><MyStaffClockWorkspace compact /></div>}{modules.map(([label, path, category, description]) => <Link className="dashboard-tile" key={path} to={path}><small>{category}</small><h3>{label}</h3><p>{description}</p><span className="tile-arrow" aria-hidden="true">→</span></Link>)}</div>;
 }
 function PlaceholderPage() { const location = useLocation(); const segments = location.pathname.split('/').filter(Boolean); const title = segments[segments.length - 1]?.replace(/-/g, ' ') ?? 'Workspace'; return <div className="empty-state"><small>WORKSPACE</small><h2>{title.replace(/\b\w/g, (letter) => letter.toUpperCase())}</h2><p className="muted">This module is connected to your role. Live records and actions will appear here as the module is configured.</p></div>; }
 
@@ -541,10 +552,10 @@ export function App() {
       <Route path="/timetable-reviews" element={<TimetableReviews />} />
       <Route path="/timetable" element={<PublishedTimetable school={settings.schoolName} />} />
       <Route path="/support" element={<SupportDesk user={{ ...user!, roles: activeRoles(user) }} />} />
-      <Route path="/family/welfare" element={<StudentWelfareWorkspace view="family" />} />
       <Route path="/account/contact" element={<ContactProfileWorkspace />} />
     </Route>
     <Route element={<ProtectedRoute user={user} roles={['parent']} schoolLogo={schoolLogo} authReady={authReady} />}>
+      <Route path="/family/welfare" element={<><ParentHome /><StudentWelfareWorkspace view="family" /></>} />
       <Route path="/family/fees" element={<StudentFeesPage />} />
     </Route>
     <Route element={<PermissionRoute user={user} permission={['inventory:read', 'inventory:manage']} schoolLogo={schoolLogo} authReady={authReady} />}>
@@ -569,7 +580,7 @@ export function App() {
       <Route path="/student" element={<DashboardPage kind="student" />} />
       <Route path="/student/assignments" element={<AssignmentsWorkspace isStudent />} />
       <Route path="/student/records" element={<StudentResultsPage />} />
-      <Route path="/student/welfare" element={<StudentWelfareWorkspace view="family" />} />
+      <Route path="/student/welfare" element={<StudentWelfareWorkspace student view="family" />} />
       <Route path="/student/fees" element={<StudentFeesPage />} />
       <Route path="/student/cbt" element={<CbtWorkspace user={{ ...user!, roles: activeRoles(user) }} />} />
       <Route path="/student/*" element={<PlaceholderPage />} />

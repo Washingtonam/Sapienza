@@ -24,9 +24,9 @@ const emptyConductDraft: ConductDraft = { studentId: '', recordType: 'discipline
 function errorText(error: unknown, fallback: string) { return error instanceof Error ? error.message : fallback; }
 function studentName(student?: WelfareStudent | null) { return student ? `${student.userId.firstName} ${student.userId.lastName}` : 'Student'; }
 
-function FamilyWelfare({ records }: { records: MyWelfareRecords }) {
+function FamilyWelfare({ records, studentView }: { studentView?: boolean; records: MyWelfareRecords }) {
   return <section className="welfare-family">
-    <header className="welfare-heading"><div><small>FAMILY PORTAL</small><h2>Student health &amp; welfare</h2><p>Family-visible health updates, discipline records, and commendations for linked students.</p></div></header>
+    <header className="welfare-heading"><div><small>{studentView ? 'STUDENT PORTAL' : 'PARENT PORTAL'}</small><h2>Student health &amp; welfare</h2><p>{studentView ? 'Your health updates, conduct and commendations.' : 'Health updates, discipline records and commendations for linked children.'}</p></div></header>
     {!records.students.length ? <p className="welfare-empty">No student profiles are linked to this account. Contact the school office if this is unexpected.</p> : records.students.map((student) => {
       const health = records.healthRecords.filter((record) => record.studentId._id === student._id);
       const conduct = records.conductRecords.filter((record) => record.studentId._id === student._id);
@@ -47,7 +47,7 @@ function FamilyWelfare({ records }: { records: MyWelfareRecords }) {
   </section>;
 }
 
-export function StudentWelfareWorkspace({ view, user }: { view: View; user?: SessionUser }) {
+export function StudentWelfareWorkspace({ view, user, student }: { student?: boolean; view: View; user?: SessionUser }) {
   const permissions = user?.roles?.flatMap((role) => role.permissions) ?? [];
   const canManageHealth = permissions.includes('welfare:health:manage');
   const canReadHealth = permissions.includes('welfare:health:read') || canManageHealth;
@@ -140,7 +140,7 @@ export function StudentWelfareWorkspace({ view, user }: { view: View; user?: Ses
   if (view === 'family') {
     if (loading) return <p className="welfare-empty" aria-live="polite">Loading linked student records...</p>;
     if (error) return <p className="welfare-error" role="alert">{error}</p>;
-    return familyRecords ? <FamilyWelfare records={familyRecords} /> : null;
+    return familyRecords ? <FamilyWelfare studentView={student} records={familyRecords} /> : null;
   }
   if (view === 'health' && !canReadHealth) return <p className="welfare-error" role="alert">You do not have permission to view health records.</p>;
   if (view === 'conduct' && !canReadConduct) return <p className="welfare-error" role="alert">You do not have permission to view conduct records.</p>;

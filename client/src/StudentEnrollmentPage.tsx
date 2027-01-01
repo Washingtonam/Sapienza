@@ -1,3 +1,4 @@
+import { RegistrationAccess, type Registration } from './PortalAccess';
 import {RegisterTree} from './RegisterTree';
 import { ClassOptions } from './ClassOptions';
 import {TermRollover, belongsToTerm} from './Rollover';
@@ -58,6 +59,7 @@ export function StudentEnrollmentPage() {
   const [guardianEmail, setGuardianEmail] = useState('');
   const [guardianPhone, setGuardianPhone] = useState('');
   const [guardianRelationship, setGuardianRelationship] = useState('');
+  const [registration, setRegistration] = useState<Registration>();
   const [enrollmentMessage, setEnrollmentMessage] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -190,6 +192,7 @@ export function StudentEnrollmentPage() {
     if (!selectedClass || !selectedTermId) return;
     setSaving(true);
     setError('');
+    setRegistration(undefined);
     setEnrollmentMessage('');
     try {
       const hasGuardianDetails = [guardianFirstName, guardianLastName, guardianEmail, guardianPhone, guardianRelationship].some((value) => value.trim());
@@ -219,7 +222,8 @@ export function StudentEnrollmentPage() {
           }
         } : {})
       });
-      setEnrollmentMessage(`${result.student.firstName} ${result.student.lastName} registered. Login code: ${result.student.loginCode}. Initial password: ${password}.${result.guardian ? result.guardian.accountCreated ? ` Guardian account created for ${result.guardian.email}; temporary password: ${result.guardian.temporaryPassword}.` : ` Linked to existing guardian account ${result.guardian.email}.` : ''}${invoiceGenerationNotice(result.invoiceGeneration)}`);
+      setRegistration({student:result.student,guardian:result.guardian,password});
+      setEnrollmentMessage(`${result.student.firstName} ${result.student.lastName} registered.${invoiceGenerationNotice(result.invoiceGeneration)}`);
       setFirstName('');
       setMiddleName('');
       setLastName('');
@@ -331,6 +335,7 @@ export function StudentEnrollmentPage() {
     if (!selectedClass || !selectedTermId) return;
     setSaving(true);
     setError('');
+    setRegistration(undefined);
     setEnrollmentMessage('');
     try {
       const result = await reenrollStudent({ loginCode: returningLoginCode, schoolYearId: selectedClass.schoolYearId._id, termId: selectedTermId, classId: selectedClass._id });
@@ -478,6 +483,7 @@ export function StudentEnrollmentPage() {
   function chooseClass(id:string){
     if(id===selectedClassId)return;
     setSelectedClassId(id);
+    setRegistration(undefined);
     setEnrollmentMessage('');
     setPasswordMessage('');
     setEditingPasswordId('');
@@ -502,6 +508,7 @@ export function StudentEnrollmentPage() {
     </header>
     {error && !activeAction && <p className="form-error" role="alert">{error}</p>}
     {enrollmentMessage && <p className="student-login-code" role="status">{enrollmentMessage}</p>}
+    {registration && <RegistrationAccess details={registration} dismiss={()=>setRegistration(undefined)} />}
     <ImportHistory kind="students" onComplete={()=>{
       setBulkMessage('');
       if(selectedClass)void classEnrollments(selectedClass._id,selectedClass.schoolYearId._id).then(r=>{if(currentId.current===selectedClass._id)setEnrollments(r.enrollments)}).catch(()=>setError('Refresh the class register.'));
@@ -578,7 +585,7 @@ export function StudentEnrollmentPage() {
             <label>First name<input value={firstName} onChange={(event) => setFirstName(event.target.value)} autoComplete="given-name" required /></label>
             <label>Middle name<input value={middleName} onChange={(event) => setMiddleName(event.target.value)} autoComplete="additional-name" /></label>
             <label>Surname<input value={lastName} onChange={(event) => setLastName(event.target.value)} autoComplete="family-name" required /></label>
-            <label className="student-password-field">Initial password<div><input type="password" minLength={8} autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} required /><button type="button" onClick={() => setPassword(temporaryPassword())}>Generate</button></div></label>
+            <label className="student-password-field">Student temporary password<div><input type="password" minLength={8} autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} required /><button type="button" onClick={() => setPassword(temporaryPassword())}>Generate</button></div></label>
             <label>Date of birth<input type="date" value={dateOfBirth} onChange={(event) => setDateOfBirth(event.target.value)} /></label>
             <label>Registration date<input type="date" value={admissionDate} onChange={(event) => setAdmissionDate(event.target.value)} required /></label>
             <label>Gender<select value={gender} onChange={(event) => setGender(event.target.value)}><option value="">Not specified</option><option value="female">Female</option><option value="male">Male</option><option value="other">Other</option><option value="undisclosed">Prefer not to say</option></select></label>
@@ -589,7 +596,7 @@ export function StudentEnrollmentPage() {
             <div className="student-register-fields">
               <label>First name<input value={guardianFirstName} onChange={(event) => setGuardianFirstName(event.target.value)} /></label>
               <label>Surname<input value={guardianLastName} onChange={(event) => setGuardianLastName(event.target.value)} /></label>
-              <label>Email<input type="email" value={guardianEmail} onChange={(event) => setGuardianEmail(event.target.value)} /></label>
+              <label>Guardian email for the parent portal<input type="email" value={guardianEmail} onChange={(event) => setGuardianEmail(event.target.value)} /></label>
               <label>Phone<input type="tel" value={guardianPhone} onChange={(event) => setGuardianPhone(event.target.value)} /></label>
               <label>Relationship<input value={guardianRelationship} onChange={(event) => setGuardianRelationship(event.target.value)} placeholder="Mother, father, guardian..." /></label>
             </div>
