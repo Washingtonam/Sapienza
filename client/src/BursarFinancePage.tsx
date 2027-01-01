@@ -1,6 +1,6 @@
 import {FeeEditor} from './FeeEditor';
 import {planTechnology} from './planTechnology';
-import {TechnologyPending} from './TechnologyPending';
+import {FinanceOverview,FinanceTabs} from './FinanceOverview';
 import {Bulletin,InvoiceDesk,ngn,Receipt} from './FinanceDesk';
 import {DuePicker,FeeNotice} from './FeeDates';
 import {deadline,feeDate} from './fee-dates';
@@ -15,7 +15,7 @@ import { InvoicePrintDocument, type InvoicePrintData } from './InvoicePrintDocum
 import type { FinancePermissions } from './finance-permissions';
 import './bursar-finance.css';
 
-type FinanceView = 'fees' | 'invoices' | 'payments' | 'newsletter';
+type FinanceView = 'overview' | 'fees' | 'invoices' | 'payments' | 'newsletter';
 type FeeItemDraft = { name: string; amount: string };
 
 const money = (amount: number) => new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(amount);
@@ -30,7 +30,7 @@ export function BursarFinancePage({ direct, view, canManageFinance, canCreateInv
   const [terms, setTerms] = useState<SchoolTerm[]>([]);
   const [invoiceEnrollments, setInvoiceEnrollments] = useState<InvoiceOptionEnrollment[]>([]);
   const [technology, setTechnology] = useState<import('./api').TechnologyFee>();
-  const [gaps,setGaps]=useState<import('./api').MissingTechnology>();
+
   const [supplements,setSupplements]=useState<FeeStructureRecord[]>([]);
   const [fees, setFees] = useState<FeeStructureRecord[]>([]);
   const [invoices, setInvoices] = useState<FinanceInvoice[]>([]);
@@ -70,8 +70,10 @@ export function BursarFinancePage({ direct, view, canManageFinance, canCreateInv
       setTechnology(optionData.technologyFee);
       setFees(optionData.feeStructures);
       setSupplements(optionData.supplements??[]);
-      setGaps(invoiceData.technologyBalances);
-      setInvoices(invoiceData.invoices);
+
+      const policy=invoiceData.technologyBalances;
+      const missing=new Set(policy?.invoiceIds);
+      setInvoices(invoiceData.invoices.map(i=>policy&&missing.has(i._id)?{...i,amount:Math.round((i.amount+policy.amount)*100)/100,balance:Math.round((i.balance+policy.amount)*100)/100,status:i.amountPaid?'partial':'unpaid',pendingAdjustment:{amount:policy.amount,revision:policy.revision}}:i));
       setPayments(paymentData.payments);
       setSchoolSettings(settingsData.settings);
       setHasLoaded(true);
@@ -128,7 +130,7 @@ export function BursarFinancePage({ direct, view, canManageFinance, canCreateInv
   const [paymentLimit,more]=useState(40);
   const group=searchParams.get('register')||'';
   const period=searchParams.get('period')||'';
-  const missing=new Set(gaps?.invoiceIds);
+
   const feeMap=new Map([...fees,...supplements].map(f=>[f._id,f]));
   const invoiceMap=new Map(invoices.map(i=>[i._id,i]));
   const groupFor=(i:FinanceInvoice)=>feeMap.get(i.feeStructureId?._id)?.classId?._id||i.studentId?.classId?._id;
@@ -137,11 +139,11 @@ export function BursarFinancePage({ direct, view, canManageFinance, canCreateInv
   for(const i of byPeriod){
     const key=groupFor(i);
     if(!key||i.approvalStatus==='rejected')continue;
-    const n=counts.get(key)??{paid:0,total:0};n.total++;if(i.balance===0&&!missing.has(i._id))n.paid++;counts.set(key,n);
+    const n=counts.get(key)??{paid:0,total:0};n.total++;if(i.balance===0)n.paid++;counts.set(key,n);
   }
   const matches=(student:FinanceInvoice['studentId']|null)=>!find.trim()||[student?.userId?.firstName,student?.userId?.lastName,student?.admissionNumber].join(' ').toLowerCase().includes(find.trim().toLowerCase());
   const visibleInvoices=byPeriod.filter(i=>(!group||groupFor(i)===group)&&matches(i.studentId));
-  const missingRows=visibleInvoices.filter(i=>missing.has(i._id));
+
   const billedStudents=new Set(visibleInvoices.filter(i=>i.approvalStatus!=='rejected').map(i=>i.studentId._id));
   const unbilled=group&&period?invoiceEnrollments.filter(e=>e.classId?._id===group&&e.termId?._id===period&&(!studentFilterId||e.studentId._id===studentFilterId)&&matches(e.studentId)&&!billedStudents.has(e.studentId._id)):[];
   const awaiting=new Set(payments.filter(p=>p.approvalStatus==='pending').map(p=>p.invoiceId?._id));
@@ -280,17 +282,13 @@ export function BursarFinancePage({ direct, view, canManageFinance, canCreateInv
   const [picked,pick]=useState<string[]>([]);
   const editable=canManageFinance&&canApproveInvoices&&!localStorage.getItem('sapienza.officeMode');
   const matchingFees = fees.filter(f=>[f.name,f.category,f.classId?.name,f.classId?.section,f.classId?.level,f.schoolYearId?.name,f.termId?.name,...f.items.map(i=>i.name)].join(' ').toLowerCase().includes(feeQuery.trim().toLowerCase()));
-  const title = view==='newsletter'?'Fee newsletter':view === 'fees' ? 'Fee structures' : view === 'invoices' ? 'Invoices' : 'Payment status';
-  const confirmedAmount = visiblePayments.filter((payment) => payment.status === 'successful').reduce((sum, payment) => sum + payment.amount, 0);
+  const title = view==='overview'?'Finance overview':view==='newsletter'?'Fee newsletter':view === 'fees' ? 'Fee structures' : view === 'invoices' ? 'Invoices' : 'Payments';
+  const confirmedAmount = visiblePayments.filter((payment) => payment.status === 'successful' && payment.approvalStatus!=='pending' && payment.approvalStatus!=='rejected').reduce((sum, payment) => sum + payment.amount, 0);
 
 
   return <section className="bursar-workspace">
     <div className="bursar-heading"><div><small>FINANCE OFFICE</small><h2>{title}</h2></div><button type="button" onClick={() => void loadData()} disabled={loading}>Refresh</button></div>
-    <nav className="bursar-view-tabs" aria-label="Finance workspaces">{([
-      ['fees', 'Fee structures'],
-      ['invoices', 'Invoices'],
-      ['payments', 'Payments'],['newsletter','Fee newsletter']
-    ] as const).map(([route, label]) => <Link key={route} to={{ pathname: `${basePath}/${route}`, search: location.search }} className={view === route ? 'active' : ''} aria-current={view === route ? 'page' : undefined}>{label}</Link>)}{basePath === "/admin/finance" && canManageFinance && !localStorage.getItem("sapienza.officeMode") && <Link to="/admin/finance/remittances">Remittances</Link>}</nav>
+    <FinanceTabs view={view} base={basePath} manage={canManageFinance} search={location.search}/>
     {studentFilterId && <p className="bursar-student-context" role="status">Showing records for {contextStudent ? `${contextStudent.userId.firstName} ${contextStudent.userId.lastName}` : 'the selected student'} · <Link to={location.pathname}>Clear student filter</Link></p>}
     {error && <p className="form-error" role="alert">{error}</p>}
     {notice && <p className="bursar-notice" role="status">{notice}</p>}
@@ -298,8 +296,7 @@ export function BursarFinancePage({ direct, view, canManageFinance, canCreateInv
       : error && !hasLoaded ? <p className="muted" role="status">Finance records could not be loaded, so this list is not being shown as empty. Resolve the error above and refresh.</p>
         : <>
       {view==='newsletter'&&<Bulletin school={schoolSettings?.schoolName||'School'} fees={fees} technology={technology}/>}
-      {(view==='fees'||view==='newsletter')&&<p className="fd-policy">{technology?<><strong>Technology fee · {ngn(technology.amount)} per {technology.frequency}</strong> · Included in school fees. Extra charges do not repeat the fee.</>:<><strong>No active technology fee.</strong> The platform owner can activate it under Financial agreement for this school.</>}</p>}
-      {(view==='invoices'||view==='payments')&&<>
+      {(view==='invoices'||view==='payments'||view==='overview')&&<>
       <div className="fd-filters">
         <label>Session and term<select value={period} onChange={e=>scope('period',e.target.value)}><option value="">All terms</option>{terms.map(t=><option key={t._id} value={t._id}>{years.find(y=>y._id===t.schoolYearId)?.name} · {t.name}</option>)}</select></label>
         <label>Class · paid invoices<select value={group} onChange={e=>scope('register',e.target.value)}><option value="">All classes</option>{classes.filter(c=>!period||c.schoolYearId._id===terms.find(t=>t._id===period)?.schoolYearId).sort((a,b)=>a.name.localeCompare(b.name,'en',{numeric:true})).map(c=>{
@@ -308,7 +305,7 @@ export function BursarFinancePage({ direct, view, canManageFinance, canCreateInv
         })}</select></label>
         <label>Find student<input type="search" value={find} placeholder="Name or admission number" onChange={e=>{search(e.target.value);setOfflineInvoiceId('');setFeeStructureId('');more(40)}}/></label>
       </div>
-      {gaps&&<TechnologyPending policy={gaps} rows={missingRows} canIssue={canManageFinance&&canApproveInvoices&&!localStorage.getItem('sapienza.officeMode')} refresh={()=>loadData(true)}/>}
+      {view==='overview'&&<FinanceOverview invoices={visibleInvoices} base={basePath} search={location.search} fees={feeMap}/>}
       {unbilled.length>0&&<details className="fd-recovery"><summary>{unbilled.length} enrolled without a pending or approved invoice</summary>
         {unbilled.map(e=><p key={e._id}>{e.studentId.userId.firstName} {e.studentId.userId.lastName} · {e.studentId.admissionNumber}</p>)}
       </details>}
@@ -329,7 +326,6 @@ export function BursarFinancePage({ direct, view, canManageFinance, canCreateInv
           </div>
           <div className="bursar-items-heading"><strong>Charge items</strong><button type="button" onClick={() => setItems((current) => [...current, { name: '', amount: '' }])}>Add item</button></div>
           <div className="bursar-items">{items.map((item, index) => <div className="bursar-item-row" key={index}><label>Item name<input value={item.name} onChange={(event) => setItems((current) => current.map((entry, entryIndex) => entryIndex === index ? { ...entry, name: event.target.value } : entry))} required /></label><label>Amount<input type="number" min="0" step="0.01" value={item.amount} onChange={(event) => setItems((current) => current.map((entry, entryIndex) => entryIndex === index ? { ...entry, amount: event.target.value } : entry))} required /></label><button type="button" aria-label={`Remove ${item.name || 'charge item'}`} disabled={items.length === 1} onClick={() => setItems((current) => current.filter((_, entryIndex) => entryIndex !== index))}>Remove</button></div>)}</div>
-          {technology && <div className="bursar-context-note"><strong>Technology fee · {ngn(technology.amount)} per {technology.frequency}</strong><br/>{additional?'Already included in the class plan.':'Included automatically for each student.'}</div>}
           <div className="bursar-form-footer"><strong>Total per student · {ngn(total+fixedFee)}</strong><button className="primary" type="submit" disabled={saving || !classId || !termId || !dueDate}>{saving ? 'Saving...' : 'Create term fee structure'}</button></div>
         </form>}
         </details><h3>Saved fee structures ({matchingFees.length})</h3>
@@ -340,18 +336,16 @@ export function BursarFinancePage({ direct, view, canManageFinance, canCreateInv
         </div>}
         {editing&&<FeeEditor {...editing} technology={planned.get(editing.rows[0]._id)??0} close={()=>editFees(undefined)} done={msg=>{editFees(undefined);pick([]);setNotice(msg);setFeeStructureId('');void loadData(true)}}/>}
         {feeQuery&&!matchingFees.length&&<p>No matching fee structures.</p>}
-        <div className="bursar-table-wrap"><table className="bursar-table"><thead><tr><th>Fee structure</th><th>Category</th><th>School year</th><th>Term</th><th>Class</th><th>Due date</th><th>School charges</th><th>Technology fee</th><th>Total per student</th></tr></thead><tbody>{matchingFees.slice(0,feeLimit).map((fee) => <tr key={fee._id}><td><strong>{fee.name}</strong>{editable&&fee.schoolYearId.status!=='closed'&&<div className="fe-buttons">
+        <div className="bursar-table-wrap"><table className="bursar-table"><thead><tr><th>Fee structure</th><th>School year</th><th>Term</th><th>Class</th><th>Due date</th><th>Total per student</th></tr></thead><tbody>{matchingFees.slice(0,feeLimit).map((fee) => <tr key={fee._id}><td><strong>{fee.name}</strong>{editable&&fee.schoolYearId.status!=='closed'&&<div className="fe-buttons">
         <input type="checkbox" aria-label={'Select '+fee.name+' '+fee.classId.name} style={{width:18}} checked={picked.includes(fee._id)} disabled={picked.length>=500&&!picked.includes(fee._id)} onChange={e=>pick(e.target.checked?[...picked,fee._id]:picked.filter(id=>id!==fee._id))}/>
         <button onClick={()=>editFees({rows:[fee],remove:false})}>Edit</button>
-        <button className="fe-delete" onClick={()=>editFees({rows:[fee],remove:true})}>Delete</button></div>}<small>{fee.items.map((item) => `${item.name}: ${money(item.amount)}`).join(' · ')}</small></td><td>{fee.category || 'General'}</td><td>{fee.schoolYearId.name}</td><td>{fee.termId?.name ?? 'Legacy'}</td><td>{classLabel(fee.classId)}</td><td>{feeDate(fee.dueDate)}</td><td>{ngn(fee.totalAmount)}</td><td>{planned.has(fee._id)?ngn(planned.get(fee._id)!):technology&&fee.termId?'Included elsewhere':'—'}</td><td><strong>{ngn(fee.totalAmount+(planned.get(fee._id)??0))}</strong></td></tr>)}</tbody></table>{fees.length === 0 && <p className="muted">No fee structures created yet. Student invoices appear separately under Invoices.</p>}</div>
+        <button className="fe-delete" onClick={()=>editFees({rows:[fee],remove:true})}>Delete</button></div>}<details><summary>Breakdown</summary>{fee.items.map((item,i)=><small key={i}>{item.name} · {ngn(item.amount)}</small>)}{!!planned.get(fee._id)&&<small>Technology fee · {ngn(planned.get(fee._id)!)}</small>}</details></td><td>{fee.schoolYearId.name}</td><td>{fee.termId?.name ?? 'Legacy'}</td><td>{classLabel(fee.classId)}</td><td>{feeDate(fee.dueDate)}</td><td><strong>{ngn(fee.totalAmount+(planned.get(fee._id)??0))}</strong></td></tr>)}</tbody></table>{fees.length === 0 && <p className="muted">No fee structures created yet. Student invoices appear separately under Invoices.</p>}</div>
         {matchingFees.length>feeLimit&&<button onClick={()=>showFees(feeLimit+20)}>Load more ({matchingFees.length-feeLimit} remaining)</button>}
           </>}
       {view === 'invoices' && <>
-        {!technology&&<small>No active technology fee. New invoices will only include school charges.</small>}
         {canCreateInvoices && <details className="fd-recovery"><summary>Generate missing invoices</summary><form className="bursar-form bursar-invoice-form" onSubmit={submitInvoice}>
           <header><small>BILLING</small><h3>Automatic enrollment billing</h3><p>New enrollments generate invoices from the matching class, school year, and term fee structure. Use this recovery workflow only for existing enrollments that are missing an invoice.</p></header>
-        {technology && <div className="bursar-context-note"><strong>Technology fee · ₦{money(technology.amount)}</strong><br />Included once per student per {technology.frequency}. {selectedFee && <>Plan total · {ngn(selectedFee.totalAmount+(planned.get(selectedFee._id)??0))}. Additional invoices do not repeat the fee.</>}</div>}
-          <label>Term fee structure<select value={feeStructureId} onChange={(event) => { setFeeStructureId(event.target.value); setStudentId(''); }} required><option value="">Select fee structure</option>{fees.filter((fee) => fee.termId&&(!group||fee.classId._id===group)&&(!period||fee.termId._id===period)).map((fee) => <option key={fee._id} value={fee._id}>{fee.name} · {fee.schoolYearId.name} · {classLabel(fee.classId)} · {fee.termId?.name} · {money(fee.totalAmount)}</option>)}</select></label>
+          <label>Term fee structure<select value={feeStructureId} onChange={(event) => { setFeeStructureId(event.target.value); setStudentId(''); }} required><option value="">Select fee structure</option>{fees.filter((fee) => fee.termId&&(!group||fee.classId._id===group)&&(!period||fee.termId._id===period)).map((fee) => <option key={fee._id} value={fee._id}>{fee.name} · {fee.schoolYearId.name} · {classLabel(fee.classId)} · {fee.termId?.name} · {ngn(fee.totalAmount+(planned.get(fee._id)??0))}</option>)}</select></label>
           <label>Student (manual fallback)<select value={studentId} onChange={(event) => setStudentId(event.target.value)}><option value="">Select a student</option>{studentsForSelectedFee.map((enrollment) => <option key={enrollment.studentId._id} value={enrollment.studentId._id}>{enrollment.studentId.userId.firstName} {enrollment.studentId.userId.lastName} · {enrollment.studentId.admissionNumber}</option>)}</select></label>
           <p className="bursar-context-note" role="status">{selectedFee ? `${studentsMissingInvoice.length} of ${studentsForSelectedFee.length} active students in this class, school year, and term are missing this invoice.` : 'Select a fee structure to preview missing invoices.'}</p>
           <div className="invoice-actions">
@@ -359,7 +353,7 @@ export function BursarFinancePage({ direct, view, canManageFinance, canCreateInv
             <button type="submit" disabled={saving || !feeStructureId || !studentId || !studentsMissingInvoice.some((enrollment) => enrollment.studentId._id === studentId)}>{saving ? 'Submitting...' : 'Create one missing invoice'}</button>
           </div>
         </form></details>}
-        <InvoiceDesk missing={missing} amount={gaps?.amount??0} invoices={visibleInvoices} payments={payments} fees={feeMap} manage={canManageFinance}
+        <InvoiceDesk invoices={visibleInvoices} payments={payments} fees={feeMap} manage={canManageFinance}
           direct={direct&&canApproveInvoices&&canApprovePayments} busy={saving}
           complete={msg=>{setNotice(msg);void loadData(true)}} refresh={()=>void loadData(true)}
           review={canApproveInvoices?reviewInvoice:undefined} reviewPayment={canApprovePayments?reviewPayment:undefined}
@@ -376,7 +370,7 @@ export function BursarFinancePage({ direct, view, canManageFinance, canCreateInv
         })} />
       </>}
       {view === 'payments' && <>
-        <div className="bursar-summary"><div><small>CONFIRMED RECEIPTS</small><strong>{money(confirmedAmount)}</strong></div><div><small>OUTSTANDING</small><strong>{money(missingRows.length*(gaps?.amount??0)+visibleInvoices.filter(i=>i.approvalStatus!=='rejected').reduce((sum, invoice) => sum + invoice.balance, 0))}</strong></div><div><small>TRANSACTIONS</small><strong>{visiblePayments.length}</strong></div></div>
+        <div className="bursar-summary"><div><small>CONFIRMED RECEIPTS</small><strong>{money(confirmedAmount)}</strong></div><div><small>OUTSTANDING</small><strong>{money(visibleInvoices.filter(i=>i.approvalStatus!=='rejected').reduce((sum, invoice) => sum + invoice.balance, 0))}</strong></div><div><small>TRANSACTIONS</small><strong>{visiblePayments.length}</strong></div></div>
         {!canManageFinance && <p className="bursar-context-note" role="status">Recording offline payments requires finance management access.</p>}
         {canManageFinance && <form className="fd-filters" onSubmit={event=>{
           event.preventDefault();openReceipt(visibleInvoices.find(i=>i._id===offlineInvoiceId));
@@ -390,7 +384,7 @@ export function BursarFinancePage({ direct, view, canManageFinance, canCreateInv
           navigate({pathname:location.pathname,search:query.toString()},{replace:true});void loadData(true);
         }}/>}
         {!canApprovePayments && visiblePayments.some((payment) => payment.approvalStatus === 'pending') && <p className="bursar-context-note" role="status">There are offline payments awaiting review. Approving or rejecting them requires finance payment approval access.</p>}
-        <PaymentTable missing={missing} amount={gaps?.amount??0} invoiceMap={invoiceMap} fees={feeMap} payments={visiblePayments.slice(0,paymentLimit)} onReview={canApprovePayments ? (paymentId, status) => void reviewPayment(paymentId, status) : undefined} />
+        <PaymentTable collect={canManageFinance?(bill)=>{if(!awaiting.has(bill._id))openReceipt(bill)}:undefined} invoiceMap={invoiceMap} fees={feeMap} payments={visiblePayments.slice(0,paymentLimit)} onReview={canApprovePayments ? (paymentId, status) => void reviewPayment(paymentId, status) : undefined} />
         {visiblePayments.length>paymentLimit&&<button onClick={()=>more(paymentLimit+40)}>Show more payments</button>}
       </>}
     </>}
@@ -398,14 +392,14 @@ export function BursarFinancePage({ direct, view, canManageFinance, canCreateInv
   </section>;
 }
 
-function PaymentTable({missing,amount,invoiceMap,fees,payments,onReview}: {missing:Set<string>;amount:number;invoiceMap:Map<string,FinanceInvoice>;fees:Map<string,FeeStructureRecord>;payments: PaymentTransaction[]; onReview?: (paymentId: string, status: 'approved' | 'rejected') => void }) {
+function PaymentTable({invoiceMap,fees,payments,onReview,collect}: {collect?:(bill:FinanceInvoice)=>void;invoiceMap:Map<string,FinanceInvoice>;fees:Map<string,FeeStructureRecord>;payments: PaymentTransaction[]; onReview?: (paymentId: string, status: 'approved' | 'rejected') => void }) {
   function balance(payment:PaymentTransaction){
     const ref=payment.invoiceId;
     if(!ref)return null;
     const bill=invoiceMap.get(ref._id);
-    const extra=missing.has(ref._id)?amount:0;
-    const left=(bill?.balance??ref.balance)+extra;
-    return <small>{left>0?'Outstanding '+ngn(left):'Paid in full'}{extra>0?' · Technology fee pending '+ngn(extra):bill?.technologyFee?' · Includes '+ngn(bill.technologyFee)+' technology fee':''}</small>;
+    const left=bill?.balance??ref.balance;
+    if(bill?.approvalStatus==="rejected")return <small>Invoice rejected</small>;
+    return <><small>{left>0?'Balance '+ngn(left):'Paid in full'}</small>{bill&&left>0&&collect&&(bill.approvalStatus??'approved')==='approved'&&!payments.some(p=>p.invoiceId?._id===ref._id&&p.approvalStatus==='pending')&&<button type="button" onClick={()=>collect(bill)}>Record balance payment</button>}</>;
   }
-  return <div className="bursar-table-wrap"><table className="bursar-table payment-table"><thead><tr><th>Transaction</th><th>Student</th><th>Class</th><th>Fee / invoice</th><th>Provider</th><th>Amount</th><th>Recorded</th><th>Status</th>{onReview && <th>Review</th>}</tr></thead><tbody>{payments.map((payment) => <tr key={payment._id}><td><strong>{payment.transactionReference}</strong><small>{payment.paidAt ? `Confirmed ${new Date(payment.paidAt).toLocaleString()}` : `Created ${new Date(payment.createdAt).toLocaleString()}`}</small></td><td>{payment.studentId ? <><strong>{payment.studentId.userId.firstName} {payment.studentId.userId.lastName}</strong><small>{payment.studentId.admissionNumber}</small></> : 'Student record unavailable'}</td><td>{fees.get(invoiceMap.get(payment.invoiceId?._id||'')?.feeStructureId?._id||'')?.classId?.name||payment.studentId?.classId?.name||'—'}</td><td>{payment.invoiceId?.feeStructureId?.name ?? 'Invoice unavailable'}{balance(payment)}</td><td>{payment.provider}</td><td>{money(payment.amount)}</td><td>{new Date(payment.createdAt).toLocaleDateString()}</td><td><span className={`invoice-status status-${payment.status}`}>{payment.approvalStatus === 'pending' ? 'awaiting approval' : payment.status}</span></td>{onReview && <td>{payment.approvalStatus === 'pending' && <div className="invoice-actions"><button type="button" onClick={() => onReview(payment._id, 'approved')}>Approve</button><button type="button" onClick={() => onReview(payment._id, 'rejected')}>Reject</button></div>}</td>}</tr>)}</tbody></table>{payments.length === 0 && <p className="muted">No payment transactions have been recorded.</p>}</div>;
+  return <div className="bursar-table-wrap"><table className="bursar-table payment-table"><thead><tr><th>Transaction</th><th>Student</th><th>Class</th><th>Fee / invoice</th><th>Provider</th><th>Amount</th><th>Recorded</th><th>Transaction status</th>{onReview && <th>Review</th>}</tr></thead><tbody>{payments.map((payment) => <tr key={payment._id}><td><strong>{payment.transactionReference}</strong><small>{payment.paidAt && payment.status==='successful' && payment.approvalStatus!=='pending' && payment.approvalStatus!=='rejected' ? `Confirmed ${new Date(payment.paidAt).toLocaleString()}` : `Created ${new Date(payment.createdAt).toLocaleString()}`}</small></td><td>{payment.studentId ? <><strong>{payment.studentId.userId.firstName} {payment.studentId.userId.lastName}</strong><small>{payment.studentId.admissionNumber}</small></> : 'Student record unavailable'}</td><td>{fees.get(invoiceMap.get(payment.invoiceId?._id||'')?.feeStructureId?._id||'')?.classId?.name||payment.studentId?.classId?.name||'—'}</td><td>{payment.invoiceId?.feeStructureId?.name ?? 'Invoice unavailable'}{balance(payment)}</td><td>{payment.provider}</td><td>{money(payment.amount)}</td><td>{new Date(payment.createdAt).toLocaleDateString()}</td><td><span className={`invoice-status status-${payment.status}`}>{payment.approvalStatus === 'pending' ? 'awaiting approval' : payment.approvalStatus==='rejected'?'rejected':payment.status}</span></td>{onReview && <td>{payment.approvalStatus === 'pending' && <div className="invoice-actions"><button type="button" onClick={() => onReview(payment._id, 'approved')}>Approve</button><button type="button" onClick={() => onReview(payment._id, 'rejected')}>Reject</button></div>}</td>}</tr>)}</tbody></table>{payments.length === 0 && <p className="muted">No payment transactions have been recorded.</p>}</div>;
 }

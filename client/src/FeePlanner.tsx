@@ -142,7 +142,7 @@ export function FeePlanner({
       : active.some((t) => !/^\d{4}-\d{2}-\d{2}$/.test(dates[t._id]))
         ? 'Choose a due date for each selected term.'
         : !charges.length || invalid
-          ? 'Check each item has a name, a selected class or level and at least one positive whole-naira amount. Leave technology fees out.'
+          ? 'Check each item has a name, a selected class or level and at least one positive whole-naira amount.'
           : duplicate
             ? 'A charge appears twice for the same class and term. Check the item names and class selections.'
             : !next.length
@@ -358,18 +358,7 @@ export function FeePlanner({
                     </label>
                   )}
                 </div>
-                {technology && <section className="fp-fixed">
-                  <strong>Technology fee · Included</strong>
-                  <small>Set by Marthington · Once per student per {technology.frequency}</small>
-                  <div className="fp-grid">
-                    {(technology.frequency==='term'?active:[active[0]]).map(t=>
-                      <label key={t._id}>{technology.frequency==='term'?t.name:'Session'}
-                        <input readOnly value={money(technology.amount)} aria-label={'Technology fee · '+t.name}/>
-                      </label>)}
-                  </div>
-                  {selected.length===1 && plan.filter(p=>!p.skip && p.total).map(p=>
-                    <strong key={p.t._id}>{p.t.name} total · {money(p.total+p.included)}</strong>)}
-                </section>}
+                {selected.length===1&&next.length>0&&<section className="fp-fixed">{next.map(p=><strong key={p.t._id}>{p.t.name} total · {money(p.total+p.included)}</strong>)}</section>}
                 <div className="fp-actions">
                   {[...presets, 'Custom'].map((x) => (
                     <button
@@ -500,11 +489,6 @@ export function FeePlanner({
               already set · {plan.filter((p) => !p.skip && !p.total).length}{' '}
               without charges. Only new structures will be saved.
             </p>
-            {technology && (
-              <p>
-                Totals include the {money(technology.amount)} technology fee once per student per {technology.frequency}.
-              </p>
-            )}
             <div className="fp-review">
               {plan.map(({ c, t, items, skip, total, included }) => (
                 <details key={c._id + t._id}>

@@ -1,3 +1,4 @@
+import {financeReset,resetEnabled} from './finance-reset.js';
 import { schoolConnection } from '../config/school.js';
 import { Router } from 'express';
 import mongoose, { type ClientSession } from 'mongoose';
@@ -62,6 +63,7 @@ router.use(authenticate, requirePermission('users:manage'), async (req: Authenti
   }
 });
 
+router.post('/finance-reset', financeReset);
 async function directory(actor: string, root: boolean, session?: ClientSession, ids?: string[]) {
   const query = ids ? { _id: { $in: ids.map(oid) } } : {};
   const users = await collection('User')
@@ -135,6 +137,7 @@ router.get('/', async (req: AuthenticatedRequest, res, next) => {
       people: await directory(req.user!.id, res.locals.root),
       root: res.locals.root,
       test: testMode(),
+      financeTest: res.locals.root && resetEnabled(),
       batches,
     });
   } catch (e) {

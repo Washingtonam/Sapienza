@@ -20,7 +20,7 @@ const money = (amount: number) => new Intl.NumberFormat(undefined, { maximumFrac
 export function InvoicePrintDocument({ invoice, settings }: { invoice: InvoicePrintData; settings: SchoolSettings }) {
   return <article className="invoice-print-document">
     <header>
-      <small>SCHOOL FEE INVOICE</small>
+      <small>{invoice.balance===0?'SCHOOL FEES · PAID IN FULL':'SCHOOL FEE INVOICE'}</small>
       <h1>{settings.schoolName}</h1>
       <p>{settings.tagline}</p>
     </header>
@@ -33,10 +33,6 @@ export function InvoicePrintDocument({ invoice, settings }: { invoice: InvoicePr
       <div><dt>Due date</dt><dd>{feeDate(invoice.dueDate)}</dd></div>
     </dl>
     <section className="invoice-print-total">
-      {invoice.technologyFee ? <>
-        <div><span>{invoice.feeName}</span><strong>{money(invoice.amount - invoice.technologyFee)}</strong></div>
-        <div><span>Technology fee</span><strong>{money(invoice.technologyFee)}</strong></div>
-      </> : null}
       <div><span>Invoice total</span><strong>{money(invoice.amount)}</strong></div>
       <div><span>Paid</span><strong>{money(invoice.amountPaid)}</strong></div>
       <div><span>Balance due</span><strong>{money(invoice.balance)}</strong></div>

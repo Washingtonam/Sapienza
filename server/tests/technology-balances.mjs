@@ -296,6 +296,48 @@ try {
   console.log(
     'PASS technology balances, agreement scope, invoice preservation and remittance',
   );
+  const controls = supertest(
+    express()
+      .use(express.json())
+      .use((await import('../dist/routes/data-management.js')).default),
+  );
+  const reset = (body) =>
+    controls.post('/finance-reset').set('Authorization', auth).send(body);
+  await reset({ scope: 'all' }).expect(403);
+  process.env.SCHOOL_DATA_MODE = 'test';
+  process.env.SMS_FINANCE_TEST_DATABASE = mongoose.connection.name;
+  const before = await m('Invoice').countDocuments();
+  const transfers = mongoose.connection.db.collection('smsRemittances');
+  await transfers.insertMany([
+    { subject: 'school-0001' },
+    { subject: 'school-other' },
+  ]);
+  const resetPreview = (await reset({ scope: 'all' }).expect(200)).body;
+  assert.equal(resetPreview.counts.invoices, before);
+  await reset({
+    scope: 'all',
+    review: resetPreview.token,
+    confirmation: 'wrong',
+  }).expect(409);
+  assert.equal(await m('Invoice').countDocuments(), before);
+  await reset({
+    scope: 'all',
+    review: resetPreview.token,
+    confirmation: resetPreview.phrase,
+  }).expect(200);
+  assert.equal(await m('Invoice').countDocuments(), 0);
+  assert.equal(await transfers.countDocuments({ subject: 'school-other' }), 1);
+  assert.equal(
+    await mongoose.connection.db
+      .collection('financeTestBackups')
+      .countDocuments({ kind: 'invoices' }),
+    before,
+  );
+  assert.ok(await policy.countDocuments());
+  assert.ok(await m('Student').countDocuments());
+  console.log(
+    'PASS test database restriction, confirmation, backup and school isolation',
+  );
 } finally {
   await mongoose.connection.dropDatabase();
   await mongoose.disconnect();

@@ -193,7 +193,6 @@ export function Remittances({ owner, expanded = false }: { owner?: Owner; expand
               {report.studentPending>0&&<div className="bursar-context-note">
 
                 <p>Unpaid student fees are separate from the amount the school owes Marthington. Only confirmed collections count towards remittance.</p>
-                {report.missingCount>0&&<p>{money(report.unbilled)} is pending on {report.missingCount} existing invoices. {!owner&&<a href="/admin/finance/invoices">Review pending fees</a>}</p>}
               </div>}
               {report.credit > 0 && (
                 <p>

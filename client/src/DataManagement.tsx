@@ -1,3 +1,4 @@
+import {FinanceReset} from './FinanceReset';
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
@@ -134,6 +135,7 @@ export function DataManagement() {
           </button>
         </p>
       )}
+      {data?.financeTest && <FinanceReset/>}
       {!data && !error && <p>Loading records…</p>}
       {data && (
         <fieldset disabled={busy}>

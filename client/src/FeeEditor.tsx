@@ -191,10 +191,7 @@ export function FeeEditor({
               )}
             </fieldset>
             <div className="fe-total">
-              School charges · {money(f.totalAmount)} → {money(total)}
-              {technology > 0 && (
-                <div>Fixed technology fee · {money(technology)}</div>
-              )}
+              Previous total · {money(f.totalAmount + technology)}
               <strong>Plan total · {money(total + technology)}</strong>
             </div>
           </>
@@ -204,7 +201,7 @@ export function FeeEditor({
             {preview.count} invoices will be {remove ? 'deleted' : 'updated'}.{' '}
             {!remove && (
               <>
-                Payments and existing technology charges stay recorded.{' '}
+                Previous payments stay credited.{' '}
                 {preview.reopened} paid invoices will have a new balance.
               </>
             )}

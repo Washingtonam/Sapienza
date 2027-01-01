@@ -1,3 +1,4 @@
+import {planTechnology} from './planTechnology';
 import { classLabel } from './class-groups';
 import { useEffect, useState } from 'react';
 import { createBulkFinanceInvoices, createFinanceInvoice, financeInvoiceOptions, myInvoiceSubmissions, type FinanceInvoice, type InvoiceOptionEnrollment, type FeeStructureRecord } from './api';
@@ -75,7 +76,7 @@ export function TeacherInvoiceWorkspace() {
     {loading ? <p className="muted" aria-live="polite">Loading your class fee schedules...</p> : <>
       <form className="bursar-form bursar-invoice-form" onSubmit={(event) => { event.preventDefault(); void createInvoices(false); }}>
         <header><small>TERM BILLING</small><h3>Submit a class invoice</h3></header>
-        {technology && <div className="bursar-context-note"><strong>Technology fee · ₦{money(technology.amount)}</strong><br />Automatically added once per student per {technology.frequency}. Set by Marthington. {selectedFee && <>Total with fee: ₦{money(selectedFee.totalAmount + technology.amount)}. If already billed, only ₦{money(selectedFee.totalAmount)} applies.</>}</div>}
+        {selectedFee&&<strong>Total per student · ₦{money(selectedFee.totalAmount+(planTechnology(fees,technology).get(selectedFee._id)??0))}</strong>}
         <label>Fee schedule<select value={feeStructureId} onChange={(event) => { setFeeStructureId(event.target.value); setStudentId(''); }} required><option value="">Select fee schedule</option>{fees.map((fee) => <option key={fee._id} value={fee._id}>{fee.name} · {fee.schoolYearId.name} · {classLabel(fee.classId)} · {fee.termId?.name}</option>)}</select></label>
         <label>Student (optional individual submission)<select value={studentId} onChange={(event) => setStudentId(event.target.value)}><option value="">Select a student</option>{classRoster.map((entry) => <option key={entry.studentId._id} value={entry.studentId._id}>{entry.studentId.userId.firstName} {entry.studentId.userId.lastName} · {entry.studentId.admissionNumber}</option>)}</select></label>
         <div className="invoice-actions">

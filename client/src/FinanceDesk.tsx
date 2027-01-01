@@ -1,4 +1,4 @@
-import {planTechnology} from './planTechnology';
+import { planTechnology } from './planTechnology';
 import { useState, useEffect, useRef } from 'react';
 import {
   recordOfflinePayment,
@@ -16,8 +16,6 @@ export const ngn = (value: number) =>
 type Invoice = FinanceInvoice;
 type Review = (id: string, status: 'approved' | 'rejected') => void;
 export function InvoiceDesk({
-  missing,
-  amount,
   invoices,
   payments,
   fees,
@@ -30,8 +28,6 @@ export function InvoiceDesk({
   complete,
   refresh,
 }: {
-  missing: Set<string>;
-  amount: number;
   invoices: Invoice[];
   payments: PaymentTransaction[];
   fees: Map<string, FeeStructureRecord>;
@@ -63,22 +59,11 @@ export function InvoiceDesk({
         : pending.has(i._id)
           ? 'Review payment'
           : i.balance <= 0
-            ? missing.has(i._id)
-              ? 'Technology pending'
-              : 'Paid'
+            ? 'Paid'
             : i.amountPaid
               ? 'Part paid'
               : 'Unpaid';
-  const rows = invoices.filter(
-    (i) =>
-      !status ||
-      state(i) === status ||
-      (status === 'Technology pending' &&
-        (missing.has(i._id) ||
-          (!!i.technologyFee &&
-            i.balance > 0 &&
-            i.approvalStatus !== 'rejected'))),
-  );
+  const rows = invoices.filter((i) => !status || state(i) === status);
   return (
     <>
       <div className="fd-tabs">
@@ -88,7 +73,6 @@ export function InvoiceDesk({
           'Unpaid',
           'Part paid',
           'Review payment',
-          'Technology pending',
           'Paid',
           'Rejected',
         ].map((s) => (
@@ -102,14 +86,7 @@ export function InvoiceDesk({
           >
             {s || 'All'} ·{' '}
             {s
-              ? invoices.filter((i) =>
-                  s === 'Technology pending'
-                    ? missing.has(i._id) ||
-                      (!!i.technologyFee &&
-                        i.balance > 0 &&
-                        i.approvalStatus !== 'rejected')
-                    : state(i) === s,
-                ).length
+              ? invoices.filter((i) => state(i) === s).length
               : invoices.length}
           </button>
         ))}
@@ -142,16 +119,10 @@ export function InvoiceDesk({
                 </small>
               </div>
               <div>
-                <strong>{ngn(i.balance+(missing.has(i._id)?amount:0))} outstanding</strong>
-                {missing.has(i._id) && (
-                  <small>Technology fee pending · {ngn(amount)}</small>
-                )}
+                <strong>{ngn(i.balance)} outstanding</strong>
                 <small>
-                  {ngn(i.amountPaid)} paid of {ngn(i.amount+(missing.has(i._id)?amount:0))}
+                  {ngn(i.amountPaid)} paid of {ngn(i.amount)}
                 </small>
-                {!!i.technologyFee && (
-                  <small>Includes {ngn(i.technologyFee)} technology fee</small>
-                )}
                 <span
                   className={
                     'fd-status ' + (state(i) === 'Paid' ? 'settled' : '')
@@ -194,7 +165,11 @@ export function InvoiceDesk({
                       disabled={busy}
                       onClick={() => select(i)}
                     >
-                      {approved ? 'Record payment' : 'Approve & record payment'}
+                      {approved
+                        ? i.amountPaid
+                          ? 'Record balance payment'
+                          : 'Record payment'
+                        : 'Approve & record payment'}
                     </button>
                   )}
                 {i.approvalStatus === 'pending' && review && (
@@ -213,8 +188,10 @@ export function InvoiceDesk({
                     </button>
                   </>
                 )}
-                {approved && !missing.has(i._id) && (
-                  <button onClick={() => print(i)}>Print / Save PDF</button>
+                {approved && (
+                  <button onClick={() => print(i)}>
+                    {i.balance === 0 ? 'Print receipt' : 'Print / Save PDF'}
+                  </button>
                 )}
               </div>
             </article>
@@ -285,6 +262,15 @@ export function Receipt({
           };
           setBusy(true);
           try {
+            if (bill.pendingAdjustment) {
+              await request('/finance/technology-balances/apply', {
+                method: 'POST',
+                body: JSON.stringify({
+                  ...bill.pendingAdjustment,
+                  invoiceIds: [bill._id],
+                }),
+              });
+            }
             if (direct) {
               const result = await request<{ transactionReference: string }>(
                 '/finance/payments/confirm',
@@ -402,7 +388,7 @@ export function Bulletin({
         f.schoolYearId.name + ' · ' + f.termId!.name,
       ]),
   );
-  const planned = planTechnology(fees,technology);
+  const planned = planTechnology(fees, technology);
   const schedules = fees.filter((f) => term && f.termId?._id === term);
   const groups = [
     ...new Map(schedules.map((f) => [f.classId._id, f.classId.name])).entries(),
@@ -509,18 +495,14 @@ export function Bulletin({
               {note ||
                 'Please review the charges and due dates for your child’s class. Check the student invoice for the exact balance.'}
             </p>
-            {technology && (
-              <p>
-                Technology fee · {ngn(technology.amount)} once per student per{' '}
-                {technology.frequency}. If already billed for this{' '}
-                {technology.frequency}, it will not be added again.
-              </p>
-            )}
             {groups
               .filter(([id]) => !group || id === group)
               .map(([id, name]) => {
                 const entries = schedules.filter((f) => f.classId._id === id);
-                const included = entries.reduce((n,f)=>n+(planned.get(f._id)??0),0);
+                const included = entries.reduce(
+                  (n, f) => n + (planned.get(f._id) ?? 0),
+                  0,
+                );
                 const total = entries.reduce(
                   (sum, f) => sum + f.totalAmount,
                   0,
@@ -533,15 +515,11 @@ export function Bulletin({
                         <strong>
                           {f.name} · due {feeDate(f.dueDate)}
                         </strong>
-                        {f.items.map((item, n) => (
-                          <p key={n}>
-                            {item.name} — {ngn(item.amount)}
-                          </p>
-                        ))}
-                        <p>Subtotal — {ngn(f.totalAmount)}</p>
+                        <p>{f.items.map((item) => item.name).join(' · ')}</p>
+                        <p>{ngn(f.totalAmount + (planned.get(f._id) ?? 0))}</p>
                       </div>
                     ))}
-                    {!!included && <p>Technology fee — {ngn(included)}</p>}
+
                     <strong>Total per student — {ngn(total + included)}</strong>
                   </section>
                 );

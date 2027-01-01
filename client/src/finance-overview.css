@@ -1,0 +1,36 @@
+.finance-overview article {
+  border: 1px solid #d8e5e5;
+  border-radius: 16px;
+  background: white;
+  padding: 20px;
+  margin-top: 16px;
+  color: #18374c;
+}
+.finance-overview progress {
+  display: block;
+  width: 100%;
+  accent-color: #087969;
+  margin: 12px 0;
+  height: 12px;
+}
+.finance-overview a {
+  color: #09695d;
+  text-decoration: none;
+  font-weight: 600;
+}
+.finance-debtor {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  padding: 14px 0;
+  gap: 8px;
+  border-top: 1px solid #e2eceb;
+}
+.finance-debtor:hover {
+  text-decoration: underline;
+}
+.bursar-workspace .bursar-view-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
