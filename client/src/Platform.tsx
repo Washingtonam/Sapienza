@@ -1,3 +1,4 @@
+import { SchoolDemo } from './SchoolDemo';
 import { Link, Outlet, useMatch } from 'react-router-dom';
 import './platform.css';
 import './showcase.css';
@@ -312,7 +313,7 @@ export function Platform({ destination }: { destination: string }) {
       <header className="mt-wrap">
         {brand}
         <nav aria-label="Page sections">
-          <a href="#tour">How it works</a>
+          <a href="#demo">Try the demo</a>
           <a href="#features">Features</a>
           <a href="#setup">Getting started</a>
         </nav>
@@ -341,28 +342,34 @@ export function Platform({ destination }: { destination: string }) {
             <button className="mt-btn" onClick={start} aria-haspopup="dialog">
               Get your school started →
             </button>
-            <a href="#tour">Take the tour ↓</a>
+            <a href="#demo">Try the demo ↓</a>
           </div>
           <p className="mt-hint">Request onboarding or a demo via WhatsApp.</p>
         </div>
         <Sample />
       </section>
-      <Tour />
-      <section id="features" className="mt-wrap mt-section">
-        <small>Platform features</small>
-        <h2>From the first register to the final report.</h2>
-        <div className="mt-tools">
-          {tools.map(([name, body, path]) => (
-            <article key={name}>
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d={path} />
-              </svg>
-              <h3>{name}</h3>
-              <p>{body}</p>
-            </article>
-          ))}
-        </div>
-      </section>
+      <SchoolDemo
+        tour={
+          <>
+            <Tour />
+            <section id="features" className="mt-wrap mt-section">
+              <small>Platform features</small>
+              <h2>From the first register to the final report.</h2>
+              <div className="mt-tools">
+                {tools.map(([name, body, path]) => (
+                  <article key={name}>
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d={path} />
+                    </svg>
+                    <h3>{name}</h3>
+                    <p>{body}</p>
+                  </article>
+                ))}
+              </div>
+            </section>
+          </>
+        }
+      />
       <section id="setup" className="mt-wrap mt-section mt-setup">
         <div>
           <small>Getting started</small>
@@ -430,6 +437,14 @@ export function Platform({ destination }: { destination: string }) {
             <p>{answer}</p>
           </details>
         ))}
+      </section>
+      <section className="try-cta">
+        <div className="mt-wrap">
+          <h2>Ready to bring your school on board?</h2>
+          <button className="mt-btn" onClick={start} aria-haspopup="dialog">
+            Talk to us on WhatsApp →
+          </button>
+        </div>
       </section>
       <footer className="mt-wrap">
         {brand}

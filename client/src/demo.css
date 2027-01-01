@@ -1,0 +1,241 @@
+.try-block {
+  padding: 52px 0 80px;
+  border-top: 1px solid #d5e4da;
+}
+.try-frame {
+  margin-top: 32px;
+  border: 1px solid #bfd9c9;
+  border-radius: 24px;
+  background: #eaf4ec;
+  overflow: hidden;
+}
+.try-head,
+.try-line,
+.try-total,
+.try-cta .mt-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.try-head {
+  padding: 16px 4%;
+  background: #103e36;
+  color: white;
+}
+.try-head button,
+.try-link {
+  color: #09634d;
+  background: none;
+  font-weight: 700;
+  padding: 8px 0;
+}
+.try-head button {
+  color: #ffda89;
+}
+.try-roles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 18px 0;
+}
+.try-frame > .try-roles {
+  padding: 18px 4%;
+  background: white;
+  border-bottom: 1px solid #d5e4da;
+  margin: 0;
+}
+.try-roles button {
+  background: white;
+  border: 1px solid #c2d8cc;
+  color: #103e36;
+  padding: 9px 16px;
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 700;
+}
+.try-roles button:hover {
+  border-color: #09725b;
+}
+.try-roles button[aria-pressed="true"] {
+  background: #103e36;
+  color: white;
+}
+.try-body,
+.try-docs {
+  display: grid;
+  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.15fr);
+  gap: 6%;
+  align-items: center;
+}
+.try-body {
+  padding: 4%;
+}
+.try-body > * {
+  min-width: 0;
+}
+.mt-page .try-body h3,
+.mt-page .try-paper h3 {
+  margin: 10px 0;
+  font-size: clamp(22px, 2vw, 30px);
+}
+.mt-page .try-body p,
+.mt-page .try-paper p {
+  font-size: 16px;
+  margin-bottom: 18px;
+}
+.try-body label,
+.try-body legend {
+  font-weight: 700;
+}
+.try-body fieldset {
+  padding: 0;
+  border: 0;
+  margin: 12px 0;
+}
+.try-body input,
+.try-body select {
+  padding: 10px;
+  border: 1px solid #a6c5b7;
+  color: #103e36;
+  background: white;
+  border-radius: 10px;
+  font: inherit;
+  accent-color: #09725b;
+}
+.try-body input {
+  display: block;
+  width: 100%;
+  margin: 6px 0 15px;
+  font-size: 18px;
+}
+.try-body button:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+.try-line,
+.try-total {
+  padding: 12px 0;
+  border-top: 1px solid #c1d8ca;
+}
+.try-total {
+  margin-top: 16px;
+}
+.try-total b {
+  font-size: 21px;
+}
+.try-paper {
+  background: white;
+  border-radius: 16px;
+  box-shadow: 0 12px 40px #103e3614;
+  padding: clamp(16px, 2.4vw, 32px);
+  border: 1px solid #d5e4da;
+  border-top: 5px solid #ffce66;
+  min-width: 0;
+}
+.try-scroll {
+  overflow: auto;
+}
+.try-paper table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 14px;
+  text-align: left;
+  white-space: nowrap;
+  color: #103e36;
+}
+.try-paper :is(td, th) {
+  padding: 12px 7px;
+  border-bottom: 1px solid #d5e4da;
+  text-align: left;
+}
+.try-paper th {
+  background: #edf6ef;
+}
+.try-paper .try-link {
+  margin-top: 14px;
+}
+.try-trust {
+  background: #e3f1e7;
+  padding: 62px 0;
+}
+.try-trust .mt-wrap > div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 28px 6%;
+  margin-top: 34px;
+}
+.try-trust article {
+  border-left: 3px solid #65ab90;
+  padding-left: 20px;
+}
+.try-trust p {
+  margin-top: 6px;
+  font-size: 16px;
+}
+.try-cta {
+  background: #103e36;
+  padding: 48px 0;
+  color: white;
+}
+.mt-page .try-cta h2 {
+  font-size: clamp(30px, 3vw, 44px);
+  margin: 0;
+}
+.mt-page .try-cta .mt-btn {
+  background: #ffce66;
+  color: #103e36;
+}
+@media (max-width: 840px) {
+  .try-body,
+  .try-docs,
+  .try-trust .mt-wrap > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 22px;
+  }
+  .try-body {
+    padding: 22px 4%;
+  }
+  .try-roles button {
+    font-size: 14px;
+    padding: 9px 12px;
+  }
+  .try-frame > .try-roles {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .try-head {
+    font-size: 14px;
+    gap: 4px;
+  }
+  .try-block,
+  .try-trust {
+    padding: 40px 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .try-body,
+  .try-paper {
+    animation: mt-rise 0.32s ease-out both;
+  }
+  @supports (animation-timeline: view()) {
+    .try-trust article,
+    .try-docs > .try-paper,
+    .mt-tools article {
+      animation: demo-enter linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 45%;
+    }
+  }
+}
+@keyframes demo-enter {
+  from {
+    opacity: 0.4;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}

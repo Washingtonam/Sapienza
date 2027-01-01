@@ -1,0 +1,19 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { sampleRecords,timetable,grade } from '../src/demo-data.ts';
+
+test('sample documents reflect a payment, attendance and an exam score of zero',()=>{
+ const data=sampleRecords(50000,0,['Present','Absent','Late'],0);
+ assert.equal(data[1].rows.at(-1)[1],'₦70,000');
+ assert.equal(data[2].rows.at(-1)[1],'1 of 3');
+ assert.deepEqual(data[3].rows[1],['Mathematics','16','0','16','F']);
+ assert.equal(grade(70),'A');
+});
+test('each weekly rotation has five days and four distinct lessons per morning',()=>{
+ assert.notDeepEqual(timetable(0),timetable(1));
+ for(let i=0;i<5;i++){
+ const rows=timetable(i);
+ assert.equal(rows.length,5);
+ for(const row of rows)assert.equal(new Set(row.slice(1)).size,4);
+ }
+});
