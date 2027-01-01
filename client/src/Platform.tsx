@@ -3,7 +3,7 @@ import { Link, Outlet, useMatch } from 'react-router-dom';
 import './platform.css';
 import './showcase.css';
 import { SchoolInterview } from './SchoolEnquiry';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 function Campus() {
   return (
@@ -73,70 +73,82 @@ function Campus() {
 
 const stories = [
   {
+    time: '7:30 am',
     role: 'Registrar',
-    title: 'One entry starts a student’s record.',
-    body: 'The registrar imports the student list, checks class placements and enrols each learner for the session. Teachers can then open their class registers.',
+    title: 'Ada joins the class register.',
+    body: 'The registrar checks Ada’s details and places her in JSS 1A. Her teacher can now see her on the attendance list.',
     example: 'Class register',
     rows: [
       ['Student', 'Ada Okoro'],
-      ['Class', 'JSS 1 · A'],
+      ['Class', 'JSS 1A'],
       ['Enrolment', 'Active'],
     ],
+    before: ['Checking details', 'Unassigned', 'Pending'],
   },
   {
+    time: '8:00 am',
     role: 'Teacher',
-    title: 'The class list is ready for lessons.',
-    body: 'Teachers see their assigned classes, mark attendance and set work. A maths teacher can pick questions from the bank and schedule a computer-based test for Ada’s class.',
-    example: 'Mathematics · JSS 1A',
+    title: 'One tap records attendance.',
+    body: 'Ada’s teacher marks her present and schedules a fractions test for the class. The test will count for 20 marks.',
+    example: 'Morning register · JSS 1A',
     rows: [
-      ['Topic', 'Fractions'],
-      ['Test length', '30 minutes'],
-      ['Counts towards', 'First term · 20 marks'],
+      ['Ada Okoro', 'Present'],
+      ['Class attendance', '31 of 32'],
+      ['Maths test', '10:00 am'],
     ],
+    before: ['Unmarked', '30 of 32', 'Draft'],
   },
   {
+    time: '10:00 am',
     role: 'Student',
-    title: 'Ada takes the test in her portal.',
-    body: 'Ada signs in with her student code, checks the instructions and starts when the test opens. Answers save as she works. Her teacher can see which questions need another lesson.',
-    example: 'Mathematics · Submitted',
+    title: 'Ada takes her maths test.',
+    body: 'Her answers save as she works. She gets 16 questions right out of 20, and her mark goes straight into Grades.',
+    example: 'Mathematics · Fractions',
     rows: [
-      ['Correct answers', '16 of 20'],
+      ['Answers saved', '20 of 20'],
       ['Test score', '80%'],
       ['Mark in Grades', '16 / 20'],
     ],
+    before: ['19 of 20', 'Awaiting submission', 'Pending'],
   },
   {
-    role: 'School leader',
-    title: 'From a test score to a term report.',
-    body: 'The teacher checks the marks alongside other assessments. The school’s grading scale and weighting rules apply when reports are generated. School leaders review the reports before publication.',
-    example: 'First term · Mathematics',
-    rows: [
-      ['Test', '16 / 20'],
-      ['Exam', '68 / 80'],
-      ['Subject total', '84 / 100'],
-    ],
-  },
-  {
-    role: 'Parent',
-    title: 'The family sees the published result.',
-    body: 'Ada’s parent signs in with a guardian account to read her published report, check attendance and follow school notices. The parent and student each have their own login.',
-    example: 'Ada’s first term',
-    rows: [
-      ['Mathematics', '84%'],
-      ['Attendance', '56 of 58 days'],
-      ['Report card', 'Published'],
-    ],
-  },
-  {
+    time: '11:30 am',
     role: 'Bursar',
-    title: 'The same class list supports billing.',
-    body: 'The bursar prepares term fees by class. When Ada’s family pays by bank transfer, staff can record the payment for approval. The approved amount reduces the invoice balance.',
+    title: 'A bank transfer clears part of the bill.',
+    body: 'The bursar records a payment from Ada’s family. Once approved, it reduces the balance on her term invoice.',
     example: 'First term · Fee statement',
     rows: [
-      ['Invoice', '₦120,000'],
-      ['Approved payment', '₦90,000'],
+      ['Bank transfer', '₦90,000'],
+      ['Payment', 'Approved'],
       ['Balance', '₦30,000'],
     ],
+    before: ['Checking reference', 'Pending', '₦120,000'],
+  },
+  {
+    time: '2:00 pm',
+    role: 'School leader',
+    title: 'The term report is ready for review.',
+    body: 'Ada’s test mark joins her exam score. The school leader reviews the total before the school publishes her report.',
+    example: 'First term · Mathematics',
+    rows: [
+      ['Test + exam', '16 + 68'],
+      ['Subject total', '84 / 100'],
+      ['Report card', 'Published'],
+    ],
+    before: ['Checking marks', 'Calculating', 'In review'],
+  },
+  {
+    time: '4:00 pm',
+    role: 'Parent',
+    title: 'Ada’s family catches up at home.',
+    body: 'Her parent signs in with a guardian account to check attendance, view the new report and see what remains to pay.',
+    example: 'Ada’s first term',
+    rows: [
+      ['Today', 'Present'],
+      ['Mathematics', '84%'],
+      ['Fee balance', '₦30,000'],
+    ],
+    before: ['Opening register', 'Opening report', 'Opening invoice'],
   },
 ];
 const tools = [
@@ -229,52 +241,146 @@ function Sample() {
     </div>
   );
 }
-function Tour() {
-  const [index, choose] = useState(0);
+const sceneMs = 10000;
+const totalMs = sceneMs * stories.length;
+function Tour({ school, start }: { school: string; start: () => void }) {
+  const [elapsed, seek] = useState(0);
+  const [playing, play] = useState(false);
+  const player = useRef<HTMLDivElement>(null);
+  const ended = elapsed >= totalMs;
+  const index = Math.min(stories.length - 1, Math.floor(elapsed / sceneMs));
   const story = stories[index];
+  const time = elapsed - index * sceneMs;
+  const running = playing && !ended;
+  useEffect(() => {
+    if (!running) return;
+    let last = performance.now();
+    const pause = () => play(false);
+    const hidden = () => {
+      if (document.hidden) pause();
+    };
+    const observer = new IntersectionObserver((entries) => {
+      if (!entries[0].isIntersecting) pause();
+    });
+    if (player.current) observer.observe(player.current);
+    document.addEventListener('visibilitychange', hidden);
+    const id = window.setInterval(() => {
+      const now = performance.now();
+      const delta = now - last;
+      last = now;
+      seek((old) => Math.min(totalMs, old + delta));
+    }, 100);
+    return () => {
+      clearInterval(id);
+      observer.disconnect();
+      document.removeEventListener('visibilitychange', hidden);
+    };
+  }, [running]);
+  function jump(i: number, auto = false) {
+    seek(i * sceneMs);
+    play(auto);
+  }
+  function toggle() {
+    if (running) {
+      play(false);
+      return;
+    }
+    if (ended) seek(0);
+    play(true);
+    player.current?.scrollIntoView({ block: 'nearest' });
+  }
+  const clock = (ms: number) =>
+    Math.floor(ms / 60000) +
+    ':' +
+    String(Math.floor(ms / 1000) % 60).padStart(2, '0');
   return (
     <section id="tour" className="mt-tour">
       <div className="mt-wrap">
-        <small>Interactive tour</small>
-        <h2>Follow Ada through a school term.</h2>
+        <small>Guided tour · One minute</small>
+        <h2>A school day with Ada.</h2>
         <p>
-          Choose a role to see how one student’s information moves through the
-          school.
+          Press play to follow six school roles, or choose one to explore at
+          your own pace.
         </p>
         <div className="mt-tabs">
           {stories.map((s, i) => (
             <button
               key={s.role}
-              aria-pressed={index === i}
-              onClick={() => choose(i)}
+              aria-pressed={i === index}
+              onClick={() => jump(i)}
             >
               {s.role}
             </button>
           ))}
         </div>
-        <div className="mt-story" aria-live="polite">
-          <div>
-            <small>
-              0{index + 1} / 06 &nbsp; · &nbsp; {story.role}
-            </small>
-            <h3>{story.title}</h3>
-            <p>{story.body}</p>
-            <button onClick={() => choose((index + 1) % stories.length)}>
-              {index === 5
-                ? 'Restart tour'
-                : 'Next · ' + stories[index + 1].role}{' '}
-              &nbsp; →
+        <div className="day-player" ref={player}>
+          <div className="day-controls">
+            <button onClick={toggle}>
+              {ended
+                ? 'Replay tour'
+                : running
+                  ? 'Pause tour'
+                  : elapsed
+                    ? 'Resume tour'
+                    : 'Play tour'}
             </button>
+            <button disabled={!elapsed} onClick={() => jump(0, true)}>
+              Restart
+            </button>
+            <button
+              disabled={index === 0}
+              onClick={() => jump(index - 1, running)}
+            >
+              Previous
+            </button>
+            <button
+              disabled={index === stories.length - 1}
+              onClick={() => jump(index + 1, running)}
+            >
+              Next
+            </button>
+            <a href="#features" onClick={() => play(false)}>
+              Skip tour ↓
+            </a>
+            <span>
+              {clock(elapsed)} / {clock(totalMs)}
+            </span>
           </div>
-          <div className="mt-slip" key={index}>
-            <small>Example record</small>
-            <h3>{story.example}</h3>
-            {story.rows.map(([key, value]) => (
-              <div key={key}>
-                <span>{key}</span>
-                <b>{value}</b>
-              </div>
-            ))}
+          <progress max={totalMs} value={elapsed} aria-label="Tour progress" />
+          <div
+            className="mt-story"
+            aria-live={running ? 'off' : 'polite'}
+            key={index}
+          >
+            <div>
+              <small>
+                {story.time} · {story.role} · {index + 1} of {stories.length}
+              </small>
+              <h3>{story.title}</h3>
+              <p>{story.body}</p>
+              {ended ? (
+                <button onClick={start}>Request a school demo →</button>
+              ) : (
+                <a href="#demo" onClick={() => play(false)}>
+                  Try the interactive demo ↑
+                </a>
+              )}
+            </div>
+            <div className="mt-slip" data-running={running}>
+              <small>{school.trim() || 'Meadow School'} · Sample</small>
+              <h3>{story.example}</h3>
+              {story.rows.map(([key, value], i) => {
+                const pending = (running || time > 0) && time < 1800 * (i + 1);
+                return (
+                  <div key={key} className={pending ? 'day-wait' : 'day-ready'}>
+                    <span>{key}</span>
+                    <b key={String(pending)}>
+                      {pending ? story.before[i] : value}
+                    </b>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         </div>
       </div>
@@ -318,7 +424,7 @@ export function Platform({ destination }: { destination: string }) {
         {brand}
         <nav aria-label="Page sections">
           <a href="#demo">Try the demo</a>
-          <a href="#features">Features</a>
+          <a href="#tour">Watch tour</a>
           <a href="#setup">Getting started</a>
         </nav>
         <Link className="mt-btn" to={destination}>
@@ -358,7 +464,7 @@ export function Platform({ destination }: { destination: string }) {
         start={start}
         tour={
           <>
-            <Tour />
+            <Tour school={demoSchool} start={start} />
             <section id="features" className="mt-wrap mt-section">
               <small>Platform features</small>
               <h2>From the first register to the final report.</h2>
