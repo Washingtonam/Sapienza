@@ -44,13 +44,13 @@ router.get('/exams', requirePermission('cbt:read'), async (request: Authenticate
     }
     const exams = await CbtExam.find(filter).populate('subjectId', 'name code').sort({ startsAt: -1 }).lean();
     const links = await Assessment.find({cbtExamId:{$in:exams.map(e=>e._id)}}).select('cbtExamId term type title maxScore').lean();
-    response.json({ exams:exams.map(e=>({...e,assessment:links.find(a=>String(a.cbtExamId)===String(e._id))})) });
+    response.json({ serverNow:new Date(), exams:exams.map(e=>({...e,assessment:links.find(a=>String(a.cbtExamId)===String(e._id))})) });
   } catch (error) { next(error); }
 });
 
 router.post('/exams', requirePermission('cbt:manage'), async (request: AuthenticatedRequest, response, next) => {
   try {
-    const input = examInput.parse(request.body);
+    const input = {...examInput.parse(request.body),published:false,status:'draft' as const};
     if (input.endsAt <= input.startsAt) { response.status(400).json({ error: 'The exam must end after it starts' }); return; }
     if (await Role.exists({ _id: { $in: request.user!.roleIds }, name: 'teacher' }) && !await hasSchoolwideRecordAccess(request.user!.roleIds)) {
       const scope = await getTeacherScope(request.user!.id);
@@ -62,17 +62,52 @@ router.post('/exams', requirePermission('cbt:manage'), async (request: Authentic
   } catch (error) { next(error); }
 });
 
+router.post('/exams/:examId/schedule', requirePermission('cbt:manage'), async (request: AuthenticatedRequest, response, next) => {
+  try {
+    const input = z.discriminatedUnion('published', [
+      z.object({ published: z.literal(false) }),
+      examInput.pick({ startsAt:true, endsAt:true, durationMinutes:true }).extend({published:z.literal(true)})
+    ]).parse(request.body);
+    const exam = await CbtExam.findById(request.params.examId);
+    if (!exam) { response.status(404).json({error:'Exam not found'}); return; }
+    if (!await hasSchoolwideRecordAccess(request.user!.roleIds) &&
+        !isAssignedSubject(await getTeacherScope(request.user!.id), String(exam.classId), String(exam.subjectId))) {
+      response.status(403).json({error:'You are not assigned to this exam.'}); return;
+    }
+    if (exam.locked || await CbtAttempt.exists({examId:exam._id})) {
+      response.status(409).json({error:'A student has started. The schedule is locked.'}); return;
+    }
+    if (input.published) {
+      if (input.endsAt.getTime() <= Date.now() || input.endsAt.getTime()-input.startsAt.getTime() < input.durationMinutes*60000) {
+        response.status(400).json({error:'Choose a future closing time and allow the full exam duration.'}); return;
+      }
+      if (!await CbtQuestion.exists({examId:exam._id})) {
+        response.status(400).json({error:'Add questions before scheduling.'}); return;
+      }
+      if (await CbtExam.exists({_id:{$ne:exam._id},classId:exam.classId,published:true,status:{$in:['open','scheduled']},startsAt:{$lt:input.endsAt},endsAt:{$gt:input.startsAt}})) {
+        response.status(409).json({error:'This class already has an exam during that time. Choose another window.'}); return;
+      }
+    }
+    const updated = await CbtExam.findOneAndUpdate({_id:exam._id,locked:{$ne:true},updatedAt:exam.updatedAt},
+      {...input,status:input.published?'scheduled':'draft'}, {new:true});
+    if (!updated) {response.status(409).json({error:'Exam changed. Refresh and try again.'}); return;}
+    await writeAuditLog({request,actorId:request.user!.id,action:input.published?'cbt_exam.scheduled':'cbt_exam.withdrawn',entityType:'CbtExam',entityId:exam.id,after:input});
+    response.json({exam:updated});
+  } catch(error) { next(error); }
+});
+
 router.post('/exams/:examId/questions', requirePermission('cbt:manage'), async (request: AuthenticatedRequest, response, next) => {
   try {
     const input = questionInput.parse(request.body);
     if (input.type === 'multiple_choice' && (!input.options || input.options.length < 2)) { response.status(400).json({ error: 'Multiple-choice questions require at least two options' }); return; }
     if (input.type === 'true_false' && (!input.options || input.options.length !== 2)) { response.status(400).json({ error: 'True/false questions require two options' }); return; }
-    const exam = await CbtExam.findById(request.params.examId).select('_id classId subjectId');
+    const exam = await CbtExam.findById(request.params.examId).select('_id classId subjectId published locked');
     if (!exam) { response.status(404).json({ error: 'Exam not found' }); return; }
     if (await Role.exists({ _id: { $in: request.user!.roleIds }, name: 'teacher' }) && !await hasSchoolwideRecordAccess(request.user!.roleIds)) {
       const scope = await getTeacherScope(request.user!.id);
       if (!isAssignedSubject(scope, String(exam.classId), String(exam.subjectId))) { response.status(403).json({ error: 'You are not assigned to this exam class and subject' }); return; }
     }
+    if(exam.published || exam.locked){response.status(409).json({error:"Return this exam to drafts to add questions."});return}
     if(await CbtAttempt.exists({examId:exam._id})){response.status(409).json({error:'Questions are locked once a student starts.'});return}
     const question = await CbtQuestion.create({ ...input, examId: exam._id });
     await writeAuditLog({ request, actorId: request.user!.id, action: 'cbt_question.created', entityType: 'CbtQuestion', entityId: question.id, after: { ...input, examId: exam.id } });
@@ -90,9 +125,13 @@ router.get('/exams/:examId/questions', requirePermission('cbt:read'), async (req
       if (!fullExam || !isAssignedSubject(scope, String(fullExam.classId), String(fullExam.subjectId))) { response.status(403).json({ error: 'You are not assigned to this exam class and subject' }); return; }
     }
     const student = await currentStudent(request.user!.id);
-    if (student) {
+    if (await Role.exists({_id:{$in:request.user!.roleIds},name:'student'})) {
+      const active = student && await CbtAttempt.findOne({examId:exam._id,studentId:student._id,status:'in_progress'});
+      if (!student || !active || Date.now() >= active.startedAt.getTime()+exam.durationMinutes*60000) {
+        response.status(403).json({error:'Start the exam to see questions.'}); return;
+      }
       const now = new Date();
-      if (String(exam.classId) !== String(student.classId) || !exam.published || exam.status === 'draft' || exam.status === 'closed' || now < exam.startsAt || now > exam.endsAt) {
+      if (String(exam.classId) !== String(student.classId) || !exam.published || exam.status === 'draft' || exam.status === 'closed' || now < exam.startsAt || now >= exam.endsAt) {
         response.status(403).json({ error: 'This exam is not available to you' });
         return;
       }
@@ -108,10 +147,17 @@ router.post('/exams/:examId/start', requirePermission('cbt:attempt'), async (req
     if (!exam || !student) { response.status(404).json({ error: 'Exam or student profile not found' }); return; }
     if (String(exam.classId) !== String(student.classId)) { response.status(403).json({ error: 'This exam is not assigned to your class' }); return; }
     const now = new Date();
-    if (exam.status === 'draft' || exam.status === 'closed' || !exam.published || now < exam.startsAt || now > exam.endsAt) { response.status(400).json({ error: 'This exam is not currently available' }); return; }
+    if (exam.status === 'draft' || exam.status === 'closed' || !exam.published || now < exam.startsAt || now >= exam.endsAt) { response.status(400).json({ error: 'This exam is not currently available' }); return; }
     if(!await CbtQuestion.exists({examId:exam._id})){response.status(400).json({error:'This test has no questions yet.'});return}
     const existing = await CbtAttempt.findOne({ examId: exam._id, studentId: student._id });
     if (existing) { response.json({ attempt: { id: existing.id, startedAt: existing.startedAt, status: existing.status } }); return; }
+    // Concurrent starts for the same window may share the lock.
+    if (!exam.locked && !await CbtExam.findOneAndUpdate({
+      _id:exam._id, published:true, status:exam.status, startsAt:exam.startsAt,
+      endsAt:exam.endsAt, durationMinutes:exam.durationMinutes
+    }, {locked:true})) {
+      response.status(409).json({error:'Schedule changed. Refresh and try again.'}); return;
+    }
     const attempt = await CbtAttempt.create({ examId: exam._id, studentId: student._id, startedAt: now });
     await writeAuditLog({ request, actorId: request.user!.id, action: 'cbt_attempt.started', entityType: 'CbtAttempt', entityId: attempt.id, after: { examId: exam._id, studentId: student._id } });
     response.status(201).json({ attempt: { id: attempt.id, startedAt: attempt.startedAt, status: attempt.status } });
@@ -128,7 +174,7 @@ router.post('/attempts/:attemptId/submit', requirePermission('cbt:attempt'), asy
     const exam = await CbtExam.findById(attempt.examId).select('durationMinutes endsAt classId');
     if (!exam) { response.status(404).json({ error: 'Exam not found' }); return; }
     const now = new Date();
-    const expired = now.getTime() > attempt.startedAt.getTime() + exam.durationMinutes * 60000 || now > exam.endsAt;
+    const expired = now.getTime() > attempt.startedAt.getTime() + exam.durationMinutes * 60000 || now >= exam.endsAt;
     const questions = await CbtQuestion.find({ examId: exam._id }).select('+correctAnswer').lean();
     const answerMap = new Map(input.answers.map((answer) => [answer.questionId, answer.answer?.trim() ?? '']));
     const answers = questions.map((question) => {

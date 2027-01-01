@@ -1,6 +1,25 @@
-import {QuestionBank} from './QuestionBank';
-import { useEffect, useMemo, useState } from 'react';
-import { addCbtQuestion, cbtExamQuestions, cbtExams, createCbtExam, myCbtResults, schoolClasses, schoolSubjects, startCbtExam, submitCbtExam, type CbtExamRecord, type CbtQuestionRecord, type SchoolClass, type SchoolSubject, type SessionUser } from './api';
+import './cbt.css';
+import { request } from './api';
+const wat = (ms: number) => new Date(ms + 3600000).toISOString().slice(0, 16);
+const instant = (value: string) => new Date(value + '+01:00').toISOString();
+import { QuestionBank } from './QuestionBank';
+import { useEffect, useMemo, useState, useRef } from 'react';
+import {
+  addCbtQuestion,
+  cbtExamQuestions,
+  cbtExams,
+  createCbtExam,
+  myCbtResults,
+  schoolClasses,
+  schoolSubjects,
+  startCbtExam,
+  submitCbtExam,
+  type CbtExamRecord,
+  type CbtQuestionRecord,
+  type SchoolClass,
+  type SchoolSubject,
+  type SessionUser,
+} from './api';
 
 const defaultExamForm = () => ({
   title: '',
@@ -8,10 +27,9 @@ const defaultExamForm = () => ({
   subjectId: '',
   classId: '',
   durationMinutes: 45,
-  startsAt: new Date().toISOString().slice(0, 16),
-  endsAt: new Date(Date.now() + 60 * 60 * 1000).toISOString().slice(0, 16),
-  status: 'scheduled' as CbtExamRecord['status'],
-  published: true
+  startsAt: wat(Date.now() + 86400000).slice(0, 10) + 'T09:00',
+  endsAt: wat(Date.now() + 86400000).slice(0, 10) + 'T10:00',
+  published: false,
 });
 
 const defaultQuestionForm = () => ({
@@ -20,58 +38,113 @@ const defaultQuestionForm = () => ({
   options: 'A, B, C, D',
   correctAnswer: '',
   points: 5,
-  order: 1
+  order: 1,
 });
 
 function formatDateTime(value?: string) {
   if (!value) return '—';
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
+  return Number.isNaN(date.getTime())
+    ? value
+    : date.toLocaleString('en-GB', {
+        timeZone: 'Africa/Lagos',
+        dateStyle: 'medium',
+        timeStyle: 'short',
+      }) + ' WAT';
 }
 
 export function CbtWorkspace({ user }: { user: SessionUser }) {
   const roles = user.roles?.map((role) => role.name) ?? [];
-  const isTeacher = roles.some((role) => ['teacher', 'head_teacher', 'admin', 'super_admin'].includes(role));
+  const isTeacher = roles.some((role) =>
+    ['teacher', 'head_teacher', 'admin', 'super_admin'].includes(role),
+  );
   const isStudent = roles.includes('student');
 
   const [exams, setExams] = useState<CbtExamRecord[]>([]);
-  const [examResults, setExamResults] = useState<Array<{ _id: string; assessment?:CbtExamRecord["assessment"]; examId?: { _id: string; title: string; subjectId?: { name: string; code?: string } }; score?: number; maxScore?: number; percentage?: number; grade?: string; gradeRemark?: string; status?: string; submittedAt?: string }>>([]);
+  const [examResults, setExamResults] = useState<
+    Array<{
+      _id: string;
+      startedAt?: string;
+      assessment?: CbtExamRecord['assessment'];
+      examId?: {
+        _id: string;
+        title: string;
+        subjectId?: { name: string; code?: string };
+      };
+      score?: number;
+      maxScore?: number;
+      percentage?: number;
+      grade?: string;
+      gradeRemark?: string;
+      status?: string;
+      submittedAt?: string;
+    }>
+  >([]);
   const [subjects, setSubjects] = useState<SchoolSubject[]>([]);
   const [classes, setClasses] = useState<SchoolClass[]>([]);
   const [selectedExamId, setSelectedExamId] = useState('');
   const [questions, setQuestions] = useState<CbtQuestionRecord[]>([]);
   const [examForm, setExamForm] = useState(defaultExamForm());
   const [questionForm, setQuestionForm] = useState(defaultQuestionForm());
-  const [attempt, setAttempt] = useState<{ id: string; startedAt: string; status: string } | null>(null);
+  const [attempt, setAttempt] = useState<{
+    id: string;
+    startedAt: string;
+    status: string;
+  } | null>(null);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [statusMessage, setStatusMessage] = useState('');
   const [error, setError] = useState('');
 
-  const selectedExam = useMemo(() => exams.find((exam) => exam._id === selectedExamId) ?? null, [exams, selectedExamId]);
+  const selectedExam = useMemo(
+    () => exams.find((exam) => exam._id === selectedExamId) ?? null,
+    [exams, selectedExamId],
+  );
 
   async function loadData() {
     setLoading(true);
     setError('');
     try {
       if (isTeacher) {
-        const [examData, subjectData, classData] = await Promise.all([cbtExams(), schoolSubjects(), schoolClasses()]);
+        const [examData, subjectData, classData] = await Promise.all([
+          cbtExams(),
+          schoolSubjects(),
+          schoolClasses(),
+        ]);
+        setOffset(
+          Date.parse(examData.serverNow || new Date().toISOString()) -
+            Date.now(),
+        );
         setExams(examData.exams);
         setSubjects(subjectData.subjects);
         setClasses(classData.classes);
         return;
       }
       if (isStudent) {
-        const [examData, resultData] = await Promise.all([cbtExams(), myCbtResults()]);
+        const [examData, resultData] = await Promise.all([
+          cbtExams(),
+          myCbtResults(),
+        ]);
+        setOffset(
+          Date.parse(examData.serverNow || new Date().toISOString()) -
+            Date.now(),
+        );
         setExams(examData.exams);
         setExamResults(resultData.results);
         return;
       }
       const examData = await cbtExams();
+      setOffset(
+        Date.parse(examData.serverNow || new Date().toISOString()) - Date.now(),
+      );
       setExams(examData.exams);
     } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : 'Unable to load CBT data');
+      setError(
+        loadError instanceof Error
+          ? loadError.message
+          : 'Unable to load CBT data',
+      );
     } finally {
       setLoading(false);
     }
@@ -81,24 +154,150 @@ export function CbtWorkspace({ user }: { user: SessionUser }) {
     void loadData();
   }, [user.id]);
 
-  async function openExam(examId: string) {
-    setSelectedExamId(examId);setQuestions([]);
-    setAttempt(null);
+  const [view, setView] = useState('list');
+  const [filter, setFilter] = useState('All'),
+    [group, setGroup] = useState('');
+  const [start, setStart] = useState(''),
+    [end, setEnd] = useState(''),
+    [minutes, setMinutes] = useState(45);
+  const [offset, setOffset] = useState(0),
+    [tick, setTick] = useState(Date.now);
+  useEffect(() => {
+    const id = setInterval(() => setTick(Date.now()), attempt ? 1000 : 5000);
+    return () => clearInterval(id);
+  }, [attempt]);
+  const now = tick + offset;
+  const prior = (exam: CbtExamRecord) =>
+    examResults.find((r) => r.examId?._id === exam._id);
+  function stage(e: CbtExamRecord) {
+    const r = prior(e);
+    if (r?.status === 'submitted') return 'Submitted';
+    if (
+      e.status === 'closed' ||
+      r?.status === 'expired' ||
+      (r?.startedAt &&
+        Date.parse(r.startedAt) + e.durationMinutes * 60000 <= now)
+    )
+      return 'Ended';
+    if (!e.published || e.status === 'draft') return 'Draft';
+    return Date.parse(e.endsAt) <= now
+      ? 'Ended'
+      : Date.parse(e.startsAt) > now
+        ? 'Upcoming'
+        : 'Live';
+  }
+  const rank = ['Live', 'Upcoming', 'Draft', 'Ended', 'Submitted'];
+  const visible = exams
+    .filter(
+      (e) =>
+        (!group || e.classId === group) &&
+        (filter === 'All' || filter === stage(e)),
+    )
+    .sort(
+      (a, b) =>
+        rank.indexOf(stage(a)) - rank.indexOf(stage(b)) ||
+        Date.parse(a.startsAt) - Date.parse(b.startsAt),
+    );
+  const remaining =
+    selectedExam && attempt
+      ? Math.max(
+          0,
+          Math.ceil(
+            (Math.min(
+              Date.parse(selectedExam.endsAt),
+              Date.parse(attempt.startedAt) +
+                selectedExam.durationMinutes * 60000,
+            ) -
+              now) /
+              1000,
+          ),
+        )
+      : 0;
+  function navigate(page: string) {
+    setView(page);
+    setError('');
+    setStatusMessage('');
+    setSelectedExamId('');
+    setQuestions([]);
+    setQuestionForm(defaultQuestionForm());
     setResult(null);
+    setAttempt(null);
     setAnswers({});
+  }
+  function prepare(exam: CbtExamRecord) {
+    navigate('exam');
+    setSelectedExamId(exam._id);
+    setStart(wat(Date.parse(exam.startsAt)));
+    setEnd(wat(Date.parse(exam.endsAt)));
+    setMinutes(exam.durationMinutes);
+  }
+  async function schedule(published: boolean) {
+    setSaving(true);
+    setError('');
+    setStatusMessage('');
     try {
-      const data = await cbtExamQuestions(examId);
+      const payload = published
+        ? {
+            published,
+            startsAt: instant(start),
+            endsAt: instant(end),
+            durationMinutes: minutes,
+          }
+        : { published };
+      await request('/cbt/exams/' + selectedExamId + '/schedule', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      await loadData();
+      setStatusMessage(
+        published
+          ? 'Schedule saved. Students can now see this exam.'
+          : 'Draft saved. You can edit the questions.',
+      );
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not update schedule');
+    } finally {
+      setSaving(false);
+    }
+  }
+  async function openExam(exam: CbtExamRecord) {
+    setSaving(true);
+    setError('');
+    try {
+      const started = isStudent ? await startCbtExam(exam._id) : null;
+      const data = await cbtExamQuestions(exam._id);
+      prepare(exam);
       setQuestions(data.questions);
-      if (isStudent) {
-        const started = await startCbtExam(examId);
-        setAttempt(started.attempt);
+      setTick(Date.now());
+      setAttempt(started?.attempt ?? null);
+      if (started) {
+        try {
+          const saved = sessionStorage.getItem('cbt:' + started.attempt.id);
+          if (saved) setAnswers(JSON.parse(saved));
+        } catch {
+          /* Storage can be unavailable on managed devices. */
+        }
       }
     } catch (examError) {
-      setError(examError instanceof Error ? examError.message : 'Unable to open the exam');
+      setError(
+        examError instanceof Error
+          ? examError.message
+          : 'Unable to open the exam',
+      );
+    } finally {
+      setSaving(false);
     }
   }
 
-  const [result, setResult] = useState<{ score: number; maxScore: number; percentage: number; grade?: string; gradeRemark?: string; status: string; submittedAt?: string } | null>(null);
+  const [result, setResult] = useState<{
+    score: number;
+    maxScore: number;
+    percentage: number;
+    grade?: string;
+    gradeRemark?: string;
+    status: string;
+    submittedAt?: string;
+  } | null>(null);
 
   async function createExam(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -108,19 +307,29 @@ export function CbtWorkspace({ user }: { user: SessionUser }) {
     try {
       const payload = {
         ...examForm,
-        startsAt: new Date(examForm.startsAt).toISOString(),
-        endsAt: new Date(examForm.endsAt).toISOString(),
+        startsAt: instant(examForm.startsAt),
+        endsAt: instant(examForm.endsAt),
         subjectId: examForm.subjectId,
-        classId: examForm.classId
+        classId: examForm.classId,
       };
       const created = await createCbtExam(payload);
-      setExams((current) => [created.exam, ...current.filter((exam) => exam._id !== created.exam._id)]);
+      setExams((current) => [
+        created.exam,
+        ...current.filter((exam) => exam._id !== created.exam._id),
+      ]);
       setExamForm(defaultExamForm());
-      setSelectedExamId(created.exam._id);setQuestionForm(defaultQuestionForm());
+      prepare(created.exam);
+      setQuestionForm(defaultQuestionForm());
       setQuestions([]);
-      setStatusMessage('Exam created. Add questions below to make it ready for students.');
+      setStatusMessage(
+        'Exam created. Add questions below to make it ready for students.',
+      );
     } catch (createError) {
-      setError(createError instanceof Error ? createError.message : 'Unable to create exam');
+      setError(
+        createError instanceof Error
+          ? createError.message
+          : 'Unable to create exam',
+      );
     } finally {
       setSaving(false);
     }
@@ -138,17 +347,36 @@ export function CbtWorkspace({ user }: { user: SessionUser }) {
     try {
       const payload = {
         ...questionForm,
-        order:1+Math.max(0,...questions.map(q=>q.order)),
-        options: questionForm.type === 'multiple_choice' ? questionForm.options.split(',').map((value) => value.trim()).filter(Boolean) : questionForm.type === 'true_false' ? ['True', 'False'] : [],
+        order: 1 + Math.max(0, ...questions.map((q) => q.order)),
+        options:
+          questionForm.type === 'multiple_choice'
+            ? questionForm.options
+                .split(',')
+                .map((value) => value.trim())
+                .filter(Boolean)
+            : questionForm.type === 'true_false'
+              ? ['True', 'False']
+              : [],
         correctAnswer: questionForm.correctAnswer.trim(),
-        points: Number(questionForm.points)
+        points: Number(questionForm.points),
       };
       const created = await addCbtQuestion(selectedExamId, payload);
-      setQuestions((current) => [...current, created.question].sort((left, right) => left.order - right.order));
-      setQuestionForm({...defaultQuestionForm(),order:created.question.order+1});
+      setQuestions((current) =>
+        [...current, created.question].sort(
+          (left, right) => left.order - right.order,
+        ),
+      );
+      setQuestionForm({
+        ...defaultQuestionForm(),
+        order: created.question.order + 1,
+      });
       setStatusMessage('Question added to the exam.');
     } catch (questionError) {
-      setError(questionError instanceof Error ? questionError.message : 'Unable to add question');
+      setError(
+        questionError instanceof Error
+          ? questionError.message
+          : 'Unable to add question',
+      );
     } finally {
       setSaving(false);
     }
@@ -158,8 +386,31 @@ export function CbtWorkspace({ user }: { user: SessionUser }) {
     setAnswers((current) => ({ ...current, [questionId]: value }));
   }
 
-  async function submitAnswers(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  const automatic = useRef('');
+  useEffect(() => {
+    if (!attempt || attempt.status !== 'in_progress' || result) return;
+    try {
+      sessionStorage.setItem('cbt:' + attempt.id, JSON.stringify(answers));
+    } catch {
+      /* Keep answers in memory. */
+    }
+  }, [attempt, answers, result]);
+  useEffect(() => {
+    if (
+      attempt?.status === 'in_progress' &&
+      !result &&
+      !saving &&
+      remaining <= 3 &&
+      remaining > 0 &&
+      automatic.current !== attempt.id
+    ) {
+      automatic.current = attempt.id;
+      void submitAnswers();
+    }
+  }, [attempt, remaining, saving, result]);
+
+  async function submitAnswers(event?: React.FormEvent<HTMLFormElement>) {
+    event?.preventDefault();
     if (!attempt) {
       setError('Start the exam before submitting your answers.');
       return;
@@ -170,101 +421,704 @@ export function CbtWorkspace({ user }: { user: SessionUser }) {
     try {
       const payload = questions.map((question) => ({
         questionId: question.id,
-        answer: answers[question.id] ?? ''
+        answer: answers[question.id] ?? '',
       }));
       const response = await submitCbtExam(attempt.id, payload);
+      try {
+        sessionStorage.removeItem('cbt:' + attempt.id);
+      } catch {
+        /* Storage unavailable. */
+      }
       setResult(response.result);
-      setAttempt((current) => current ? { ...current, status: response.result.status } : current);
-      setStatusMessage(`Submitted. Score: ${response.result.score}/${response.result.maxScore} (${response.result.percentage}%).`);
+      await loadData();
+      setAttempt((current) =>
+        current ? { ...current, status: response.result.status } : current,
+      );
+      setStatusMessage(
+        response.result.status === 'expired'
+          ? 'Submission arrived after the deadline and does not count.'
+          : `Submitted. Score: ${response.result.score}/${response.result.maxScore} (${response.result.percentage}%).`,
+      );
     } catch (submitError) {
-      setError(submitError instanceof Error ? submitError.message : 'Unable to submit exam');
+      setError(
+        submitError instanceof Error
+          ? submitError.message
+          : 'Unable to submit exam',
+      );
     } finally {
       setSaving(false);
     }
   }
 
   if (loading) {
-    return <section className="content-manager"><p className="muted">Loading CBT workspace...</p></section>;
+    return (
+      <section className="content-manager">
+        <p className="muted">Loading CBT workspace...</p>
+      </section>
+    );
   }
 
-  return <section className="content-manager">
-    <div className="content-manager-heading">
-      <div>
-        <small>ASSESSMENTS</small>
-        <h2>{isStudent ? 'CBT assessments' : 'Assessment workspace'}</h2>
-        <p>{isStudent ? 'Take your available assessments and review your recent results.' : 'Create exams and reuse questions. To count a CBT, open Grades and choose it as the score source for a new assessment.'}</p>
-      </div>
-    </div>
-
-    {error && <p className="content-manager-message error" role="alert">{error}</p>}
-    {statusMessage && <p className="content-manager-message" role="status">{statusMessage}</p>}
-
-    {isTeacher && <QuestionBank key={selectedExamId} classes={classes} subjects={subjects} exam={selectedExam} questions={questions} added={q=>{setQuestions(old=>[...old,q]);setQuestionForm(old=>({...old,order:q.order+1}))}}/>}
-    {isTeacher && <form className="branding-editor" onSubmit={createExam}>
-      <div className="branding-header">
-        <div><small>NEW EXAM</small><h3>Create assessment</h3></div>
-        <button className="save-content" type="submit" disabled={saving}>{saving ? 'Saving...' : 'Save exam'}</button>
-      </div>
-      <div className="editor-fields">
-        <label>Title<input value={examForm.title} onChange={(event) => setExamForm((current) => ({ ...current, title: event.target.value }))} required /></label>
-        <label>Duration (minutes)<input type="number" min={1} value={examForm.durationMinutes} onChange={(event) => setExamForm((current) => ({ ...current, durationMinutes: Number(event.target.value) || 1 }))} required /></label>
-        <label>Subject<select value={examForm.subjectId} onChange={(event) => setExamForm((current) => ({ ...current, subjectId: event.target.value }))} required>
-          <option value="">Select a subject</option>
-          {subjects.map((subject) => <option value={subject._id} key={subject._id}>{subject.name} ({subject.code})</option>)}
-        </select></label>
-        <label>Class<select value={examForm.classId} onChange={(event) => setExamForm((current) => ({ ...current, classId: event.target.value }))} required>
-          <option value="">Select a class</option>
-          {classes.map((schoolClass) => <option value={schoolClass._id} key={schoolClass._id}>{schoolClass.name} · {schoolClass.level}</option>)}
-        </select></label>
-        <label>Starts at<input type="datetime-local" value={examForm.startsAt} onChange={(event) => setExamForm((current) => ({ ...current, startsAt: event.target.value }))} required /></label>
-        <label>Ends at<input type="datetime-local" value={examForm.endsAt} onChange={(event) => setExamForm((current) => ({ ...current, endsAt: event.target.value }))} required /></label>
-        <label>Status<select value={examForm.status} onChange={(event) => setExamForm((current) => ({ ...current, status: event.target.value as CbtExamRecord['status'] }))}><option value="draft">Draft</option><option value="scheduled">Scheduled</option><option value="open">Open</option><option value="closed">Closed</option></select></label>
-        <label className="wide-field">Instructions<textarea rows={4} value={examForm.instructions} onChange={(event) => setExamForm((current) => ({ ...current, instructions: event.target.value }))} /></label>
-      </div>
-    </form>}
-
-    <div className="content-manager-layout notice-layout">
-      <div className="content-editor notice-editor">
-        <div><small>{isStudent ? 'AVAILABLE EXAMS' : 'EXAM LIST'}</small><h3>{isStudent ? 'Your assessments' : 'Published assessments'}</h3></div>
-        {exams.length ? exams.map((exam) => <button type="button" key={exam._id} className={`managed-list-item${selectedExamId === exam._id ? ' selected' : ''}`} onClick={() => { void openExam(exam._id); }}>
-          <strong>{exam.title}</strong><span>{exam.assessment?'Linked to '+exam.assessment.term+' · '+exam.assessment.type+' / '+exam.assessment.maxScore:'Standalone CBT'}</span>
-          <span>{typeof exam.subjectId === 'object' ? exam.subjectId.name : exam.subjectId} · {typeof exam.classId === 'object' ? `${exam.classId.name} ${exam.classId.level ?? ''}`.trim() : exam.classId}</span>
-          <small>{exam.status} · {formatDateTime(exam.startsAt)} → {formatDateTime(exam.endsAt)}</small>
-        </button>) : <p className="muted">No assessments are available yet.</p>}
+  return (
+    <section className="content-manager">
+      <div className="content-manager-heading">
+        <div>
+          <small>ASSESSMENTS</small>
+          <h2>{isStudent ? 'CBT assessments' : 'Assessment workspace'}</h2>
+          <p>
+            {isStudent
+              ? 'Take your available assessments and review your recent results.'
+              : 'Create exams and reuse questions. To count a CBT, open Grades and choose it as the score source for a new assessment.'}
+          </p>
+        </div>
       </div>
 
-      <aside className="managed-list notice-list">
-        {isStudent && selectedExam && <>
-          <div className="managed-list-title"><strong>{selectedExam.title}</strong></div>
-          <p className="muted">{selectedExam.instructions || 'No additional instructions.'}</p>
-          {questions.length ? <form onSubmit={submitAnswers}> <div className="editor-fields"> {questions.map((question, index) => <div className="wide-field" key={question.id}><label>Question {index + 1} ({question.points} pts)<strong>{question.questionText}</strong></label>
-            {question.type === 'multiple_choice' && question.options.map((option) => <label key={option} className="muted"><input type="radio" name={question.id} value={option} checked={answers[question.id] === option} onChange={(event) => updateAnswer(question.id, event.target.value)} /> {option}</label>)}
-            {question.type === 'true_false' && ['True', 'False'].map((option) => <label key={option} className="muted"><input type="radio" name={question.id} value={option} checked={answers[question.id] === option} onChange={(event) => updateAnswer(question.id, event.target.value)} /> {option}</label>)}
-            {question.type === 'short_answer' && <textarea rows={3} value={answers[question.id] ?? ''} onChange={(event) => updateAnswer(question.id, event.target.value)} placeholder="Type your answer here" />} 
-          </div>)} </div><button className="save-content" type="submit" disabled={saving}>{saving ? 'Submitting...' : 'Submit answers'}</button></form> : <p className="muted">Open an assessment to load questions.</p>}
-          {result && <div className="content-manager-message"><strong>Result:</strong> {result.score}/{result.maxScore} ({result.percentage}%) {[result.grade,result.gradeRemark].filter(Boolean).join(" · ")}</div>}
-        </>}
+      {error && (
+        <p className="content-manager-message error" role="alert">
+          {error}
+        </p>
+      )}
+      {statusMessage && (
+        <p className="content-manager-message" role="status">
+          {statusMessage}
+        </p>
+      )}
 
-        {isTeacher && selectedExam && <>
-          <div className="managed-list-title"><strong>Add question</strong></div>
-          <form onSubmit={addQuestion} className="content-editor">
-            <div className="editor-fields">
-              <label className="wide-field">Question<textarea rows={3} value={questionForm.questionText} onChange={(event) => setQuestionForm((current) => ({ ...current, questionText: event.target.value }))} required /></label>
-              <label>Type<select value={questionForm.type} onChange={(event) => setQuestionForm((current) => ({ ...current, type: event.target.value as CbtQuestionRecord['type'] }))}><option value="multiple_choice">Multiple choice</option><option value="true_false">True / False</option><option value="short_answer">Short answer</option></select></label>
-              <label>Points<input type="number" min={1} value={questionForm.points} onChange={(event) => setQuestionForm((current) => ({ ...current, points: Number(event.target.value) || 1 }))} required /></label>
-              {questionForm.type !== 'short_answer' && <label className="wide-field">Options<input value={questionForm.options} onChange={(event) => setQuestionForm((current) => ({ ...current, options: event.target.value }))} placeholder={questionForm.type === 'true_false' ? 'True, False' : 'A, B, C, D'} /></label>}
-              <label className="wide-field">Correct answer<input value={questionForm.correctAnswer} onChange={(event) => setQuestionForm((current) => ({ ...current, correctAnswer: event.target.value }))} required /></label>
+      {isTeacher && (
+        <div className="cbt-actions">
+          <button
+            disabled={saving}
+            aria-pressed={view === 'list'}
+            onClick={() => navigate('list')}
+          >
+            Exam schedule
+          </button>
+          <button
+            disabled={saving}
+            aria-pressed={view === 'new'}
+            onClick={() => navigate('new')}
+          >
+            New exam
+          </button>
+          <button
+            disabled={saving}
+            aria-pressed={view === 'bank'}
+            onClick={() => navigate('bank')}
+          >
+            Question bank
+          </button>
+        </div>
+      )}
+      {view === 'list' && (
+        <>
+          <div className="cbt-actions">
+            <select
+              aria-label="Exam status"
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+            >
+              {[
+                'All',
+                ...(isTeacher ? ['Draft'] : []),
+                'Upcoming',
+                'Live',
+                'Ended',
+                ...(isStudent ? ['Submitted'] : []),
+              ].map((x) => (
+                <option key={x}>{x}</option>
+              ))}
+            </select>
+            {isTeacher && (
+              <select
+                aria-label="Class"
+                value={group}
+                onChange={(e) => setGroup(e.target.value)}
+              >
+                <option value="">All classes</option>
+                {classes.map((c) => (
+                  <option key={c._id} value={c._id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            )}
+            <button disabled={saving} onClick={() => void loadData()}>
+              Refresh
+            </button>
+          </div>
+          <div className="cbt-grid">
+            {!visible.length && <p>No exams in this view.</p>}
+            {visible.map((exam) => {
+              const phase = stage(exam);
+              const previous = prior(exam);
+              return (
+                <article className="cbt-card" key={exam._id}>
+                  <div className="cbt-actions">
+                    <strong className={'cbt-tag ' + phase}>{phase}</strong>
+                    <span>{exam.durationMinutes} min</span>
+                  </div>
+                  <h3>{exam.title}</h3>
+                  <span>
+                    {typeof exam.subjectId === 'object'
+                      ? exam.subjectId?.name
+                      : subjects.find((s) => s._id === exam.subjectId)
+                          ?.name}{' '}
+                    {classes.find((c) => c._id === exam.classId)?.name}
+                  </span>
+                  {phase !== 'Draft' && (
+                    <div>
+                      Opens {formatDateTime(exam.startsAt)}
+                      <br />
+                      Closes {formatDateTime(exam.endsAt)}
+                    </div>
+                  )}
+                  <small>
+                    {exam.assessment
+                      ? 'Linked to ' +
+                        exam.assessment.term +
+                        ' · ' +
+                        exam.assessment.type +
+                        ' / ' +
+                        exam.assessment.maxScore
+                      : 'Standalone CBT'}
+                  </small>
+                  {isTeacher && (
+                    <button
+                      className="save-content"
+                      disabled={saving}
+                      onClick={() => void openExam(exam)}
+                    >
+                      {phase === 'Draft' ? 'Prepare exam' : 'View exam'}
+                    </button>
+                  )}
+                  {isStudent && (
+                    <>
+                      <p>{exam.instructions}</p>
+                      {phase === 'Live' && (
+                        <>
+                          <small>
+                            Submit before the timer expires or the exam closes,
+                            whichever comes first.
+                          </small>
+                          <button
+                            className="save-content"
+                            disabled={saving}
+                            onClick={() => {
+                              if (
+                                window.confirm(
+                                  'Start or resume ' +
+                                    exam.title +
+                                    '? The timer continues even if you leave.',
+                                )
+                              )
+                                void openExam(exam);
+                            }}
+                          >
+                            {previous ? 'Resume exam' : 'Start exam'}
+                          </button>
+                        </>
+                      )}
+                    </>
+                  )}
+                </article>
+              );
+            })}
+          </div>
+        </>
+      )}
+      {view === 'exam' && selectedExam && isTeacher && (
+        <section className="cbt-card">
+          <small>
+            {stage(selectedExam)} · {questions.length} questions ·{' '}
+            {questions.reduce((n, q) => n + q.points, 0)} marks
+          </small>
+          <h3>{selectedExam.title}</h3>
+          <p>{selectedExam.instructions}</p>
+          {selectedExam.locked ? (
+            <p>The schedule is locked because students have started.</p>
+          ) : (
+            <>
+              <div className="editor-fields">
+                <label>
+                  Opens (WAT)
+                  <input
+                    type="datetime-local"
+                    value={start}
+                    onChange={(e) => setStart(e.target.value)}
+                  />
+                </label>
+                <label>
+                  Closes (WAT)
+                  <input
+                    type="datetime-local"
+                    value={end}
+                    onChange={(e) => setEnd(e.target.value)}
+                  />
+                </label>
+                <label>
+                  Duration in minutes
+                  <input
+                    type="number"
+                    min="1"
+                    value={minutes || ''}
+                    onChange={(e) => setMinutes(+e.target.value)}
+                  />
+                </label>
+              </div>
+              <div className="cbt-actions">
+                {[15, 30, 45, 60, 90].map((m) => (
+                  <button
+                    key={m}
+                    aria-pressed={minutes === m}
+                    onClick={() => setMinutes(m)}
+                  >
+                    {m} min
+                  </button>
+                ))}
+                <button
+                  disabled={!start || minutes < 1 || minutes > 1440}
+                  onClick={() =>
+                    setEnd(wat(Date.parse(instant(start)) + minutes * 60000))
+                  }
+                >
+                  Close after duration
+                </button>
+              </div>
+              <div className="cbt-actions">
+                <button
+                  disabled={
+                    saving || !questions.length || !start || !end || minutes < 1
+                  }
+                  aria-pressed="true"
+                  onClick={() => void schedule(true)}
+                >
+                  {selectedExam.published
+                    ? 'Update schedule'
+                    : 'Publish to class'}
+                </button>
+                {selectedExam.published ? (
+                  <button
+                    disabled={saving}
+                    onClick={() => void schedule(false)}
+                  >
+                    Return to draft
+                  </button>
+                ) : (
+                  <span>
+                    {questions.length
+                      ? 'Students will see the schedule when published.'
+                      : 'Add your first question below to enable publishing.'}
+                  </span>
+                )}
+              </div>
+            </>
+          )}
+        </section>
+      )}
+      {isTeacher &&
+        (view === 'bank' ||
+          (view === 'exam' &&
+            selectedExam &&
+            !selectedExam.published &&
+            !selectedExam.locked)) && (
+          <QuestionBank
+            key={selectedExamId}
+            classes={classes}
+            subjects={subjects}
+            exam={selectedExam}
+            questions={questions}
+            added={(q) => {
+              setQuestions((old) => [...old, q]);
+              setQuestionForm((old) => ({ ...old, order: q.order + 1 }));
+            }}
+          />
+        )}
+      {isTeacher && view === 'new' && (
+        <form className="branding-editor" onSubmit={createExam}>
+          <div className="branding-header">
+            <div>
+              <small>NEW EXAM</small>
+              <h3>Create a private draft</h3>
             </div>
-            <button className="save-content" type="submit" disabled={saving}>{saving ? 'Saving...' : 'Add question'}</button>
-          </form>
-          {questions.length > 0 && <div className="managed-list-title"><strong>Exam questions</strong></div>}
-          {questions.map((question, index) => <article key={question.id} className="notice-item"><strong>{index + 1}. {question.questionText}</strong><span>{question.type} · {question.points} pts</span><small>{question.options.length ? question.options.join(' | ') : 'Short answer'}</small></article>)}
-          {selectedExam && <div className="content-manager-message"><strong>Results:</strong> Results are available from completed CBT attempts for this exam.</div>}
-        </>}
+            <button className="save-content" type="submit" disabled={saving}>
+              {saving ? 'Saving...' : 'Save draft'}
+            </button>
+          </div>
+          <div className="editor-fields">
+            <label>
+              Title
+              <input
+                value={examForm.title}
+                onChange={(event) =>
+                  setExamForm((current) => ({
+                    ...current,
+                    title: event.target.value,
+                  }))
+                }
+                required
+              />
+            </label>
+            <label>
+              Duration (minutes)
+              <input
+                type="number"
+                min={1}
+                value={examForm.durationMinutes}
+                onChange={(event) =>
+                  setExamForm((current) => ({
+                    ...current,
+                    durationMinutes: Number(event.target.value) || 1,
+                  }))
+                }
+                required
+              />
+            </label>
+            <label>
+              Subject
+              <select
+                value={examForm.subjectId}
+                onChange={(event) =>
+                  setExamForm((current) => ({
+                    ...current,
+                    subjectId: event.target.value,
+                  }))
+                }
+                required
+              >
+                <option value="">Select a subject</option>
+                {subjects.map((subject) => (
+                  <option value={subject._id} key={subject._id}>
+                    {subject.name} ({subject.code})
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Class
+              <select
+                value={examForm.classId}
+                onChange={(event) =>
+                  setExamForm((current) => ({
+                    ...current,
+                    classId: event.target.value,
+                  }))
+                }
+                required
+              >
+                <option value="">Select a class</option>
+                {classes.map((schoolClass) => (
+                  <option value={schoolClass._id} key={schoolClass._id}>
+                    {schoolClass.name} · {schoolClass.level}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="wide-field">
+              Instructions
+              <textarea
+                rows={4}
+                value={examForm.instructions}
+                onChange={(event) =>
+                  setExamForm((current) => ({
+                    ...current,
+                    instructions: event.target.value,
+                  }))
+                }
+              />
+            </label>
+          </div>
+        </form>
+      )}
 
-        {isStudent && examResults.length > 0 && <div className="managed-list-title"><strong>Recent results</strong></div>}
-        {isStudent && examResults.map((entry) => <article key={entry._id} className="notice-item"><strong>{entry.examId?.title ?? 'Assessment'}</strong><div>{entry.assessment ? entry.status==='submitted'?'Linked to '+entry.assessment.term+' · '+entry.assessment.type+' · '+Number(((entry.score??0)*entry.assessment.maxScore/(entry.maxScore||1)).toFixed(2))+'/'+entry.assessment.maxScore:'No submitted mark transferred':'Standalone CBT'}</div><span>{entry.percentage ?? 0}% {[entry.grade,entry.gradeRemark].filter(Boolean).join(" · ")}</span><small>{entry.status ?? 'completed'} · {entry.submittedAt ? new Date(entry.submittedAt).toLocaleString() : ''}</small></article>)}
-      </aside>
-    </div>
-  </section>;
+      {view === 'exam' && (
+        <aside className="cbt-card">
+          {isStudent && selectedExam && (
+            <>
+              <div className="managed-list-title">
+                <strong>{selectedExam.title}</strong>
+              </div>
+              <p className="muted">
+                {selectedExam.instructions || 'No additional instructions.'}
+              </p>
+              {attempt?.status === 'in_progress' && (
+                <div className="cbt-clock">
+                  {Math.floor(remaining / 60)}:
+                  {String(remaining % 60).padStart(2, '0')} remaining ·{' '}
+                  {Object.values(answers).filter((a) => a.trim()).length} of{' '}
+                  {questions.length} answered · Auto-submit at 3 seconds
+                </div>
+              )}
+              {(!remaining || result) && (
+                <button
+                  className="save-content"
+                  onClick={() => {
+                    navigate('list');
+                    void loadData();
+                  }}
+                >
+                  Back to exams
+                </button>
+              )}
+              {questions.length && remaining && !result ? (
+                <form onSubmit={submitAnswers}>
+                  <fieldset
+                    disabled={saving}
+                    style={{ border: 0, padding: 0, minWidth: 0 }}
+                  >
+                    {' '}
+                    <div className="editor-fields">
+                      {' '}
+                      {questions.map((question, index) => (
+                        <div className="wide-field" key={question.id}>
+                          <label>
+                            Question {index + 1} ({question.points} pts)
+                            <strong>{question.questionText}</strong>
+                          </label>
+                          {question.type === 'multiple_choice' &&
+                            question.options.map((option) => (
+                              <label key={option} className="muted">
+                                <input
+                                  type="radio"
+                                  name={question.id}
+                                  value={option}
+                                  checked={answers[question.id] === option}
+                                  onChange={(event) =>
+                                    updateAnswer(
+                                      question.id,
+                                      event.target.value,
+                                    )
+                                  }
+                                />{' '}
+                                {option}
+                              </label>
+                            ))}
+                          {question.type === 'true_false' &&
+                            ['True', 'False'].map((option) => (
+                              <label key={option} className="muted">
+                                <input
+                                  type="radio"
+                                  name={question.id}
+                                  value={option}
+                                  checked={answers[question.id] === option}
+                                  onChange={(event) =>
+                                    updateAnswer(
+                                      question.id,
+                                      event.target.value,
+                                    )
+                                  }
+                                />{' '}
+                                {option}
+                              </label>
+                            ))}
+                          {question.type === 'short_answer' && (
+                            <textarea
+                              rows={3}
+                              value={answers[question.id] ?? ''}
+                              onChange={(event) =>
+                                updateAnswer(question.id, event.target.value)
+                              }
+                              placeholder="Type your answer here"
+                            />
+                          )}
+                        </div>
+                      ))}{' '}
+                    </div>
+                    <button
+                      className="save-content"
+                      type="submit"
+                      disabled={saving}
+                    >
+                      {saving ? 'Submitting...' : 'Submit answers'}
+                    </button>
+                  </fieldset>
+                </form>
+              ) : (
+                !result && <p>Time has ended.</p>
+              )}
+              {result?.status === 'submitted' && (
+                <div className="content-manager-message">
+                  <strong>Result:</strong> {result.score}/{result.maxScore} (
+                  {result.percentage}%){' '}
+                  {[result.grade, result.gradeRemark]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </div>
+              )}
+            </>
+          )}
+
+          {isTeacher && selectedExam && (
+            <>
+              {!selectedExam.published && !selectedExam.locked && (
+                <>
+                  {' '}
+                  <div className="managed-list-title">
+                    <strong>Add question</strong>
+                  </div>
+                  <form onSubmit={addQuestion} className="content-editor">
+                    <div className="editor-fields">
+                      <label className="wide-field">
+                        Question
+                        <textarea
+                          rows={3}
+                          value={questionForm.questionText}
+                          onChange={(event) =>
+                            setQuestionForm((current) => ({
+                              ...current,
+                              questionText: event.target.value,
+                            }))
+                          }
+                          required
+                        />
+                      </label>
+                      <label>
+                        Type
+                        <select
+                          value={questionForm.type}
+                          onChange={(event) =>
+                            setQuestionForm((current) => ({
+                              ...current,
+                              type: event.target
+                                .value as CbtQuestionRecord['type'],
+                            }))
+                          }
+                        >
+                          <option value="multiple_choice">
+                            Multiple choice
+                          </option>
+                          <option value="true_false">True / False</option>
+                          <option value="short_answer">Short answer</option>
+                        </select>
+                      </label>
+                      <label>
+                        Points
+                        <input
+                          type="number"
+                          min={1}
+                          value={questionForm.points}
+                          onChange={(event) =>
+                            setQuestionForm((current) => ({
+                              ...current,
+                              points: Number(event.target.value) || 1,
+                            }))
+                          }
+                          required
+                        />
+                      </label>
+                      {questionForm.type !== 'short_answer' && (
+                        <label className="wide-field">
+                          Options
+                          <input
+                            value={questionForm.options}
+                            onChange={(event) =>
+                              setQuestionForm((current) => ({
+                                ...current,
+                                options: event.target.value,
+                              }))
+                            }
+                            placeholder={
+                              questionForm.type === 'true_false'
+                                ? 'True, False'
+                                : 'A, B, C, D'
+                            }
+                          />
+                        </label>
+                      )}
+                      <label className="wide-field">
+                        Correct answer
+                        <input
+                          value={questionForm.correctAnswer}
+                          onChange={(event) =>
+                            setQuestionForm((current) => ({
+                              ...current,
+                              correctAnswer: event.target.value,
+                            }))
+                          }
+                          required
+                        />
+                      </label>
+                    </div>
+                    <button
+                      className="save-content"
+                      type="submit"
+                      disabled={saving}
+                    >
+                      {saving ? 'Saving...' : 'Add question'}
+                    </button>
+                  </form>
+                </>
+              )}
+              {questions.length > 0 && (
+                <div className="managed-list-title">
+                  <strong>Exam questions</strong>
+                </div>
+              )}
+              {questions.map((question, index) => (
+                <article key={question.id} className="notice-item">
+                  <strong>
+                    {index + 1}. {question.questionText}
+                  </strong>
+                  <span>
+                    {question.type} · {question.points} pts
+                  </span>
+                  <small>
+                    {question.options.length
+                      ? question.options.join(' | ')
+                      : 'Short answer'}
+                  </small>
+                </article>
+              ))}
+            </>
+          )}
+        </aside>
+      )}
+      {view === 'list' && (
+        <div className="cbt-grid">
+          {isStudent && examResults.some((r) => r.status === 'submitted') && (
+            <div className="managed-list-title">
+              <strong>Recent results</strong>
+            </div>
+          )}
+          {isStudent &&
+            examResults
+              .filter((r) => r.status === 'submitted')
+              .map((entry) => (
+                <article key={entry._id} className="notice-item">
+                  <strong>{entry.examId?.title ?? 'Assessment'}</strong>
+                  <div>
+                    {entry.assessment
+                      ? entry.status === 'submitted'
+                        ? 'Linked to ' +
+                          entry.assessment.term +
+                          ' · ' +
+                          entry.assessment.type +
+                          ' · ' +
+                          Number(
+                            (
+                              ((entry.score ?? 0) * entry.assessment.maxScore) /
+                              (entry.maxScore || 1)
+                            ).toFixed(2),
+                          ) +
+                          '/' +
+                          entry.assessment.maxScore
+                        : 'No submitted mark transferred'
+                      : 'Standalone CBT'}
+                  </div>
+                  <span>
+                    {entry.percentage ?? 0}%{' '}
+                    {[entry.grade, entry.gradeRemark]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </span>
+                  <small>
+                    {entry.status ?? 'completed'} ·{' '}
+                    {entry.submittedAt
+                      ? new Date(entry.submittedAt).toLocaleString()
+                      : ''}
+                  </small>
+                </article>
+              ))}
+        </div>
+      )}
+    </section>
+  );
 }

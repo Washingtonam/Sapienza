@@ -10,6 +10,7 @@ const cbtExamSchema = new Schema({
   startsAt: { type: Date, required: true },
   endsAt: { type: Date, required: true },
   status: { type: String, enum: ['draft', 'scheduled', 'open', 'closed'], default: 'draft' },
+  locked: Boolean,
   published: { type: Boolean, default: false }
 }, { timestamps: true });
 

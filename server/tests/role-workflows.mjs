@@ -634,6 +634,63 @@ try {
   assert.equal(report.body.reportCard.subjects[0].cbt[0].score, 20);
   assert.equal(report.body.reportCard.average, 70);
   console.log('PASS question bank, access, linked marks and weighted report');
+  const window7 = {
+    startsAt: new Date(Date.now() + 3600000),
+    endsAt: new Date(Date.now() + 7200000),
+    durationMinutes: 45,
+    published: true,
+  };
+  const postExam = (path, data, role = 'teacher') =>
+    api
+      .post('/api/cbt/exams' + path)
+      .set('Authorization', tokens[role])
+      .send(data);
+  const makeDraft = async () => {
+    const { body } = await postExam('', {
+      ...window7,
+      title: 'Scheduled maths',
+      classId: a.id,
+      subjectId: maths.id,
+    }).expect(201);
+    assert.equal(body.exam.published, false);
+    return '/' + body.exam._id;
+  };
+  const paper = await makeDraft();
+  const reschedule = (data) => postExam(paper + '/schedule', data);
+  await reschedule(window7).expect(400);
+  const addItem = (path) =>
+    postExam(path + '/questions', {
+      type: 'short_answer',
+      questionText: 'Two plus three?',
+      correctAnswer: '5',
+      points: 1,
+      order: 1,
+    });
+  await addItem(paper).expect(201);
+  await reschedule({ ...window7, durationMinutes: 61 }).expect(400);
+  await reschedule(window7).expect(200);
+  await postExam(paper + '/schedule', { published: false }, 'student').expect(
+    403,
+  );
+  await postExam(paper + '/start', {}, 'student').expect(400);
+  await get('student', 'cbt/exams' + paper + '/questions', 403);
+  await addItem(paper).expect(409);
+  const clash = await makeDraft();
+  await addItem(clash).expect(201);
+  await postExam(clash + '/schedule', window7).expect(409);
+  await reschedule({ published: false }).expect(200);
+  await m('CbtExam').updateOne({ _id: exam.id }, { status: 'closed' });
+  await reschedule({
+    ...window7,
+    startsAt: new Date(Date.now() - 60000),
+  }).expect(200);
+  await get('student', 'cbt/exams' + paper + '/questions', 403);
+  await postExam(paper + '/start', {}, 'student').expect(201);
+  const opened = await get('student', 'cbt/exams' + paper + '/questions');
+  assert.equal(opened.questions.length, 1);
+  assert.equal(opened.questions[0].correctAnswer, undefined);
+  await reschedule({ published: false }).expect(409);
+  console.log('PASS CBT scheduling and attempt locks');
   console.log(
     'PASS portal access, class scope, restricted records and role-specific help',
   );

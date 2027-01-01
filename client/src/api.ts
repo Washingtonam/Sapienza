@@ -1184,6 +1184,7 @@ export function saveManagedMedia(media: { key: string; url: string; storageProvi
 }
 
 export type CbtExamRecord = {
+  locked?:boolean;
   assessment?: {title:string;term:string;type:string;maxScore:number};
   _id: string;
   title: string;
@@ -1208,7 +1209,7 @@ export type CbtQuestionRecord = {
 
 export function cbtExams(classId?: string) {
   const query = classId ? `?classId=${encodeURIComponent(classId)}` : '';
-  return request<{ exams: CbtExamRecord[] }>(`/cbt/exams${query}`);
+  return request<{ serverNow:string; exams: CbtExamRecord[] }>(`/cbt/exams${query}`);
 }
 
 export function cbtExamQuestions(examId: string) {
