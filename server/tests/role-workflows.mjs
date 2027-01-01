@@ -493,6 +493,90 @@ try {
   assert.equal(batch.body.skipped, 2);
   assert.equal((await saveQuestion(group).expect(201)).body.saved, 0);
   assert.equal((await get('teacher', bank + '&difficulty=Hard')).count, 0);
+  const task = {
+    classId: a.id,
+    subjectId: maths.id,
+    title: 'Number practice',
+    description: 'Answer both',
+    dueAt: new Date(Date.now() + 86400000),
+    status: 'draft',
+    questions: [
+      entry,
+      {
+        ...entry,
+        type: 'short_answer',
+        options: [],
+        questionText: 'Spell the number 4.',
+        correctAnswer: 'four',
+      },
+    ],
+  };
+  const createTask = (data) =>
+    api
+      .post('/api/records/assignments')
+      .set('Authorization', tokens.teacher)
+      .send(data);
+  await createTask({ ...task, classId: b.id }).expect(403);
+  const draft = (await createTask(task).expect(201)).body.assignment;
+  assert.equal(draft.answerKey, undefined);
+  assert.equal(
+    (await get('student', 'records/assignments')).assignments.length,
+    0,
+  );
+  const route = 'records/assignments/' + draft._id;
+  const publishTask = () =>
+    api
+      .post('/api/' + route + '/publish')
+      .set('Authorization', tokens.teacher)
+      .send({});
+  const reply = (answers) =>
+    api
+      .post('/api/records/assignment-submissions')
+      .set('Authorization', tokens.student)
+      .send({ assignmentId: draft._id, answers });
+  await reply(['4', 'four']).expect(403);
+  await publishTask().expect(200);
+  await publishTask().expect(409);
+  const visible = (await get('student', 'records/assignments')).assignments[0];
+  assert.equal(visible.questions.length, 2);
+  assert.equal(visible.answerKey, undefined);
+  assert.equal(visible.questions[0].correctAnswer, undefined);
+  assert.ok(!JSON.stringify(visible).includes('four'));
+  await get('student', route + '/review', 403);
+  await reply(['4']).expect(400);
+  await reply(['7', 'four']).expect(400);
+  await reply(['4', 'four']).expect(201);
+  const review = await get('teacher', route + '/review');
+  assert.deepEqual(review.answerKey, ['4', 'four']);
+  assert.deepEqual(review.submissions[0].answers, ['4', 'four']);
+  assert.equal(
+    (await get('student', 'records/assignments')).assignments[0].submission
+      .status,
+    'submitted',
+  );
+  const foreign = await m('Assignment').create({
+    ...task,
+    classId: b.id,
+    teacherId: users.head_teacher.id,
+    questions: [],
+  });
+  await get('teacher', 'records/assignments/' + foreign.id + '/review', 403);
+  const essay = (
+    await createTask({
+      ...task,
+      title: 'Written work',
+      questions: [],
+      status: 'published',
+    }).expect(201)
+  ).body.assignment;
+  await api
+    .post('/api/records/assignment-submissions')
+    .set('Authorization', tokens.student)
+    .send({ assignmentId: essay._id, answerText: 'My response' })
+    .expect(201);
+  console.log(
+    'PASS assignment draft, publish, answer key isolation, review and submissions',
+  );
   const term3 = await m('Term').create({
     schoolYearId: year.id,
     name: 'Third',

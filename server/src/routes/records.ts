@@ -43,8 +43,13 @@ const router = Router();
 router.use(authenticate);
 
 const attendanceInput = z.object({ studentId: z.string(), classId: z.string(), subjectId: z.string().optional(), date: z.coerce.date(), status: z.enum(['present', 'absent', 'late', 'excused']), remarks: z.string().optional() });
-const assignmentInput = z.object({ title: z.string().min(1), description: z.string().min(1), subjectId: z.string(), classId: z.string(), dueAt: z.coerce.date(), attachments: z.array(z.object({ name: z.string(), url: z.string().url() })).optional(), status: z.enum(['draft', 'published', 'closed']).optional() });
-const submissionInput = z.object({ assignmentId: z.string(), studentId: z.string().optional(), answerText: z.string().optional(), files: z.array(z.object({ name: z.string(), url: z.string().url() })).optional(), status: z.enum(['draft', 'submitted']).default('submitted') });
+const assignmentQuestion=z.object({
+  questionText:z.string().trim().min(1).max(3000),topic:z.string().trim().max(120).optional(),
+  options:z.array(z.string().trim().min(1).max(300)).max(10),points:z.number().int().min(1).max(1000),
+  type:z.enum(['multiple_choice','true_false','short_answer']),correctAnswer:z.string().trim().min(1).max(500)
+}).refine(q=>q.type==='short_answer'?q.options.length===0:q.options.length>=2&&q.options.includes(q.correctAnswer)&&new Set(q.options).size===q.options.length,'Check question choices and answer.');
+const assignmentInput = z.object({ questions:z.array(assignmentQuestion).max(30).optional(),title: z.string().trim().min(1), description: z.string().trim().min(1), subjectId: z.string(), classId: z.string(), dueAt: z.coerce.date(), attachments: z.array(z.object({ name: z.string(), url: z.string().url() })).optional(), status: z.enum(['draft', 'published', 'closed']).optional() });
+const submissionInput = z.object({ answers:z.array(z.string().trim().min(1).max(5000)).max(30).optional(),assignmentId: z.string(), studentId: z.string().optional(), answerText: z.string().optional(), files: z.array(z.object({ name: z.string(), url: z.string().url() })).optional(), status: z.enum(['draft', 'submitted']).default('submitted') });
 const assessmentInput = z.object({ cbtExamId:z.string().regex(/^[a-f0-9]{24}$/i).optional(), title: z.string().min(1), type: z.enum(['test', 'exam', 'project', 'assignment']), subjectId: z.string(), classId: z.string(), schoolYearId: z.string(), term: z.string().min(1), maxScore: z.number().positive(), published: z.boolean().optional() });
 const gradeInput = z.object({ assessmentId: z.string(), studentId: z.string(), score: z.number().min(0), grade: z.string().optional(), remarks: z.string().optional() });
 const reportInput = z.object({ schoolYearId: z.string(), term: z.string().min(1), teacherComment: z.string().optional(), principalComment: z.string().optional() });
@@ -455,7 +460,13 @@ router.get('/assignments', requirePermission('records:read'), async (request: Au
     if (await Role.exists({ _id: { $in: request.user!.roleIds }, name: 'teacher' }) && !await hasSchoolwideRecordAccess(request.user!.roleIds)) {
       filter.$and = [teacherRecordFilter(await getTeacherScope(request.user!.id))];
     }
-    response.json({ assignments: await Assignment.find(filter).populate('subjectId', 'name code').sort({ dueAt: 1 }).lean() });
+    const assignments=await Assignment.find(filter).select('-answerKey').populate('subjectId','name code').sort({dueAt:1}).lean();
+    if(await isStudentAccount(request)){
+      const student=await ownStudent(request);
+      const responses=student?await AssignmentSubmission.find({assignmentId:{$in:assignments.map(a=>a._id)},studentId:student._id}).select('assignmentId status submittedAt answers answerText').lean():[];
+      response.json({assignments:assignments.map(a=>({...a,submission:responses.find(r=>String(r.assignmentId)===String(a._id))}))});return;
+    }
+    response.json({assignments});
   } catch (error) { next(error); }
 });
 
@@ -466,11 +477,41 @@ router.post('/assignments', requirePermission('records:manage'), async (request:
       const scope = await getTeacherScope(request.user!.id);
       if (!isAssignedSubject(scope, input.classId, input.subjectId)) { response.status(403).json({ error: 'You are not assigned to this class and subject' }); return; }
     }
-    const assignment = await Assignment.create({ ...input, teacherId: request.user!.id });
-    await writeAuditLog({ request, actorId: request.user!.id, action: 'assignment.created', entityType: 'Assignment', entityId: assignment.id, after: input });
-    await assignmentAlert(assignment);
-    response.status(201).json({ assignment });
+    const {questions=[],...details}=input;
+    const assignment = await Assignment.create({ ...details,questions:questions.map(({correctAnswer,...prompt})=>prompt),answerKey:questions.map(q=>q.correctAnswer), teacherId: request.user!.id });
+    await writeAuditLog({ request, actorId: request.user!.id, action: 'assignment.created', entityType: 'Assignment', entityId: assignment.id, after: {...details,questionCount:questions.length} });
+    if(assignment.status==='published') await assignmentAlert(assignment);
+    const {answerKey,...safe}=assignment.toObject();
+    response.status(201).json({ assignment:safe });
   } catch (error) { next(error); }
+});
+
+router.get('/assignments/:id/review',requirePermission('records:manage'),async(request:AuthenticatedRequest,response,next)=>{
+  try{
+    const assignment=await Assignment.findById(request.params.id).select('classId subjectId +answerKey').lean();
+    if(!assignment){response.status(404).json({error:'Assignment not found'});return}
+    if(!await hasSchoolwideRecordAccess(request.user!.roleIds)&&!isAssignedSubject(await getTeacherScope(request.user!.id),String(assignment.classId),String(assignment.subjectId))){
+      response.status(403).json({error:'Choose an assigned class and subject.'});return;
+    }
+    const submissions=await AssignmentSubmission.find({assignmentId:assignment._id,status:{$ne:'draft'}}).select('studentId submittedAt status answers answerText')
+      .populate({path:'studentId',select:'userId admissionNumber',populate:{path:'userId',select:'firstName lastName'}}).sort({submittedAt:-1}).lean();
+    response.json({answerKey:assignment.answerKey??[],submissions});
+  }catch(error){next(error)}
+});
+
+router.post('/assignments/:id/publish',requirePermission('records:manage'),async(request:AuthenticatedRequest,response,next)=>{
+  try{
+    const assignment=await Assignment.findById(request.params.id).select('classId subjectId');
+    if(!assignment){response.status(404).json({error:'Assignment not found'});return}
+    if(!await hasSchoolwideRecordAccess(request.user!.roleIds)&&!isAssignedSubject(await getTeacherScope(request.user!.id),String(assignment.classId),String(assignment.subjectId))){
+      response.status(403).json({error:'Choose an assigned class and subject.'});return;
+    }
+    const updated=await Assignment.findOneAndUpdate({_id:assignment._id,status:'draft'},{status:'published'},{new:true});
+    if(!updated){response.status(409).json({error:'Only drafts can be published.'});return}
+    await writeAuditLog({request,actorId:request.user!.id,action:'assignment.published',entityType:'Assignment',entityId:updated.id});
+    await assignmentAlert(updated);
+    response.json({status:updated.status});
+  }catch(error){next(error)}
 });
 
 router.post('/assignment-submissions', requirePermission('records:submit'), async (request: AuthenticatedRequest, response, next) => {
@@ -479,11 +520,21 @@ router.post('/assignment-submissions', requirePermission('records:submit'), asyn
     const currentStudent = await ownStudent(request);
     if (!currentStudent) { response.status(403).json({ error: 'Student profile not found for this account' }); return; }
     const studentId = String(currentStudent._id);
-    const assignment = await Assignment.findById(input.assignmentId).select('dueAt classId status');
+    const assignment = await Assignment.findById(input.assignmentId).select('dueAt classId status questions');
     if (!assignment) { response.status(404).json({ error: 'Assignment not found' }); return; }
     if (String(assignment.classId) !== String(currentStudent.classId) || assignment.status !== 'published') { response.status(403).json({ error: 'This assignment is not available to your class' }); return; }
+    if(assignment.questions?.length){
+      const answers=input.answers;
+      if(!answers||answers.length!==assignment.questions.length||assignment.questions.some((q,i)=>q.options.length&&!q.options.includes(answers[i]))){
+        response.status(400).json({error:'Answer each question using the available choices.'});return;
+      }
+      input.answerText=answers.map((answer,i)=>(i+1)+'. '+answer).join('\n');
+    }else if(input.status==='submitted'&&!input.answerText?.trim()&&!input.files?.length){
+      response.status(400).json({error:'Enter your answer before submitting.'});return;
+    }
     const status = input.status === 'submitted' && new Date() > assignment.dueAt ? 'late' : input.status;
     const before = await AssignmentSubmission.findOne({ assignmentId: input.assignmentId, studentId }).lean();
+    if(before?.status==='graded'){response.status(409).json({error:'This assignment has already been graded.'});return}
     const submission = await AssignmentSubmission.findOneAndUpdate({ assignmentId: input.assignmentId, studentId }, { ...input, studentId, submittedAt: input.status === 'submitted' ? new Date() : undefined, status }, { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true });
     await writeAuditLog({ request, actorId: request.user!.id, action: before ? 'assignment.submission_updated' : 'assignment.submitted', entityType: 'AssignmentSubmission', entityId: submission!.id, before, after: submission!.toObject() });
     response.status(before ? 200 : 201).json({ submission });

@@ -1,0 +1,44 @@
+.assignment-card fieldset,
+.assignment-compose {
+  border: 0;
+  padding: 0;
+  min-width: 0;
+  margin: 14px 0;
+}
+.assignment-card fieldset fieldset {
+  border-top: 1px solid #dbe6e3;
+  padding: 10px 0;
+}
+.assignment-card legend {
+  font-weight: 600;
+  max-width: 100%;
+  white-space: pre-wrap;
+}
+.assignment-card .assignment-choice {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 10px 4px;
+  font-weight: 400;
+}
+.assignment-card .assignment-choice input {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  accent-color: #12564c;
+}
+.assignment-copy {
+  white-space: pre-wrap;
+}
+.assignment-card [role='alert'] {
+  color: #a02f21;
+}
+.assignment-card [role='status'] {
+  background: #e6f4ee;
+  padding: 12px;
+  border-radius: 8px;
+}
+.assignment-compose .mark-panel .mark-panel {
+  padding: 0;
+  border: 0;
+}

@@ -6,6 +6,7 @@ const assignmentSubmissionSchema = new Schema({
   studentId: { type: Schema.Types.ObjectId, ref: 'Student', required: true },
   submittedAt: Date,
   files: [{ name: String, url: String }],
+  answers:{type:[String],default:undefined},
   answerText: String,
   status: { type: String, enum: ['draft', 'submitted', 'late', 'graded'], default: 'draft' },
   grade: Number,

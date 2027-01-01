@@ -1,3 +1,5 @@
+import {AssignmentTools,AssignmentCard} from './AssignmentTools';
+import type {AssignmentItem} from './api';
 import {StudentMarkSheet} from './StudentMarkSheet';
 import {cbtExams,type CbtExamRecord} from './api';
 import { request, attendanceClasses, type FinanceClass } from './api';
@@ -112,7 +114,16 @@ export function AssignmentsWorkspace({ isStudent }: { isStudent: boolean }) {
   const [description, setDescription] = useState('');
   const [subjectId, setSubjectId] = useState('');
   const [dueAt, setDueAt] = useState('');
-  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [questions,setQuestions]=useState<AssignmentItem[]>([]);
+  const [version,refresh]=useState(0);
+  function changeContext(set:(v:string)=>void,id:string){
+    if(questions.length&&!window.confirm('Clear the selected questions to change class or subject?'))return;
+    setQuestions([]);set(id);
+  }
+  function deadline(days:number){
+    const date=new Date(); date.setDate(date.getDate()+days); date.setHours(16,0,0,0);
+    date.setMinutes(date.getMinutes()-date.getTimezoneOffset());setDueAt(date.toISOString().slice(0,16));
+  }
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -135,7 +146,10 @@ export function AssignmentsWorkspace({ isStudent }: { isStudent: boolean }) {
 
   useEffect(() => {
     if (isStudent || !classId) return;
-    recordsAssignments(classId).then(({ assignments: nextAssignments }) => setAssignments(nextAssignments)).catch((loadError) => setError(messageText(loadError, 'Unable to load assignments')));
+    let active=true;
+    setAssignments([]);
+    recordsAssignments(classId).then(r=>{if(active)setAssignments(r.assignments)}).catch(e=>{if(active)setError(e.message)});
+    return ()=>{active=false};
   }, [classId, isStudent]);
 
   const assigned=classes.find(c=>c._id===classId)?.teachingSubjects;
@@ -148,36 +162,40 @@ export function AssignmentsWorkspace({ isStudent }: { isStudent: boolean }) {
     event.preventDefault();
     setSaving(true); setError(''); setMessage('');
     try {
-      await createRecordAssignment({ title, description, subjectId, classId, dueAt: new Date(dueAt).toISOString(), status: 'published' });
-      setTitle(''); setDescription(''); setMessage('Assignment published.');
-      const result = await recordsAssignments(classId);
-      setAssignments(result.assignments);
+      const draft=(event.nativeEvent as SubmitEvent).submitter?.getAttribute('value')==='draft';
+      const subject=subjects.find(s=>s._id===subjectId);
+      const {assignment}=await createRecordAssignment({
+        title:title.trim()||[subject?.name,questions[0]?.topic||'Practice'].join(' · '),
+        description:description.trim()||'Answer each question and submit your work before the deadline.',
+        questions,subjectId,classId,dueAt:new Date(dueAt).toISOString(),status:draft?'draft':'published'
+      });
+      setAssignments(prev=>[{...assignment,subjectId:subject??subjectId},...prev]);
+      setTitle('');setDescription('');setQuestions([]);refresh(v=>v+1);setMessage(draft?'Draft saved. Students cannot see it until you publish.':'Assignment published.');
     } catch (saveError) { setError(messageText(saveError, 'Unable to create assignment')); }
-    finally { setSaving(false); }
-  }
-
-  async function submitAnswer(event: React.FormEvent<HTMLFormElement>, assignmentId: string) {
-    event.preventDefault(); setSaving(true); setError(''); setMessage('');
-    try {
-      await submitRecordAssignment({ assignmentId, answerText: answers[assignmentId] ?? '' });
-      setMessage('Your assignment was submitted.');
-      setAnswers((current) => ({ ...current, [assignmentId]: '' }));
-    } catch (submitError) { setError(messageText(submitError, 'Unable to submit assignment')); }
     finally { setSaving(false); }
   }
 
   return <section className="records-workspace">
     <header className="records-heading"><div><small>LEARNING</small><h2>{isStudent ? 'Assignments' : 'Assignment workspace'}</h2><p>{isStudent ? 'Review current work and submit your answers.' : 'Publish work for your assigned classes.'}</p></div></header>
     {error && <p className="records-message error" role="alert">{error}</p>}{message && <p className="records-message" role="status">{message}</p>}
-    {!isStudent && <form className="records-form records-form-wide" onSubmit={createAssignment}>
-      <ClassPicker classes={classes} value={classId} onChange={setClassId} />
-      <label>Subject<select required value={subjectId} onChange={(event) => setSubjectId(event.target.value)}><option value="">Select subject</option>{allowedSubjects.map((subject) => <option key={subject._id} value={subject._id}>{subject.name} · {subject.code}{classes.find(c => c._id === classId)?.plannedSubjects?.includes(subject._id) ? " · Planned" : ""}</option>)}</select></label>
-      <label>Title<input value={title} onChange={(event) => setTitle(event.target.value)} required /></label>
-      <label>Due date<input type="datetime-local" value={dueAt} onChange={(event) => setDueAt(event.target.value)} required /></label>
-      <label className="records-wide">Instructions<textarea rows={4} value={description} onChange={(event) => setDescription(event.target.value)} required /></label>
-      <button type="submit" disabled={saving || !classId || !subjectId}>{saving ? 'Publishing...' : 'Publish assignment'}</button>
-    </form>}
-    {loading ? <p aria-live="polite">Loading assignments...</p> : assignments.length ? <div className="records-list">{assignments.map((assignment) => <article className="records-item" key={assignment._id}><div><small>{typeof assignment.subjectId === 'string' ? 'SUBJECT' : assignment.subjectId.name} · {assignment.status.toUpperCase()}</small><h3>{assignment.title}</h3><p>{assignment.description}</p><time dateTime={assignment.dueAt}>Due {new Date(assignment.dueAt).toLocaleString()}</time></div>{isStudent && <form onSubmit={(event) => void submitAnswer(event, assignment._id)}><label>Your answer<textarea rows={3} value={answers[assignment._id] ?? ''} onChange={(event) => setAnswers((current) => ({ ...current, [assignment._id]: event.target.value }))} required /></label><button type="submit" disabled={saving}>{saving ? 'Submitting...' : 'Submit assignment'}</button></form>}</article>)}</div> : <p className="records-empty">{isStudent ? 'There are no published assignments for your class.' : classId ? 'No assignments for this class yet.' : 'No assigned classes are available.'}</p>}
+    {!isStudent && <fieldset disabled={saving} className="assignment-compose">
+    <div className="records-form records-form-wide">
+      <ClassPicker classes={classes} value={classId} onChange={id=>changeContext(setClassId,id)} />
+      <label>Subject<select value={subjectId} onChange={e=>changeContext(setSubjectId,e.target.value)}><option value="">Select subject</option>{allowedSubjects.map(s=><option key={s._id} value={s._id}>{s.name}</option>)}</select></label>
+    </div>
+    {classId&&subjectId&&<AssignmentTools key={classId+subjectId+version} classId={classId} subjectId={subjectId} rows={questions} update={setQuestions}/>}
+    <form className="records-form records-form-wide" onSubmit={createAssignment}>
+      <label>Title<input value={title} placeholder={questions.length?[subjects.find(s=>s._id===subjectId)?.name,questions[0]?.topic||'Practice'].join(' · '):'Assignment title'} onChange={e=>setTitle(e.target.value)} required={!questions.length}/></label>
+      <label>Due date<input type="datetime-local" value={dueAt} onChange={e=>setDueAt(e.target.value)} required/></label>
+      <div className="mark-actions records-wide">{[1,3,7].map(d=><button type="button" key={d} onClick={()=>deadline(d)}>{d===1?'Tomorrow':'In '+d+' days'}</button>)}</div>
+      <label className="records-wide">Instructions<textarea rows={3} placeholder={questions.length?'Answer each question and submit your work before the deadline.':'Describe the task'} value={description} onChange={e=>setDescription(e.target.value)} required={!questions.length}/></label>
+      <div className="mark-actions records-wide">
+      <button type="submit" value="draft" disabled={!classId||!subjectId}>Save draft</button>
+      <button type="submit" value="publish" disabled={!classId||!subjectId}>Publish assignment</button>
+      </div>
+    </form>
+    </fieldset>}
+    {loading?<p role="status">Loading assignments…</p>:assignments.length?assignments.map(item=><AssignmentCard key={item._id} item={item} isStudent={isStudent} published={()=>setAssignments(prev=>prev.map(a=>a._id===item._id?{...a,status:'published'}:a))}/>):<p className="records-empty">{isStudent?'There are no published assignments for your class.':classId?'No assignments for this class yet.':'No assigned classes are available.'}</p>}
   </section>;
 }
 

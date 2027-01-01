@@ -109,7 +109,12 @@ export type AttendanceReportRow = {
   subjectName: string;
 };
 
+export type AssignmentPrompt=Pick<CbtQuestionRecord,'type'|'options'|'points'|'questionText'> & {topic?:string};
+export type AssignmentItem=AssignmentPrompt & {correctAnswer:string};
+export type AssignmentResponse={status:string;submittedAt?:string;answers?:string[];answerText?:string};
 export type AssignmentRecord = {
+  questions?:AssignmentPrompt[];
+  submission?:AssignmentResponse;
   _id: string;
   title: string;
   description: string;
@@ -699,11 +704,11 @@ export function recordsAssignments(classId?: string) {
   return request<{ assignments: AssignmentRecord[] }>(`/records/assignments${query}`);
 }
 
-export function createRecordAssignment(input: { title: string; description: string; subjectId: string; classId: string; dueAt: string; status: AssignmentRecord['status'] }) {
+export function createRecordAssignment(input: { questions?:AssignmentItem[]; title: string; description: string; subjectId: string; classId: string; dueAt: string; status: AssignmentRecord['status'] }) {
   return request<{ assignment: AssignmentRecord }>('/records/assignments', { method: 'POST', body: JSON.stringify(input) });
 }
 
-export function submitRecordAssignment(input: { assignmentId: string; answerText: string }) {
+export function submitRecordAssignment(input: { assignmentId: string; answerText?: string; answers?:string[] }) {
   return request<{ submission: { _id: string; status: string; submittedAt?: string } }>('/records/assignment-submissions', { method: 'POST', body: JSON.stringify({ ...input, status: 'submitted' }) });
 }
 

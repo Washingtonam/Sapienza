@@ -3,6 +3,7 @@ import { request } from './api';
 import { generate, type Starter, type Draft } from './question-generator';
 
 export function PresetBuilder({
+  transfer,
   starter,
   classId,
   subjectId,
@@ -11,6 +12,7 @@ export function PresetBuilder({
   initialDifficulty,
   done,
 }: {
+  transfer?: (rows: Draft[]) => void;
   starter: Starter;
   classId: string;
   subjectId: string;
@@ -291,6 +293,23 @@ export function PresetBuilder({
             </div>
           </article>
         ))}
+        {rows.length > 0 && transfer && (
+          <button
+            type="button"
+            className="primary"
+            disabled={rows.some(
+              (r) =>
+                !r.questionText.trim() ||
+                !r.correctAnswer.trim() ||
+                !Number.isInteger(r.points) ||
+                r.points < 1 ||
+                r.points > 1000,
+            )}
+            onClick={() => transfer(rows)}
+          >
+            Use {rows.length} in assignment
+          </button>
+        )}
         {rows.length > 0 && (
           <button
             className="primary"

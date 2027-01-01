@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import {
   request,
   addCbtQuestion,
+  type AssignmentItem,
   type SchoolClass,
   type SchoolSubject,
   type CbtExamRecord,
@@ -30,20 +31,30 @@ const path = '/cbt/bank';
 const levels = ['Easy', 'Medium', 'Hard'];
 
 export function QuestionBank({
+  assignment,
   classes,
   subjects,
   exam,
   questions,
   added,
 }: {
+  assignment?: {
+    classId: string;
+    subjectId: string;
+    transfer: (rows: AssignmentItem[]) => void;
+  };
   classes: SchoolClass[];
   subjects: SchoolSubject[];
   exam: CbtExamRecord | null;
   questions: CbtQuestionRecord[];
   added: (item: CbtQuestionRecord) => void;
 }) {
-  const [classId, setClass] = useState(ref(exam?.classId) ?? '');
-  const [subjectId, setSubject] = useState(ref(exam?.subjectId) ?? '');
+  const [classId, setClass] = useState(
+    assignment?.classId ?? ref(exam?.classId) ?? '',
+  );
+  const [subjectId, setSubject] = useState(
+    assignment?.subjectId ?? ref(exam?.subjectId) ?? '',
+  );
   const [term, setTerm] = useState('');
   const [topic, setTopic] = useState('');
   const [difficulty, setDifficulty] = useState('');
@@ -161,47 +172,53 @@ export function QuestionBank({
     <section className="mark-panel">
       <h3>School question bank</h3>
       <p>
-        {match
-          ? 'Adding questions to ' + exam.title
-          : 'Choose a class and subject to build your library. Select an exam below to reuse questions.'}
+        {assignment
+          ? 'Use saved questions or generate a set for this assignment.'
+          : match
+            ? 'Adding questions to ' + exam.title
+            : 'Choose a class and subject to build your library. Select an exam below to reuse questions.'}
       </p>
       <div className="mark-fields">
-        <label>
-          Class
-          <select
-            disabled={busy}
-            value={classId}
-            onChange={(e) => {
-              setClass(e.target.value);
-              reset();
-            }}
-          >
-            <option value="">Choose class</option>
-            {classes.map((c) => (
-              <option key={c._id} value={c._id}>
-                {c.name} · {c.level}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Subject
-          <select
-            disabled={busy}
-            value={subjectId}
-            onChange={(e) => {
-              setSubject(e.target.value);
-              reset();
-            }}
-          >
-            <option value="">Choose subject</option>
-            {subjects.map((s) => (
-              <option key={s._id} value={s._id}>
-                {s.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        {!assignment && (
+          <>
+            <label>
+              Class
+              <select
+                disabled={busy}
+                value={classId}
+                onChange={(e) => {
+                  setClass(e.target.value);
+                  reset();
+                }}
+              >
+                <option value="">Choose class</option>
+                {classes.map((c) => (
+                  <option key={c._id} value={c._id}>
+                    {c.name} · {c.level}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Subject
+              <select
+                disabled={busy}
+                value={subjectId}
+                onChange={(e) => {
+                  setSubject(e.target.value);
+                  reset();
+                }}
+              >
+                <option value="">Choose subject</option>
+                {subjects.map((s) => (
+                  <option key={s._id} value={s._id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </>
+        )}
         {data && (
           <>
             <label>
@@ -260,6 +277,7 @@ export function QuestionBank({
           {data.starter && (
             <PresetBuilder
               key={classId + subjectId}
+              transfer={assignment?.transfer}
               starter={data.starter}
               terms={data.terms}
               initialTerm={term}
@@ -387,6 +405,11 @@ export function QuestionBank({
                 {q.options.join(' / ')}
                 <p>Answer · {q.correctAnswer}</p>
               </details>
+              {assignment && (
+                <button type="button" onClick={() => assignment.transfer([q])}>
+                  Use in assignment
+                </button>
+              )}
               {match && (
                 <button
                   type="button"
