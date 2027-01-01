@@ -1,3 +1,4 @@
+import grading from './grading.js';
 import { schoolConnection } from '../config/school.js';
 import { AuditLog } from '../models/AuditLog.js';
 import timetable, {Timetable} from './timetable.js';
@@ -45,6 +46,7 @@ import { ensureInvoicesForEnrollment, type EnrollmentInvoiceResult } from '../se
 
 const router = Router();
 router.use(authenticate);
+router.use('/grading', grading);
 router.use('/timetable', timetable);
 router.get('/readiness/:year', requirePermission('academics:manage'), readiness);
 router.use('/subject-library',subjectLibrary);

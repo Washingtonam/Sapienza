@@ -34,7 +34,7 @@ export function CbtWorkspace({ user }: { user: SessionUser }) {
   const isStudent = roles.includes('student');
 
   const [exams, setExams] = useState<CbtExamRecord[]>([]);
-  const [examResults, setExamResults] = useState<Array<{ _id: string; examId?: { _id: string; title: string; subjectId?: { name: string; code?: string } }; score?: number; maxScore?: number; percentage?: number; status?: string; submittedAt?: string }>>([]);
+  const [examResults, setExamResults] = useState<Array<{ _id: string; examId?: { _id: string; title: string; subjectId?: { name: string; code?: string } }; score?: number; maxScore?: number; percentage?: number; grade?: string; gradeRemark?: string; status?: string; submittedAt?: string }>>([]);
   const [subjects, setSubjects] = useState<SchoolSubject[]>([]);
   const [classes, setClasses] = useState<SchoolClass[]>([]);
   const [selectedExamId, setSelectedExamId] = useState('');
@@ -97,7 +97,7 @@ export function CbtWorkspace({ user }: { user: SessionUser }) {
     }
   }
 
-  const [result, setResult] = useState<{ score: number; maxScore: number; percentage: number; status: string; submittedAt?: string } | null>(null);
+  const [result, setResult] = useState<{ score: number; maxScore: number; percentage: number; grade?: string; gradeRemark?: string; status: string; submittedAt?: string } | null>(null);
 
   async function createExam(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -239,7 +239,7 @@ export function CbtWorkspace({ user }: { user: SessionUser }) {
             {question.type === 'true_false' && ['True', 'False'].map((option) => <label key={option} className="muted"><input type="radio" name={question.id} value={option} checked={answers[question.id] === option} onChange={(event) => updateAnswer(question.id, event.target.value)} /> {option}</label>)}
             {question.type === 'short_answer' && <textarea rows={3} value={answers[question.id] ?? ''} onChange={(event) => updateAnswer(question.id, event.target.value)} placeholder="Type your answer here" />} 
           </div>)} </div><button className="save-content" type="submit" disabled={saving}>{saving ? 'Submitting...' : 'Submit answers'}</button></form> : <p className="muted">Open an assessment to load questions.</p>}
-          {result && <div className="content-manager-message"><strong>Result:</strong> {result.score}/{result.maxScore} ({result.percentage}%)</div>}
+          {result && <div className="content-manager-message"><strong>Result:</strong> {result.score}/{result.maxScore} ({result.percentage}%) {[result.grade,result.gradeRemark].filter(Boolean).join(" · ")}</div>}
         </>}
 
         {isTeacher && selectedExam && <>
@@ -260,7 +260,7 @@ export function CbtWorkspace({ user }: { user: SessionUser }) {
         </>}
 
         {isStudent && examResults.length > 0 && <div className="managed-list-title"><strong>Recent results</strong></div>}
-        {isStudent && examResults.map((entry) => <article key={entry._id} className="notice-item"><strong>{entry.examId?.title ?? 'Assessment'}</strong><span>{entry.percentage ?? 0}%</span><small>{entry.status ?? 'completed'} · {entry.submittedAt ? new Date(entry.submittedAt).toLocaleString() : ''}</small></article>)}
+        {isStudent && examResults.map((entry) => <article key={entry._id} className="notice-item"><strong>{entry.examId?.title ?? 'Assessment'}</strong><span>{entry.percentage ?? 0}% {[entry.grade,entry.gradeRemark].filter(Boolean).join(" · ")}</span><small>{entry.status ?? 'completed'} · {entry.submittedAt ? new Date(entry.submittedAt).toLocaleString() : ''}</small></article>)}
       </aside>
     </div>
   </section>;

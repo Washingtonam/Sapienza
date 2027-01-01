@@ -7,6 +7,7 @@ import {
 } from './api';
 
 export const tasks = {
+  grading: 'Grading system',
   calendar: 'Session & terms',
   classes: 'Classes & arms',
   subjects: 'Subject plans',
@@ -221,6 +222,7 @@ export function AcademicOverview({
         ? 'All planned subjects assigned'
         : 'Check subject plans',
     timetable: 'Plan lessons and publish',
+    grading: 'Grade boundaries and remarks',
     readiness:
       feeGaps || pending
         ? feeGaps + ' fee gaps · ' + pending + ' placements to review'

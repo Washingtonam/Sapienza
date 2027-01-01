@@ -1,3 +1,4 @@
+import { evaluate, scaleFor } from '../services/grading.js';
 import { Router } from 'express';
 import { z } from 'zod';
 import { authenticate, requirePermission } from '../middleware/auth.js';
@@ -118,7 +119,7 @@ router.post('/attempts/:attemptId/submit', requirePermission('cbt:attempt'), asy
     const attempt = await CbtAttempt.findById(request.params.attemptId);
     if (!attempt || !student || String(attempt.studentId) !== String(student._id)) { response.status(404).json({ error: 'Attempt not found' }); return; }
     if (attempt.status !== 'in_progress') { response.status(400).json({ error: 'This attempt has already been submitted' }); return; }
-    const exam = await CbtExam.findById(attempt.examId).select('durationMinutes endsAt');
+    const exam = await CbtExam.findById(attempt.examId).select('durationMinutes endsAt classId');
     if (!exam) { response.status(404).json({ error: 'Exam not found' }); return; }
     const now = new Date();
     const expired = now.getTime() > attempt.startedAt.getTime() + exam.durationMinutes * 60000 || now > exam.endsAt;
@@ -135,11 +136,12 @@ router.post('/attempts/:attemptId/submit', requirePermission('cbt:attempt'), asy
     attempt.score = score;
     attempt.maxScore = maxScore;
     attempt.percentage = maxScore ? Math.round(score / maxScore * 10000) / 100 : 0;
+    if (maxScore) Object.assign(attempt, evaluate(await scaleFor(exam.classId), attempt.percentage));
     attempt.submittedAt = now;
     attempt.status = expired ? 'expired' : 'submitted';
     await attempt.save();
     await writeAuditLog({ request, actorId: request.user!.id, action: expired ? 'cbt_attempt.expired' : 'cbt_attempt.submitted', entityType: 'CbtAttempt', entityId: attempt.id, after: { score, maxScore, percentage: attempt.percentage, status: attempt.status } });
-    response.json({ result: { attemptId: attempt.id, score, maxScore, percentage: attempt.percentage, status: attempt.status, submittedAt: attempt.submittedAt } });
+    response.json({ result: { attemptId: attempt.id, grade: attempt.grade, gradeRemark: attempt.gradeRemark, score, maxScore, percentage: attempt.percentage, status: attempt.status, submittedAt: attempt.submittedAt } });
   } catch (error) { next(error); }
 });
 

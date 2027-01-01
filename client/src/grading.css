@@ -1,0 +1,84 @@
+.grade-editor {
+  padding: clamp(14px, 3vw, 30px);
+  background: white;
+  border-radius: 18px;
+  max-width: 900px;
+  margin: auto;
+  color: #183c36;
+}
+.grade-editor fieldset {
+  border: none;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+}
+.grade-editor label {
+  display: grid;
+  gap: 5px;
+  font-weight: 600;
+  font-size: 0.85rem;
+  min-width: 0;
+}
+.grade-editor :is(input, select) {
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px;
+  border: 1px solid #bfd5d0;
+  border-radius: 8px;
+  background: white;
+  color: inherit;
+}
+.grade-editor p {
+  line-height: 1.55;
+}
+.grade-band {
+  display: grid;
+  grid-template-columns: 1fr 1.5fr 2.5fr 85px;
+  align-items: end;
+  gap: 10px;
+  padding: 12px 0;
+  border-bottom: 1px solid #dae6e3;
+}
+.grade-actions,
+.grade-preview {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 16px 0;
+  align-items: center;
+}
+.grade-editor button {
+  border: 0;
+  padding: 10px;
+  border-radius: 9px;
+  cursor: pointer;
+  font-weight: 600;
+}
+.grade-editor button:not(.primary) {
+  background: #eff5f4;
+  color: #16564e;
+}
+.grade-editor button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.grade-preview {
+  background: #e1f5ed;
+  padding: 16px;
+  border-radius: 12px;
+  gap: 22px;
+  font-weight: bold;
+  overflow-wrap: anywhere;
+}
+.grade-editor [role='alert'] {
+  color: #a13218;
+}
+@media (max-width: 650px) {
+  .grade-band {
+    grid-template-columns: 1fr 1fr;
+  }
+  .grade-band label:nth-child(3) {
+    grid-column: 1/-1;
+  }
+}

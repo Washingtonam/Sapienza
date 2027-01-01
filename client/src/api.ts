@@ -190,7 +190,7 @@ export type GuardianOptionStudent = {
   classId?: { name: string; level: string };
 };
 export type GuardianOptionUser = { _id: string; firstName: string; lastName: string; email: string };
-export type ManagedReportCard = { _id: string; studentId: SchoolStudent; classId?: string | { _id: string; name: string; level: string; section?: string; arm?: string } | null; classResolution?: 'snapshot' | 'enrollment' | 'unresolved'; schoolYearId: { _id: string; name: string }; term: string; subjects: Array<{ subjectName: string; average: number; grade: string }>; average: number; position?: number; teacherComment?: string; principalComment?: string; publishedAt?: string };
+export type ManagedReportCard = { _id: string; studentId: SchoolStudent; classId?: string | { _id: string; name: string; level: string; section?: string; arm?: string } | null; classResolution?: 'snapshot' | 'enrollment' | 'unresolved'; schoolYearId: { _id: string; name: string }; term: string; subjects: Array<{ subjectName: string; average: number; grade: string; gradeRemark?: string }>; average: number; position?: number; teacherComment?: string; principalComment?: string; publishedAt?: string };
 export type ResultGateRule =
   | { scope: 'global'; minimumPaidPercent: number }
   | { scope: 'class'; classId: string; minimumPaidPercent: number }
@@ -335,7 +335,7 @@ export type StudentReportCard = {
   classId?: { _id: string; name: string; level: string } | null;
   schoolYearId: { _id: string; name: string };
   term: string;
-  subjects: Array<{ subjectName: string; average: number; grade: string }>;
+  subjects: Array<{ subjectName: string; average: number; grade: string; gradeRemark?: string }>;
   average: number;
   position?: number;
   teacherComment?: string;

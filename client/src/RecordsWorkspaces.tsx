@@ -195,7 +195,6 @@ export function GradesWorkspace() {
   const [maxScore, setMaxScore] = useState('100');
   const [term, setTerm] = useState('');
   const [score, setScore] = useState('');
-  const [grade, setGrade] = useState('');
   const [remarks, setRemarks] = useState('');
   const [published, setPublished] = useState(true);
   const [loading, setLoading] = useState(true);
@@ -250,12 +249,12 @@ export function GradesWorkspace() {
   async function submitGrade(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault(); setSaving(true); setError(''); setMessage('');
     try {
-      const result = await saveRecordGrade({ assessmentId, studentId, score: Number(score), grade: grade.trim() || undefined, remarks: remarks.trim() || undefined });
+      const result = await saveRecordGrade({ assessmentId, studentId, score: Number(score), remarks: remarks.trim() || undefined });
       setGrades((current) => [result.grade, ...current.filter((item) => {
         const itemAssessmentId = typeof item.assessmentId === 'string' ? item.assessmentId : item.assessmentId._id;
         return itemAssessmentId !== assessmentId || item.studentId !== studentId;
       })]);
-      setMessage('Grade saved.'); setScore(''); setGrade(''); setRemarks('');
+      setMessage('Grade saved.'); setScore(''); setRemarks('');
     } catch (saveError) { setError(messageText(saveError, 'Unable to save grade')); }
     finally { setSaving(false); }
   }
@@ -283,7 +282,7 @@ export function GradesWorkspace() {
         <label>Assessment<select required value={assessmentId} onChange={(event) => setAssessmentId(event.target.value)}><option value="">Select assessment</option>{assessments.map((item) => <option key={item._id} value={item._id}>{item.title} · {item.maxScore} points</option>)}</select></label>
         <label>Student<select required value={studentId} onChange={(event) => setStudentId(event.target.value)}><option value="">Select student</option>{enrollments.map((item) => <option key={item.studentId._id} value={item.studentId._id}>{studentName(item)}</option>)}</select></label>
         <label>Score<input type="number" min="0" max={selectedAssessment?.maxScore} step="any" value={score} onChange={(event) => setScore(event.target.value)} required /></label>
-        <label>Grade<input value={grade} onChange={(event) => setGrade(event.target.value)} /></label>
+        <p>Grades are calculated from the school grading system.</p>
         <label className="records-wide">Remarks<input value={remarks} onChange={(event) => setRemarks(event.target.value)} /></label>
         <button type="submit" disabled={saving || !assessmentId || !studentId}>{saving ? 'Saving...' : 'Save grade'}</button>
       </form>

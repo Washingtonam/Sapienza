@@ -98,6 +98,101 @@ try {
     termId: term.id,
     registeredBy: users.secretary.id,
   });
+  const scalePath = 'academics/grading';
+  const change = (role, scope, bands, revision = 0) =>
+    api
+      .put('/api/' + scalePath)
+      .set('Authorization', tokens[role])
+      .send({ scope, revision, bands });
+  const { defaults } = await get('admin', scalePath);
+  assert.equal((await get('registrar', scalePath)).editable, false);
+  await get('teacher', scalePath, 403);
+  await change('registrar', 'school', defaults).expect(403);
+  await change('head_teacher', 'school', defaults.slice(0, -1)).expect(400);
+  const bands = [
+    { minimum: 80, grade: 'A', remark: 'Excellent' },
+    { minimum: 0, grade: 'B', remark: 'Good' },
+  ];
+  await change('admin', 'school', bands).expect(200);
+  await change('admin', 'school', defaults).expect(409);
+  await m('Class').updateOne({ _id: a.id }, { section: 'Primary' });
+  const { evaluate, scaleFor } = await import('../dist/services/grading.js');
+  assert.equal(evaluate(await scaleFor(a.id), 79.99).grade, 'B');
+  assert.equal(evaluate(await scaleFor(a.id), 80).grade, 'A');
+  await change('head_teacher', 'Primary', [
+    { ...bands[0], grade: 'Meeting' },
+    bands[1],
+  ]).expect(200);
+  assert.equal(evaluate(await scaleFor(b.id), 85).grade, 'A');
+  const assessment = await m('Assessment').create({
+    type: 'test',
+    title: 'Arithmetic',
+    subjectId: maths.id,
+    classId: a.id,
+    schoolYearId: year.id,
+    term: term.name,
+    maxScore: 20,
+  });
+  const scored = await api
+    .post('/api/records/grades')
+    .set('Authorization', tokens.teacher)
+    .send({
+      studentId: student.id,
+      assessmentId: assessment.id,
+      score: 17,
+      grade: 'F',
+    })
+    .expect(201);
+  assert.equal(scored.body.grade.grade, 'Meeting');
+  const publish = () =>
+    api
+      .post('/api/records/report-cards/' + student.id + '/publish')
+      .set('Authorization', tokens.registrar)
+      .send({ schoolYearId: year.id, term: term.name })
+      .expect(201);
+  assert.equal(
+    (await publish()).body.reportCard.subjects[0].gradeRemark,
+    'Excellent',
+  );
+  const exam = await m('CbtExam').create({
+    title: 'Numbers',
+    subjectId: maths.id,
+    classId: a.id,
+    durationMinutes: 30,
+    startsAt: new Date(),
+    endsAt: new Date(Date.now() + 1800000),
+    status: 'open',
+    published: true,
+  });
+  const q = await m('CbtQuestion').create({
+    examId: exam.id,
+    questionText: 'Two plus two?',
+    type: 'short_answer',
+    correctAnswer: '4',
+    points: 1,
+    order: 1,
+  });
+  const attempt = await m('CbtAttempt').create({
+    examId: exam.id,
+    studentId: student.id,
+    startedAt: new Date(),
+  });
+  const submission = await api
+    .post('/api/cbt/attempts/' + attempt.id + '/submit')
+    .set('Authorization', tokens.student)
+    .send({ answers: [{ questionId: q.id, answer: '4' }] })
+    .expect(200);
+  assert.equal(submission.body.result.grade, 'Meeting');
+  await change('admin', 'Primary', null, 1).expect(200);
+  assert.equal(evaluate(await scaleFor(a.id), 85).grade, 'A');
+  assert.equal((await publish()).body.reportCard.subjects[0].grade, 'Meeting');
+  console.log(
+    'PASS grading access, boundaries, class overrides and published snapshots',
+  );
+  assert.equal(
+    (await get('student', 'cbt/my-results')).results[0].grade,
+    'Meeting',
+  );
   const roster = (c) =>
     'academics/enrollments?schoolYearId=' + year.id + '&classId=' + c.id;
   for (const role of ['head_teacher', 'registrar', 'admin', 'super_admin']) {

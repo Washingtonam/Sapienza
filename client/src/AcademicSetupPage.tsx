@@ -1,3 +1,4 @@
+import {Grading} from './Grading';
 import { TeachingReset } from './TeachingReset';
 import { reassignTeacher } from './api';
 import { AutoTeachers } from './AutoPlan';
@@ -318,7 +319,7 @@ export function AcademicSetupPage() {
               <strong>{tasks[task]}</strong>
             </div>
           )}
-          {year && task !== 'wizard' && (
+          {year && task !== 'grading' && task !== 'wizard' && (
             <div className="guide-picker">
               <label htmlFor="academic-year">Working session</label>
               <select
@@ -350,6 +351,7 @@ export function AcademicSetupPage() {
               <button onClick={() => openTask('sessions')}>Manual setup</button>
             </div>
           )}
+          {task === 'grading' && <Grading />}
           {year && task === 'overview' && (
             <AcademicOverview
               key={selectedYear + reloadKey}

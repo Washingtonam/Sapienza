@@ -9,6 +9,7 @@ const cbtAttemptSchema = new Schema({
   answers: [{ questionId: { type: Schema.Types.ObjectId, ref: 'CbtQuestion' }, answer: String, isCorrect: Boolean, pointsAwarded: Number }],
   score: { type: Number, min: 0 },
   maxScore: { type: Number, min: 0 },
+  grade:String, gradeRemark:String,
   percentage: { type: Number, min: 0, max: 100 },
   status: { type: String, enum: ['in_progress', 'submitted', 'expired'], default: 'in_progress' }
 }, { timestamps: true });
