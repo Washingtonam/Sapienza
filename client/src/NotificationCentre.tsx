@@ -1,3 +1,4 @@
+import {DeviceAlerts} from './DeviceAlerts';
 import { acknowledgeNotice } from './api';
 import { NoticeBadges } from './NoticeBadges';
 import { NoticeFiles } from './NoticeFiles';
@@ -250,6 +251,7 @@ export function NotificationCentre({
           <Link to="/content-management#notices">Manage announcements →</Link>
         )}
       </div>
+      <DeviceAlerts/>
       <AlertPreferences roles={roles} permissions={permissions}/>
       {permissions.includes('users:manage') && <DeliveryHistory/>}
       <div className="inbox-row">

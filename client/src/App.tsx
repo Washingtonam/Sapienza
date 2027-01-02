@@ -1,3 +1,4 @@
+import {disconnectPush} from './DeviceAlerts';
 import {MobileNav} from './MobileNav';
 import { InstallApp } from './InstallApp';
 import { ParentHome } from './PortalAccess';
@@ -142,7 +143,7 @@ function PasswordChangeWorkspace({ user, onChanged }: { user: SessionUser; onCha
     }
   }
 
-  return <main className="auth-page"><form className="login-panel" onSubmit={submit}><small>{portal} · {user.firstName} {user.lastName}</small><h2>Set a new password</h2><p>Your temporary password must be changed before you can use the portal.</p><label>Temporary or current password<input type="password" autoComplete="current-password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} required /></label><label>New password<input type="password" minLength={8} autoComplete="new-password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} required /></label><label>Confirm new password<input type="password" minLength={8} autoComplete="new-password" value={confirmation} onChange={(event) => setConfirmation(event.target.value)} required /></label>{error && <p className="form-error" role="alert">{error}</p>}<button className="primary" disabled={saving}>{saving ? 'Saving...' : 'Change password'}</button><button type="button" disabled={saving} onClick={()=>{localStorage.removeItem('sapienza.token');window.location.replace('/login')}}>Wrong account? Sign out</button></form></main>;
+  return <main className="auth-page"><form className="login-panel" onSubmit={submit}><small>{portal} · {user.firstName} {user.lastName}</small><h2>Set a new password</h2><p>Your temporary password must be changed before you can use the portal.</p><label>Temporary or current password<input type="password" autoComplete="current-password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} required /></label><label>New password<input type="password" minLength={8} autoComplete="new-password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} required /></label><label>Confirm new password<input type="password" minLength={8} autoComplete="new-password" value={confirmation} onChange={(event) => setConfirmation(event.target.value)} required /></label>{error && <p className="form-error" role="alert">{error}</p>}<button className="primary" disabled={saving}>{saving ? 'Saving...' : 'Change password'}</button><button type="button" disabled={saving} onClick={()=>{disconnectPush(); localStorage.removeItem('sapienza.token');window.location.replace('/login')}}>Wrong account? Sign out</button></form></main>;
 }
 
 function ProtectedRoute({ user, roles, schoolLogo, authReady }: { user: SessionUser | null; roles?: string[]; schoolLogo: SchoolLogo | null; authReady: boolean }) { if (!authReady) return <p className="auth-restoring" role="status">Restoring your session...</p>; if (!user) return <Navigate to="/login" replace />; if (roles && !roles.some((role) => roleNames(user).includes(role))) return <Navigate to={homeFor(user)} replace />; return <AuthenticatedLayout user={user} schoolLogo={schoolLogo} />; }
@@ -327,7 +328,7 @@ function AuthenticatedLayout({ user, schoolLogo }: { user: SessionUser; schoolLo
       <AdminMenu groups={permittedGroups}
         expanded={menuOpen} setExpanded={setMenuOpen} key={location.pathname + user.officeMode} />
       {menuOpen && <InstallApp />}
-      <button className="signout" aria-label="Sign out" title="Sign out" onClick={() => { localStorage.removeItem('sapienza.token'); officeModeState.setMode(''); navigate('/'); }}>Sign out</button>
+      <button className="signout" aria-label="Sign out" title="Sign out" onClick={() => { disconnectPush(); localStorage.removeItem('sapienza.token'); officeModeState.setMode(''); navigate('/'); }}>Sign out</button>
     </aside>
     {menuOpen && mobile && <button className="portal-nav-backdrop" type="button" aria-label="Close navigation" onClick={() => setMenuOpen(false)} />}
     <section className="portal-content" data-dashboard={dashboard || undefined}>
@@ -491,6 +492,7 @@ export function App() {
     setUser((current) => current ? { ...current, officeMode: mode || undefined } : current);
   };
   const acceptAuthenticatedUser = (nextUser: SessionUser) => {
+    if(localStorage.getItem('sms.push.endpoint')) disconnectPush();
     localStorage.removeItem('sapienza.officeMode');
     setOfficeMode('');
     setUser({ ...nextUser, officeMode: undefined });
@@ -562,7 +564,7 @@ export function App() {
       setUser({ ...nextUser, officeMode: validMode || undefined });
     }).catch(() => {
       if (!active) return;
-      localStorage.removeItem('sapienza.token');
+      disconnectPush(); localStorage.removeItem('sapienza.token');
       setUser(null);
     }).finally(() => {
       if (active) setAuthReady(true);
@@ -577,7 +579,7 @@ export function App() {
       <Route path="/" element={null} />
       <Route path="/login" element={<AuthPage onAuthenticated={acceptAuthenticatedUser} />} />
     </Route>
-    <Route element={<PublicLayout user={user} settings={settings} schoolLogo={schoolLogo} onLogout={() => { localStorage.removeItem('sapienza.token'); localStorage.removeItem('sapienza.officeMode'); setOfficeMode(''); setUser(null); }} />}>
+    <Route element={<PublicLayout user={user} settings={settings} schoolLogo={schoolLogo} onLogout={() => { disconnectPush(); localStorage.removeItem('sapienza.token'); localStorage.removeItem('sapienza.officeMode'); setOfficeMode(''); setUser(null); }} />}>
       <Route path="/school" element={<Landing user={user} settings={settings} />} />
       <Route path="/explore" element={<ExploreDirectory />} />
       <Route path="/explore/:slug" element={<ExplorePage />} />

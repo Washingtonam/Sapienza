@@ -28,3 +28,25 @@ self.addEventListener('fetch', (event) => {
     ),
   );
 });
+
+self.addEventListener('install', event => event.waitUntil(self.skipWaiting()));
+self.addEventListener('push', event => {
+  const test = event.data?.text() === '{"test":true}';
+  event.waitUntil(self.registration.showNotification('Marthington SMS', {
+    body: test ? 'Test successful. Notifications are working.' : 'You have new school updates. Open Alerts to review them.',
+    icon: '/app-192.png',
+    tag: test ? 'sms-test' : 'sms-inbox',
+    renotify: true
+  }));
+});
+
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+  event.waitUntil((async () => {
+    const url = new URL('/notifications', self.location.origin).href;
+    const windows = await self.clients.matchAll({type:'window',includeUncontrolled:true});
+    const inbox = windows.find(client => client.url === url);
+    if (inbox) return inbox.focus();
+    return self.clients.openWindow(url);
+  })());
+});

@@ -12,5 +12,6 @@ const notificationSchema = new Schema({
   deliveredAt: Date
 }, { timestamps: true });
 
+notificationSchema.index({ createdAt: -1 });
 notificationSchema.index({ recipientId: 1, readAt: 1, createdAt: -1 });
 export const Notification = model('Notification', notificationSchema);

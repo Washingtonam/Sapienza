@@ -1,3 +1,4 @@
+import push from './push.js';
 import { downloadNotice } from '../services/notice-files.js';
 import type { ClientSession } from 'mongoose';
 import { Student } from '../models/Student.js';
@@ -23,7 +24,7 @@ const schema = new Schema({
 });
 schema.index({ recipientId: 1, noticeId: 1 }, { unique: true });
 schema.index({ noticeId: 1, recipientId: 1 });
-const Receipt = model('NoticeReceipt', schema);
+export const Receipt = model('NoticeReceipt', schema);
 const router = Router();
 const staff = [
   'super_admin',
@@ -42,7 +43,7 @@ const audienceRoles: Record<string, string[]> = {
   alumni: ['alumni'],
   staff,
 };
-async function recipientFilter(
+export async function recipientFilter(
   notice: {
     audience: string;
     classIds?: Types.ObjectId[];
@@ -144,8 +145,9 @@ router.use((req: AuthenticatedRequest, res, next) => {
   res.set('Cache-Control', 'private, no-store');
   next();
 });
+router.use('/push', push);
 router.use('/preferences', alertPreferences);
-function liveFilter(now: Date) {
+export function liveFilter(now: Date) {
   return {
     status: 'published',
     publishAt: { $lte: now },
