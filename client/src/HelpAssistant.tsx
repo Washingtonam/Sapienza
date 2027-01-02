@@ -1,3 +1,4 @@
+import {AssistantReply,styles,type Style} from './AssistantReply';
 import {createPortal} from 'react-dom';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
@@ -16,12 +17,18 @@ type ChatMessage = {
 };
 
 function messageOf(error: unknown) {
-  return error instanceof Error ? error.message : 'The help assistant is unavailable. Please try again.';
+  return error instanceof Error ? error.message : 'Assistant is unavailable. Please try again.';
 }
 
-export function HelpAssistant({roles,permissions,slot}:{roles:string[];permissions:string[];slot?:HTMLElement|null}) {
+export function HelpAssistant({userId,roles,permissions,slot}:{userId:string;roles:string[];permissions:string[];slot?:HTMLElement|null}) {
+  const styleKey='sms.assistant.style.'+userId
+  const [style,choose]=useState<Style>(()=>{
+    const stored=localStorage.getItem(styleKey)
+    return stored==='Coach'||stored==='Direct'?stored:'Friendly'
+  })
   const history = useRef<HTMLDivElement>(null);
   const prompts=[
+    ...(permissions.includes('reports:read')&&roles.some(role=>['super_admin','admin'].includes(role))?['How do I use the dashboard?']:[]),
     'Where should I start?',
     ...(permissions.includes('academics:manage')?['How do I view classes?','How do I change a class teacher?','How do I plan the weekly timetable?']:[]),
     ...(permissions.includes('admissions:manage')?['How do I review admissions?']:[]),
@@ -47,7 +54,7 @@ export function HelpAssistant({roles,permissions,slot}:{roles:string[];permissio
 
   useEffect(() => {
     if (!open) return;
-    inputRef.current?.focus();
+    if(!window.matchMedia('(pointer: coarse)').matches)inputRef.current?.focus();
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setOpen(false);
     };
@@ -102,16 +109,19 @@ export function HelpAssistant({roles,permissions,slot}:{roles:string[];permissio
   }
 
   const toggle=<button className="help-assistant-toggle" type="button" aria-expanded={open} aria-controls="help-assistant-panel" onClick={() => setOpen((current) => !current)}>
-      <span aria-hidden="true">?</span> Help
+      <span aria-hidden="true">✦</span> Assistant
     </button>;
   return <div className="help-assistant">
     {open && <section className="help-assistant-panel" id="help-assistant-panel" role="dialog" aria-modal="false" aria-labelledby="help-assistant-title">
       <header className="help-assistant-header">
-        <div><small>PLATFORM GUIDE</small><h2 id="help-assistant-title">How can I help?</h2></div>
-        <button type="button" aria-label="Close help assistant" onClick={() => setOpen(false)}>×</button>
+        <div><small>MARTHINGTON SMS</small><h2 id="help-assistant-title">Assistant</h2></div>
+        <button type="button" aria-label="Close Assistant" onClick={() => setOpen(false)}>×</button>
       </header>
+      <div className="assistant-styles" role="group" aria-label="Assistant personality">
+        {(Object.keys(styles) as Style[]).map(name=><button key={name} type="button" aria-pressed={style===name} onClick={()=>{choose(name);localStorage.setItem(styleKey,name)}}>{name}</button>)}
+      </div>
       <div ref={history} className="help-assistant-messages" aria-live="polite" aria-relevant="additions">
-        {!messages.length && <p className="help-assistant-welcome">Ask how to do something in your portal. I’ll use verified help for your role and the page you’re viewing.</p>}
+        {!messages.length && <p className="help-assistant-welcome">{styles[style]}</p>}
         {!messages.length&&<div className="help-starters">{prompts.map(q=><button key={q} type="button" disabled={loading} onClick={()=>void ask(q)}>{q}</button>)}</div>}
         {messages.map((message, index) => <article className={`help-assistant-message help-assistant-${message.role}`} key={`${message.role}-${index}`}>
           {message.role === 'assistant' && message.kind && <small className="help-assistant-kind">
@@ -121,7 +131,7 @@ export function HelpAssistant({roles,permissions,slot}:{roles:string[];permissio
                 : message.kind === 'ai-limited' ? 'AI limit reached'
                   : message.kind === 'ai-unavailable' ? 'AI temporarily unavailable' : 'Support'}
           </small>}
-          <p>{message.answer}</p>
+          {message.kind==='verified' ? <AssistantReply style={style} answer={message.answer}/> : <p>{message.answer}</p>}
           {message.role === 'assistant' && message.retryQuestion && <button type="button" onClick={() => void ask(message.retryQuestion ?? '', true)} disabled={loading}>
             Try AI again
           </button>}
@@ -148,7 +158,7 @@ export function HelpAssistant({roles,permissions,slot}:{roles:string[];permissio
           ref={inputRef}
           value={question}
           onChange={(event) => setQuestion(event.target.value)}
-          placeholder="Ask a how-to question…"
+          placeholder="Ask Assistant…"
           maxLength={1000}
           disabled={loading}
         />

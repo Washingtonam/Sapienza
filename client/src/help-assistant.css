@@ -35,3 +35,17 @@
 .help-starters button,.help-assistant-support button{font:inherit;color:#155742;border:1px solid #bcdbce;background:#f1faf6;border-radius:10px;padding:10px 12px;text-align:left;cursor:pointer}
 .help-starters button:hover,.help-starters button:focus-visible{background:#d9f2e6}
 .help-assistant-support button{padding:5px 10px;margin-right:8px}
+.assistant-styles{display:flex;margin:10px 14px 0;background:#edf3ef;padding:3px;border-radius:12px}
+.assistant-styles button,.assistant-step button,.assistant-instructions summary{cursor:pointer;font:600 13px system-ui;background:transparent;color:#185541;border:0;min-height:40px;border-radius:10px;padding:6px}
+.assistant-styles button{flex:1}
+.assistant-styles [aria-pressed=true]{background:white;box-shadow:0 2px 6px #13352916}
+.assistant-step{margin-top:10px;padding:10px;background:#edf7f2;border-radius:10px}
+.assistant-step button{margin-top:6px;background:white;margin-right:4px}
+.help-assistant-message .assistant-friendly{margin-top:8px;color:#186446;font-weight:600}
+.help-assistant-message ol{padding-left:20px;margin-bottom:0}
+.help-assistant-message li{margin-bottom:7px}
+.help-assistant-message li::marker{color:#196849;font-weight:bold}
+.help-assistant .help-assistant-messages{min-height:0}
+.portal-shell .help-assistant-toggle span{border:0}
+@media(max-width:360px){.portal-shell .mobile-help-slot .help-assistant-toggle{padding-inline:7px}.mobile-help-slot .help-assistant-toggle span{display:none}}
+@media(max-height:480px){.help-assistant .help-assistant-header{padding:4px 12px}.help-assistant-header small{display:none}.assistant-styles{margin-top:2px}.help-assistant-form{padding-block:4px}}

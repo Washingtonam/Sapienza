@@ -38,6 +38,18 @@ function supportAnswerWithAIStatus(status?: 'limited' | 'unavailable') {
 
 export const helpArticles: HelpArticle[] = [
   {
+    id: 'admin-home', title: 'Administrator dashboard',
+    summary: 'Start with Today for pending work. Reports and Tools are beside it.',
+    keywords: ['dashboard', 'how do I use the dashboard', 'administrator dashboard', 'needs attention', 'dashboard tools'],
+    roles: ['admin','super_admin'], permissions: ['reports:read'], prerequisites: [],
+    steps: [
+      'Choose Today. Under Needs attention, tap a pending item to open its workspace.',
+      'Choose Reports for fee collection, trends and attendance. Tap a heading to expand it.',
+      'Choose Tools for your school sign-in link, shortcuts and pinned views.'
+    ],
+    hrefByRole: {admin:'/admin',super_admin:'/admin'}
+  },
+  {
     id: 'enroll-individual-student',
     title: 'Registering a new student',
     summary: 'Register one student from the class register for a selected class and term.',

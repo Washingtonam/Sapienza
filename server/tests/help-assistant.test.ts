@@ -151,3 +151,14 @@ describe('role-aware help content', () => {
     expect(helpArticles.every((article) => article.steps.length > 0)).toBe(true);
   });
 });
+
+it('explains the new dashboard to administrators only', async () => {
+  const reply = await answerHelpQuestion({
+    question: 'How do I use the dashboard?', currentPath: '/admin',
+    roleNames: ['admin'], permissions: ['reports:read'], userId: 'admin'
+  });
+  expect(reply.kind).toBe('verified');
+  expect(reply.answer).toContain('Needs attention');
+  expect(reply.sources[0].href).toBe('/admin');
+  expect(availableHelpArticles(['student'], ['reports:read']).some(a => a.id === 'admin-home')).toBe(false);
+});

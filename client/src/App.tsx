@@ -391,7 +391,7 @@ function AuthenticatedLayout({ user, schoolLogo }: { user: SessionUser; schoolLo
       </fieldset>
     </section>
     {mobile && !menuOpen && <MobileNav groups={permittedGroups} openMenu={()=>{setMenuOpen(true);requestAnimationFrame(()=>document.querySelector<HTMLButtonElement>('#portal-navigation .sidebar-toggle')?.focus())}}/>}
-    <HelpAssistant slot={mobile?helpSlot:null} key={user.id+roles.join()} roles={roles} permissions={permissions}/>
+    <HelpAssistant userId={user.id} slot={mobile?helpSlot:null} key={user.id+roles.join()} roles={roles} permissions={permissions}/>
   </main>;
 }
 
