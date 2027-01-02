@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import {
   schoolInsights,
   type SchoolInsights,
@@ -155,7 +155,6 @@ function Trends({ data: d }: { data: SchoolInsights }) {
   );
 }
 function SchoolAccess({ code }: { code: string }) {
-  const [sharing, share] = useState(false);
   const [feedback, setFeedback] = useState('');
   const [fallback, setFallback] = useState('');
   const link =
@@ -171,8 +170,6 @@ function SchoolAccess({ code }: { code: string }) {
     }
   }
   return (
-    <>
-    <button type="button" className="dash-disclosure" aria-expanded={sharing} onClick={()=>share(!sharing)}>School code · {code} <span>{sharing?'Close':'Share ▾'}</span></button>
     <div className="so-access">
       <div>
         <span>School code</span> <b>{code}</b>
@@ -193,7 +190,6 @@ function SchoolAccess({ code }: { code: string }) {
         />
       )}
     </div>
-  </>
   );
 }
 export function SchoolOverview({
@@ -241,7 +237,7 @@ export function SchoolOverview({
   );
   const weekend = [0, 6].includes(new Date(day).getUTCDay());
   const finance = can('finance:read');
-  const [feePeriod, choosePeriod] = useState('all');
+  const [feePeriod, choosePeriod] = useState('term');
   const termOnly = feePeriod === 'term' && !!data?.termFees;
   const f = termOnly ? data!.termFees! : d.finance;
   const remaining = data?.term?.endsAt
@@ -324,210 +320,238 @@ export function SchoolOverview({
   const upcoming = dates
     .filter(([date]) => date >= day)
     .sort(([a], [b]) => a.localeCompare(b));
-  const hour = Number(
-    new Date().toLocaleString('en-GB', {
-      timeZone: zone,
-      hour: '2-digit',
-      hourCycle: 'h23',
-    }),
-  );
+  const { hash } = useLocation();
+  const reports = hash === '#reports';
+  const tools = hash === '#tools';
+  const today = !reports && !tools;
+  const [showAll, expand] = useState(false);
   return (
     <div className="school-overview">
-      <header className="so-line">
-        <div>
-          <small>
-            {stamp(day)} · Lagos {weekend ? ' · Weekend' : ''}
-          </small>
-          <h2>
-            Good {hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening'},
-            Administrator
-          </h2>
+      {today && (
+        <div className="home-context">
+          <div className="so-session">
+            <strong>
+              {data ? data.year || 'No active session' : 'School overview'}
+              {data?.term ? ' · ' + data.term.name : ''}
+            </strong>
+            {remaining !== null && data?.term?.endsAt ? (
+              <span>
+                {remaining === 0
+                  ? 'Term ends today'
+                  : 'Ends ' +
+                    stamp(data.term.endsAt) +
+                    ' · ' +
+                    remaining +
+                    ' day' +
+                    (remaining === 1 ? '' : 's') +
+                    ' left'}
+              </span>
+            ) : (
+              data?.year && <span>No current term for today</span>
+            )}
+          </div>
         </div>
-        <div className="so-session">
-          <strong>
-            {data ? data.year || 'No active session' : 'School overview'}
-            {data?.term ? ' · ' + data.term.name : ''}
-          </strong>
-          {remaining !== null && data?.term?.endsAt ? (
-            <span>
-              {remaining === 0
-                ? 'Term ends today'
-                : 'Ends ' +
-                  stamp(data.term.endsAt) +
-                  ' · ' +
-                  remaining +
-                  ' day' +
-                  (remaining === 1 ? '' : 's') +
-                  ' left'}
-            </span>
-          ) : (
-            data?.year && <span>No current term for today</span>
-          )}
-        </div>
-        {data?.code && <SchoolAccess code={data.code} />}
-      </header>
+      )}
       {failed && (
         <p role="status">
           Additional reports unavailable.{' '}
           <button onClick={() => reload(retry + 1)}>Retry</button>
         </p>
       )}
-      <div className="so-stats">
-        {can('academics:read') && (
-          <Link to="/admin/student-profiles">
-            Active students<strong>{d.students}</strong>
-            {admissions === undefined
-              ? 'School enrolment'
-              : admissions + ' admitted in 30 days'}
-          </Link>
-        )}
-        {can('users:read') && (
-          <Link to="/admin/staff-contacts">
-            Active staff<strong>{data?.staff ?? '—'}</strong>
-            {joins === undefined
-              ? 'Staff directory'
-              : joins + ' hired in 30 days'}
-            {can('staff:attendance:read') && (
-              <div>{d.staff.currentlyClockedIn} active shifts</div>
-            )}
-          </Link>
-        )}
-        {can('records:read') && (
-          <>
-            <Link to={paths.roll}>
-              Classes marked
-              <strong>
-                {pulse
-                  ? classes.length - missing.length + ' / ' + classes.length
-                  : '—'}
-              </strong>
-              Enrolled classes
-            </Link>
-            <Link to={paths.roll}>
-              Present or late
-              <strong>
-                {!pulse || left === total ? '—' : here + ' / ' + total}
-              </strong>
-              {!pulse
-                ? 'Awaiting data'
-                : !total
-                  ? 'No enrolments'
-                  : left
-                    ? left + ' unmarked'
-                    : pulse.absentStudents.length + ' absent'}
-            </Link>
-          </>
-        )}
-      </div>
-      {finance && <Link className="dash-cash" to={paths.paid}><span>Collected · {termOnly?'Current term':'All time'}</span><strong>{cash(f.collected)} →</strong></Link>}
-      <div className="so-grid">
-        <section className="so-panel">
-          <h3>
-            Needs attention <b>{actions.length}</b>
-          </h3>
-          {can('records:read') && (!pulse || left > 0) && (
-            <p>
-              {!pulse
-                ? 'Attendance unavailable or loading'
-                : weekend && left === total
-                  ? 'Weekend · no register entries'
+      {today && (
+        <>
+          <section className="so-panel today-tasks">
+            <h3>{actions.length ? 'Needs attention' : 'Today’s checks'}</h3>
+            {can('records:read') && !weekend && (!pulse || left > 0) && (
+              <p>
+                {!pulse
+                  ? 'Today’s register is unavailable. Open Attendance to check.'
                   : left === total
                     ? 'Attendance has not been marked.'
                     : 'Partial attendance.'}{' '}
-              {missing
-                .slice(0, 3)
-                .map((c) => c.name)
-                .join(' · ')}
-            </p>
-          )}
-          {actions.map(([label, path, n]) => (
-            <Link className="so-row" key={label} to={path}>
-              <b>{n}</b>
-              {label}
-              <span>→</span>
-            </Link>
-          ))}
-          {!actions.length && (
-            <p>
-              {failed
-                ? 'Some checks could not be completed.'
-                : !data
-                  ? 'Waiting for complete reports'
-                  : 'No open items in the available reports.'}
-            </p>
-          )}
-        </section>
-        {finance && (
-          <section className="so-panel so-fees">
-            <div className="so-line">
-              <h3>Fee collection</h3>
-              {data?.termFees && (
-                <select
-                  aria-label="Fee period"
-                  value={feePeriod}
-                  onChange={(e) => choosePeriod(e.target.value)}
-                >
-                  <option value="all">All time</option>
-                  <option value="term">Current term</option>
-                </select>
-              )}
-            </div>
-            <p>
-              {termOnly
-                ? data?.term?.name + ' · Term-specific bills only'
-                : 'All time'}{' '}
-              · excludes pending and rejected bills
-            </p>
-            <strong>{cash(f.collected)}</strong> of {cash(f.billed)} billed
-            <progress
-              aria-label="Fees collected"
-              max={f.billed || 1}
-              value={f.collected}
-            />
-            <div className="so-line">
-              <span>
-                {f.billed
-                  ? Math.round((100 * f.collected) / f.billed) + '% collected'
-                  : 'No bills'}
-              </span>
-              <Link to={paths.fees}>{cash(f.outstanding)} outstanding →</Link>
-            </div>
-            {!termOnly && data?.receipts && (
-              <Link className="so-row" to={paths.paid}>
-                Received today{' '}
-                <span>
-                  {cash(data.receipts.find((r) => r._id === day)?.value ?? 0)}
-                </span>
-              </Link>
+                {missing
+                  .slice(0, 3)
+                  .map((c) => c.name)
+                  .join(' · ')}
+              </p>
+            )}
+            {actions
+              .slice(0, showAll ? actions.length : 3)
+              .map(([label, path, n]) => (
+                <Link className="so-row" key={label} to={path}>
+                  <b>{n}</b>
+                  {label}
+                  <span>→</span>
+                </Link>
+              ))}
+            {actions.length > 3 && (
+              <button
+                type="button"
+                aria-expanded={showAll}
+                onClick={() => expand(!showAll)}
+              >
+                {showAll
+                  ? 'Show fewer'
+                  : 'Show all ' + actions.length + ' items'}
+              </button>
+            )}
+            {!actions.length && (
+              <p>
+                {failed
+                  ? 'Some checks could not be completed.'
+                  : !data
+                    ? 'Waiting for complete reports'
+                    : 'No open items in the available reports.'}
+              </p>
             )}
           </section>
-        )}
-      </div>
-      <nav aria-label="Quick actions">
-        {(
-          [
-            ['academics:enroll', 'Enrol student', '/admin/students'],
-            ['users:manage', 'Manage users', '/admin/users'],
-            ['finance:manage', 'Record payment', paths.paid],
-            ['finance:manage', 'Create invoice', paths.fees],
-            ['content:manage', 'Announcements', '/content-management'],
-            ['reports:read', 'Run report', '/admin/reports'],
-          ] as const
-        ).map(
-          ([p, label, path]) =>
-            can(p) && (
-              <Link key={label} to={path}>
-                {label} →
+          <div className="so-stats">
+            {can('academics:read') && (
+              <Link to="/admin/student-profiles">
+                Active students<strong>{d.students}</strong>
+                {!admissions
+                  ? 'School enrolment'
+                  : admissions + ' admitted in 30 days'}
               </Link>
-            ),
-        )}
-      </nav>
-      {data && (
+            )}
+            {can('users:read') && (
+              <Link to="/admin/staff-contacts">
+                Active staff<strong>{data?.staff ?? '—'}</strong>
+                {!joins ? 'Staff directory' : joins + ' hired in 30 days'}
+                {can('staff:attendance:read') &&
+                  d.staff.currentlyClockedIn > 0 && (
+                    <div>{d.staff.currentlyClockedIn} active shifts</div>
+                  )}
+              </Link>
+            )}
+            {can('records:read') && pulse && total > 0 && left < total && (
+              <>
+                <Link to={paths.roll}>
+                  Classes marked
+                  <strong>
+                    {pulse
+                      ? classes.length - missing.length + ' / ' + classes.length
+                      : '—'}
+                  </strong>
+                  Enrolled classes
+                </Link>
+                <Link to={paths.roll}>
+                  Present or late
+                  <strong>
+                    {!pulse || left === total ? '—' : here + ' / ' + total}
+                  </strong>
+                  {!pulse
+                    ? 'Awaiting data'
+                    : !total
+                      ? 'No enrolments'
+                      : left
+                        ? left + ' unmarked'
+                        : pulse.absentStudents.length + ' absent'}
+                </Link>
+              </>
+            )}
+          </div>
+          {finance && (
+            <Link
+              className="dash-cash"
+              to="/admin#reports"
+              onClick={() => {
+                choosePeriod('term');
+                window.scrollTo(0, 0);
+              }}
+            >
+              <span>
+                {data?.termFees ? 'Collected this term' : 'Collected to date'}
+              </span>
+              <strong>
+                {cash(data?.termFees?.collected ?? f.collected)} →
+              </strong>
+            </Link>
+          )}
+        </>
+      )}
+      {reports && finance && (
+        <section className="so-panel so-fees">
+          <div className="so-line">
+            <h3>Fee collection</h3>
+            {data?.termFees && (
+              <select
+                aria-label="Fee period"
+                value={feePeriod}
+                onChange={(e) => choosePeriod(e.target.value)}
+              >
+                <option value="all">All time</option>
+                <option value="term">Current term</option>
+              </select>
+            )}
+          </div>
+          <p>
+            {termOnly
+              ? data?.term?.name + ' · Term-specific bills only'
+              : 'All time'}{' '}
+            · excludes pending and rejected bills
+          </p>
+          <strong>{cash(f.collected)}</strong> of {cash(f.billed)} billed
+          <progress
+            aria-label="Fees collected"
+            max={f.billed || 1}
+            value={f.collected}
+          />
+          <div className="so-line">
+            <span>
+              {f.billed
+                ? Math.round((100 * f.collected) / f.billed) + '% collected'
+                : 'No bills'}
+            </span>
+            <Link to={paths.fees}>{cash(f.outstanding)} outstanding →</Link>
+          </div>
+          {!termOnly && data?.receipts && (
+            <Link className="so-row" to={paths.paid}>
+              Received today{' '}
+              <span>
+                {cash(data.receipts.find((r) => r._id === day)?.value ?? 0)}
+              </span>
+            </Link>
+          )}
+        </section>
+      )}
+      {tools && (
         <>
-          <Trends data={data} />
+          {data?.code && (
+            <section className="home-access">
+              <SchoolAccess code={data.code} />
+            </section>
+          )}
+          <nav aria-label="Quick actions">
+            {(
+              [
+                ['academics:enroll', 'Enrol student', '/admin/students'],
+                ['users:manage', 'Manage users', '/admin/users'],
+                ['finance:manage', 'Record payment', paths.paid],
+                ['finance:manage', 'Create invoice', paths.fees],
+                ['content:manage', 'Announcements', '/content-management'],
+                ['reports:read', 'Run report', '/admin/reports'],
+              ] as const
+            ).map(
+              ([p, label, path]) =>
+                can(p) && (
+                  <Link key={label} to={path}>
+                    {label} →
+                  </Link>
+                ),
+            )}
+          </nav>
+        </>
+      )}
+      {reports && data && (
+        <>
+          <details className="so-panel">
+            <summary>School trends</summary>
+            <Trends data={data} />
+          </details>
           <div className="so-grid">
-            <section className="so-panel">
-              <h3>School calendar</h3>
+            <details className="so-panel">
+              <summary>School calendar</summary>
               {upcoming.length ? (
                 upcoming.slice(0, 6).map(([date, label], i) => (
                   <p key={i}>
@@ -537,10 +561,10 @@ export function SchoolOverview({
               ) : (
                 <p>No upcoming dates in the available records.</p>
               )}
-            </section>
+            </details>
             {data.activity && (
-              <section className="so-panel">
-                <h3>Recent activity</h3>
+              <details className="so-panel">
+                <summary>Recent activity</summary>
                 {!data.activity.length && <p>No recent changes recorded.</p>}
                 {data.activity.map((r, i) => (
                   <p key={i}>
@@ -556,12 +580,12 @@ export function SchoolOverview({
                   </p>
                 ))}
                 <Link to="/admin/audit-logs">Audit trail →</Link>
-              </section>
+              </details>
             )}
           </div>
         </>
       )}
-      {!!classes.length && (
+      {reports && !!classes.length && (
         <details className="so-panel">
           <summary>Class sizes and published results</summary>
           {!data?.performance?.length && (

@@ -1,6 +1,6 @@
 import { SchoolOverview, schoolDay as today } from './SchoolOverview';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link,useLocation } from 'react-router-dom';
 import {
   assignedSupportTickets,
   adminDashboard,
@@ -102,6 +102,7 @@ export function AdminInteractiveOverview({ permissions }: { permissions: string[
   const hasDashboardRef = useRef(false);
   const cardIds = useMemo(() => ['people', 'attendance', 'collected', 'outstanding', 'clearance', 'health', 'support', 'maintenance', 'inventory', 'staff', 'admissions'], []);
   const initialOrder = useMemo(() => readCardOrder(cardIds), [cardIds]);
+  const {hash}=useLocation()
   const [cardOrder, setCardOrder] = useState(initialOrder.order);
   const [pinnedCards, setPinnedCards] = useState<string[]>(initialOrder.pinned);
   const can = (permission: string) => permissions.includes(permission);
@@ -383,7 +384,7 @@ export function AdminInteractiveOverview({ permissions }: { permissions: string[
   return <section className="admin-overview" aria-label="School overview">
     {error && <p className="overview-pulse-error" role="alert">{error}<button type="button" onClick={() => setRefreshKey((key) => key + 1)}>Retry</button></p>}
     <SchoolOverview dashboard={dashboard} permissions={permissions} pulse={canReadAttendance && daily?.date === today() ? daily : null} refresh={refreshKey} />
-    <details className="so-panel" open={pinnedCards.length > 0}><summary>Quick views &amp; pinned tools</summary>
+    {hash==="#tools" && <details className="so-panel" open={pinnedCards.length > 0}><summary>Quick views &amp; pinned tools</summary>
     <div className="overview-metrics">
       {orderedCards.map((card, index) => <article className={`overview-card${pinnedCards.includes(card.id) ? ' is-pinned' : ''}`} key={card.id}>
         <button className="overview-metric" type="button" onClick={() => void openCard(card)} aria-haspopup="dialog">
@@ -396,14 +397,14 @@ export function AdminInteractiveOverview({ permissions }: { permissions: string[
         </div>
       </article>)}
     </div>
-    </details>
-    {canReadAttendance && <section className="overview-attendance-pulse" aria-label="Daily class attendance">
+    </details>}
+    {hash==="#reports" && canReadAttendance && <details className="so-panel"><summary>Daily class attendance</summary><section className="overview-attendance-pulse" aria-label="Daily class attendance">
       <header><div><small>LIVE CLASS MONITORING</small><h3>Daily class attendance</h3><p>Click an absent student to update their attendance without leaving this page.</p></div><div className="overview-pulse-controls"><label className="enrolled-classes-toggle"><input type="checkbox" checked={enrolledClassesOnly} onChange={(event) => { setEnrolledClassesOnly(event.target.checked); setAttendancePage(0); }} />Enrolled classes only</label><label>Date<input type="date" value={pulseDate} onChange={(event) => { setPulse(null); setPulseDate(event.target.value); setAttendancePage(0); }} /></label></div></header>
       {pulse && <>
         <div className="overview-pulse-summary"><span><strong>{number(pulse.classes.reduce((total, item) => total + item.enrolled, 0))}</strong> Enrolled</span><span><strong>{number(pulse.classes.reduce((total, item) => total + item.counts.present, 0))}</strong> Present</span><span><strong>{number(pulse.absentStudents.length)}</strong> Absent</span><span><strong>{number(pulse.classes.reduce((total, item) => total + item.counts.unmarked, 0))}</strong> Unmarked</span></div>
-        <div className="overview-pulse-table-wrap"><table className="overview-pulse-table"><thead><tr><th>Class</th><th>Enrolled</th><th>Present</th><th>Absent</th><th>Late</th><th>Excused</th><th>Unmarked</th></tr></thead><tbody>{visibleAttendanceClasses.map((item) => {
+        <div className="overview-pulse-table-wrap"><table data-mobile-cards="" className="overview-pulse-table"><thead><tr><th>Class</th><th>Enrolled</th><th>Present</th><th>Absent</th><th>Late</th><th>Excused</th><th>Unmarked</th></tr></thead><tbody>{visibleAttendanceClasses.map((item) => {
           const absentInClass = pulse.absentStudents.filter((student) => student.classId === item._id);
-          return <tr key={item._id}><td>{can('academics:read') ? <Link className="overview-cell-action" to={`/admin/classes/${encodeURIComponent(item._id)}?date=${encodeURIComponent(pulse.date)}`}><strong>{item.name}</strong><small>{item.level}</small></Link> : <span>{item.name}<small>{item.level}</small></span>}</td><td>{item.enrolled}</td><td>{item.counts.present}</td><td>{item.counts.absent > 0 ? <button className="overview-count-action" type="button" aria-label={`View ${item.counts.absent} absent students in ${item.name}`} onClick={() => showAttendanceRows(absentInClass, `${item.name} absentees`)}>{item.counts.absent}</button> : item.counts.absent}</td><td>{item.counts.late}</td><td>{item.counts.excused}</td><td>{item.counts.unmarked}</td></tr>;
+          return <tr key={item._id}><td data-field="Class">{can('academics:read') ? <Link className="overview-cell-action" to={`/admin/classes/${encodeURIComponent(item._id)}?date=${encodeURIComponent(pulse.date)}`}><strong>{item.name}</strong><small>{item.level}</small></Link> : <span>{item.name}<small>{item.level}</small></span>}</td><td data-field="Enrolled">{item.enrolled}</td><td data-field="Present">{item.counts.present}</td><td data-field="Absent">{item.counts.absent > 0 ? <button className="overview-count-action" type="button" aria-label={`View ${item.counts.absent} absent students in ${item.name}`} onClick={() => showAttendanceRows(absentInClass, `${item.name} absentees`)}>{item.counts.absent}</button> : item.counts.absent}</td><td data-field="Late">{item.counts.late}</td><td data-field="Excused">{item.counts.excused}</td><td data-field="Unmarked">{item.counts.unmarked}</td></tr>;
         })}</tbody></table>{!attendanceClasses.length && <p className="muted">{enrolledClassesOnly ? 'No enrolled classes are in the attendance scope.' : 'No classes are in the attendance scope.'}</p>}</div>
         {attendancePageCount > 1 && <footer className="overview-pulse-pagination"><span>Showing {attendancePage * attendancePageSize + 1}–{Math.min((attendancePage + 1) * attendancePageSize, attendanceClasses.length)} of {attendanceClasses.length} classes</span><div><button type="button" disabled={attendancePage === 0} onClick={() => setAttendancePage((page) => page - 1)}>Previous</button><span>Page {attendancePage + 1} of {attendancePageCount}</span><button type="button" disabled={attendancePage >= attendancePageCount - 1} onClick={() => setAttendancePage((page) => page + 1)}>Next</button></div></footer>}
         {pulse.absentStudents.length > 0 && <div className="overview-absent-preview"><h4>Absent on {pulseDate}</h4>{pulse.absentStudents.slice(0, 8).map((student) => <div className="overview-absent-row" key={student.studentId}>
@@ -412,8 +413,8 @@ export function AdminInteractiveOverview({ permissions }: { permissions: string[
           <button type="button" onClick={() => showAttendanceRows([student], 'Recorded absences')}>Review <span aria-hidden="true">→</span></button>
         </div>)}</div>}
       </>}
-    </section>}
-    {canReadAttendance && dashboard.attendance.length > 0 && <div className="overview-attendance"><div><small>ALL-TIME ATTENDANCE RECORDS</small><h3>Recorded status totals</h3></div><dl>{dashboard.attendance.map((item) => <div key={item._id}><dt>{item._id}</dt><dd>{number(item.count)}</dd></div>)}</dl></div>}
+    </section></details>}
+    {hash==="#reports" && canReadAttendance && dashboard.attendance.length > 0 && <details className="so-panel"><summary>All-time attendance</summary><div className="overview-attendance"><div><small>ALL-TIME ATTENDANCE RECORDS</small><h3>Recorded status totals</h3></div><dl>{dashboard.attendance.map((item) => <div key={item._id}><dt>{item._id}</dt><dd>{number(item.count)}</dd></div>)}</dl></div></details>}
     {selectedCard && <div className="quick-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) closeDrawer(); }}>
       <section className="quick-edit-modal" role="dialog" aria-modal="true" aria-labelledby="quick-drawer-title">
         <header><div><small>QUICK VIEW &amp; EDIT</small><h2 id="quick-drawer-title">{selectedCard.label}</h2><p>{selectedCard.caption}</p></div><button type="button" className="quick-drawer-close" onClick={closeDrawer} aria-label="Close modal">×</button></header>

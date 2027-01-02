@@ -1,0 +1,308 @@
+:root[data-school-theme] .portal-shell .portal-content[data-admin-home] {
+  --ink: #123d35;
+  .home-welcome {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    padding: 22px 24px;
+    background: linear-gradient(115deg, #073f37, #166454);
+    color: white;
+    border-radius: 20px;
+    margin-bottom: 14px;
+  }
+  .home-welcome:after {
+    content: '';
+    position: absolute;
+    inset: 0 0 0 auto;
+    z-index: -1;
+    width: 190px;
+    background: url('/campus.svg') right bottom / contain no-repeat;
+    opacity: 0.8;
+  }
+  .home-welcome h1 {
+    font-size: clamp(21px, 2.4vw, 30px);
+    font-weight: 700;
+    line-height: 1.16;
+    letter-spacing: -0.035em;
+    margin: 6px 0;
+    color: white;
+    max-width: 78%;
+    overflow-wrap: anywhere;
+  }
+  .home-welcome small {
+    color: #ade8d5;
+    font-weight: 650;
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .home-welcome span {
+    color: #e2f2ea;
+    font-size: 14px;
+    overflow-wrap: anywhere;
+  }
+  .home-sections,
+  .dash-actions {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 8px;
+    margin: 0 0 14px;
+  }
+  .home-sections {
+    background: #e9efec;
+    padding: 4px;
+    border-radius: 14px;
+    gap: 4px;
+  }
+  .home-sections a,
+  .dash-actions a {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-decoration: none;
+    text-transform: none;
+    letter-spacing: 0;
+    min-height: 42px;
+    border-radius: 11px;
+    font-size: 14px;
+    font-weight: 600;
+    color: #50675f;
+  }
+  .home-sections [aria-current] {
+    background: white;
+    color: #0c5947;
+    box-shadow: 0 2px 6px #0b362314;
+  }
+  .dash-actions a {
+    background: #fff;
+    color: var(--ink);
+    gap: 8px;
+    border: 1px solid #dfe9e3;
+    min-height: 52px;
+  }
+  .dash-actions svg {
+    color: #107565;
+  }
+  .dash-actions a:hover,
+  .so-stats a:hover {
+    background: #f2faf6;
+  }
+  .dashboard-grid,
+  .admin-overview,
+  .school-overview {
+    gap: 12px;
+    min-width: 0;
+  }
+  .admin-overview,
+  .school-overview {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .school-overview:empty {
+    display: none;
+  }
+  .so-session {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 4px;
+    color: #5c7169;
+    font-size: 12px;
+    text-align: left;
+  }
+  .so-session strong {
+    font-size: 14px;
+    color: var(--ink);
+  }
+  .home-access {
+    background: #10483c;
+    padding: 14px;
+    color: white;
+    border-radius: 15px;
+  }
+  .home-access .so-access {
+    padding: 0;
+    margin: 0;
+    border: none;
+  }
+  .so-stats a,
+  .so-panel,
+  .so-grid details {
+    border: 1px solid #dee8e2;
+    border-radius: 16px;
+    box-shadow: 0 2px 6px #0b362305;
+  }
+  .so-stats a {
+    padding: 15px;
+    background: white;
+    font-size: 13px;
+    color: #526961;
+    font-weight: 500;
+  }
+  .so-stats a strong {
+    font-size: 24px;
+    font-weight: 700;
+    letter-spacing: -0.04em;
+    color: #103f35;
+    line-height: 1.2;
+  }
+  .so-stats a::first-line {
+    font-size: 14px;
+    color: var(--ink);
+    font-weight: 650;
+  }
+  .so-stats a:nth-child(3),
+  .so-stats a:nth-child(4) {
+    background: #f2f7f5;
+  }
+  .dash-cash {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    background: #dff2e9;
+    border-radius: 13px;
+    padding: 13px;
+    text-decoration: none;
+    color: var(--ink);
+    font-size: 13px;
+  }
+  .dash-cash strong {
+    color: inherit;
+    font-size: 17px;
+  }
+  .today-tasks h3 {
+    margin: 0 0 8px;
+    font-size: 17px;
+  }
+  .today-tasks .so-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    font-size: 14px;
+    padding: 10px 0;
+    min-height: 48px;
+  }
+  .today-tasks p {
+    font-size: 13px;
+    color: #586e67;
+  }
+  .today-tasks button {
+    background: none;
+    color: #12614d;
+    padding: 10px 0;
+    border: none;
+    font-weight: 650;
+    min-height: 44px;
+  }
+  details.so-panel {
+    padding: 0 16px;
+  }
+  details.so-panel[open] {
+    padding-bottom: 15px;
+  }
+  details.so-panel > summary {
+    padding: 17px 0;
+    cursor: pointer;
+    font-weight: 650;
+    font-size: 15px;
+    line-height: 1.4;
+    color: var(--ink);
+  }
+  details.so-panel > summary::marker {
+    color: #23755f;
+  }
+  .so-grid {
+    align-items: start;
+    gap: 12px;
+  }
+  .ar-panel,
+  .guide-mini {
+    margin-top: 12px;
+  }
+  .school-overview nav {
+    gap: 8px;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 185px), 1fr));
+  }
+  .school-overview nav a {
+    text-transform: none;
+    letter-spacing: normal;
+    font-weight: 600;
+    background: white;
+    border: 1px solid #dce8e2;
+    padding: 15px;
+    color: var(--ink);
+    border-radius: 12px;
+    text-decoration: none;
+    font-size: 14px;
+  }
+}
+@media (max-width: 700px) {
+  :root[data-school-theme] .portal-shell .portal-content[data-admin-home] {
+    .home-welcome {
+      padding: 15px 16px;
+      margin-bottom: 10px;
+    }
+    .home-welcome:after {
+      width: 115px;
+      opacity: 0.6;
+    }
+    .dash-actions,
+    .home-sections {
+      gap: 5px;
+      margin-bottom: 11px;
+    }
+    .dash-actions a {
+      font-size: 11px;
+      gap: 5px;
+      flex-direction: column;
+      padding: 9px 1px;
+    }
+    .so-stats a {
+      padding: 12px;
+      font-size: 12px;
+    }
+    .so-stats a strong {
+      font-size: 21px;
+    }
+    .so-stats a::first-line {
+      font-size: 13px;
+    }
+    .so-panel {
+      padding: 14px;
+    }
+    .overview-attendance-pulse,
+    .overview-pulse-table-wrap,
+    .overview-metrics {
+      min-width: 0;
+      max-width: 100%;
+      padding-inline: 0;
+    }
+    .overview-metrics,
+    .overview-pulse-controls,
+    .overview-pulse-summary {
+      grid-template-columns: minmax(0, 1fr);
+      flex-wrap: wrap;
+    }
+    .overview-pulse-table td {
+      white-space: normal;
+    }
+    .overview-pulse-table td:before {
+      width: 40%;
+    }
+  }
+}
+:root[data-school-theme]
+  .portal-shell
+  .portal-content[data-admin-home]
+  .so-stats:has(> a:nth-child(2):last-child) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+:root[data-school-theme]
+  .portal-shell
+  .portal-content[data-admin-home]
+  .so-stats:empty {
+  display: none;
+}

@@ -21,6 +21,7 @@ import { Owner } from './Owner';
 import { schoolCodeRequired } from './api';
 import { Platform } from './Platform';
 import "./mobile-dashboard.css";
+import "./admin-home.css";
 import "./mobile-records.css";
 import { AdminMenu, Icon } from './AdminMenu';
 import { DataManagement } from './DataManagement';
@@ -313,6 +314,8 @@ function AuthenticatedLayout({ user, schoolLogo }: { user: SessionUser; schoolLo
         : location.pathname.startsWith('/admin/finance/') ? 'Finance'
           : location.pathname.startsWith('/admin/student-profiles') ? 'Student profiles' : 'Dashboard');
   const dashboard = ["/admin","/student","/staff","/bursar","/registrar","/family/welfare"].includes(location.pathname.replace(/\/+$/, ""))
+  const adminHome = dashboard && admin && location.pathname.replace(/\/+$/, '')==='/admin'
+  const homeView = ['#reports','#tools'].includes(location.hash) ? location.hash.slice(1) : 'today'
   const [showSearch,toggleSearch]=useState(false)
   const permittedGroups=admin ? adminNavGroups : portalMenu(roles,navigationLinks)
   return <main className={`portal-shell${menuOpen ? '' : ' nav-collapsed'}`}>
@@ -331,7 +334,7 @@ function AuthenticatedLayout({ user, schoolLogo }: { user: SessionUser; schoolLo
       <button className="signout" aria-label="Sign out" title="Sign out" onClick={() => { disconnectPush(); localStorage.removeItem('sapienza.token'); officeModeState.setMode(''); navigate('/'); }}>Sign out</button>
     </aside>
     {menuOpen && mobile && <button className="portal-nav-backdrop" type="button" aria-label="Close navigation" onClick={() => setMenuOpen(false)} />}
-    <section className="portal-content" data-dashboard={dashboard || undefined}>
+    <section className="portal-content" data-dashboard={dashboard || undefined} data-admin-home={adminHome?homeView:undefined}>
       <header className="portal-page-header">
         <div className="portal-header-top">
           {!menuOpen && <button className="menu-toggle" type="button" aria-label="Open sidebar" aria-expanded={false} aria-controls="portal-navigation" onClick={() => setMenuOpen(true)}><span aria-hidden="true">☰</span></button>}
@@ -366,11 +369,25 @@ function AuthenticatedLayout({ user, schoolLogo }: { user: SessionUser; schoolLo
       <fieldset className="portal-workspace-controls" disabled={Boolean(user.officeMode)}>
         {user.officeMode && <legend>Read-only office preview</legend>}
         {admin && location.state?.setup && <Link className="guide-return" to="/admin/setup">← Return to school setup</Link>}
-        {mobile && dashboard && <DashboardActions items={permittedGroups} payments={permissions.includes('finance:manage')}/>}
-        {dashboard && <AcademicReminders key={user.id+location.pathname} />}
+        {adminHome && <>
+          <div className="home-welcome">
+            <small>{new Intl.DateTimeFormat('en-GB',{weekday:'long',day:'numeric',month:'long',timeZone:'Africa/Lagos'}).format(new Date())}</small>
+            <h1>{settings.schoolName || 'School dashboard'}</h1>
+            <span>Welcome, {user.firstName}</span>
+          </div>
+          <nav className="home-sections" aria-label="Dashboard sections">
+            {['Today','Reports','Tools'].map(label=><Link key={label} aria-current={homeView===label.toLowerCase()?'page':undefined} to={label==='Today'?'/admin':'/admin#'+label.toLowerCase()}>{label}</Link>)}
+          </nav>
+        </>}
+        {((mobile && dashboard && !adminHome) || (adminHome && homeView==='today')) && <DashboardActions items={permittedGroups} payments={permissions.includes('finance:manage')}/>}
+        {dashboard && !adminHome && <AcademicReminders key={user.id+location.pathname} />}
         {admin && !user.officeMode && permissions.includes("users:read") && <OfficeHelp userId={user.id} />}
         {location.pathname.replace(/\/$/,'')==='/student' && !user.officeMode && roles.includes('student') && <StudentFeeReminder key={user.id}/>}
         <Outlet />
+        {adminHome && homeView==='today' && <>
+          <AcademicReminders key={user.id+location.pathname}/>
+          {!user.officeMode && permissions.includes('users:manage') && <SchoolSetup compact permissions={permissions}/>}
+        </>}
       </fieldset>
     </section>
     {mobile && !menuOpen && <MobileNav groups={permittedGroups} openMenu={()=>{setMenuOpen(true);requestAnimationFrame(()=>document.querySelector<HTMLButtonElement>('#portal-navigation .sidebar-toggle')?.focus())}}/>}
@@ -409,9 +426,10 @@ function DashboardActions({items,payments}:{items:ReturnType<typeof portalMenu>,
 }
 
 function DashboardPage({ kind, permissions = [] }: { kind: 'student' | 'staff' | 'admin' | 'bursar' | 'registrar'; permissions?: string[] }) {
+  const {hash}=useLocation()
   if (kind === 'admin') return <div className="dashboard-grid admin-dashboard-grid">
     <div className="dashboard-wide"><AdminInteractiveOverview key={permissions.join(",")} permissions={permissions} /></div>
-    {permissions.includes('staff:clock') && <details className="so-panel"><summary>My time clock</summary><MyStaffClockWorkspace compact /></details>}
+    {hash==='#tools' && permissions.includes('staff:clock') && <details className="so-panel"><summary>My time clock</summary><MyStaffClockWorkspace compact /></details>}
   </div>;
   const copy = {
     student: ['My classroom', 'Submit assignments, take tests and follow your progress.'],
@@ -693,7 +711,7 @@ export function App() {
       <Route element={<PermissionGate user={user} permission="content:manage" />}>
         <Route path="/admin/branding" element={user?.officeMode?<Navigate to="/admin" replace/>:<Branding apply={(next,logo)=>{setSettings(next);setSchoolLogo(logo)}}/>}/>
       </Route>
-      <Route path="/admin" element={<>{!user?.officeMode && permissionNames(user).includes('users:manage') && <SchoolSetup compact permissions={permissionNames(user)} />}<DashboardPage kind="admin" permissions={permissionNames(user)} /></>} />
+      <Route path="/admin" element={<DashboardPage kind="admin" permissions={permissionNames(user)} />} />
       <Route element={<PermissionGate user={user} permission="users:manage" />}>
         <Route path="/admin/setup" element={user?.officeMode ? <Navigate to="/admin" replace/> : <SchoolSetup permissions={permissionNames(user)} onSave={({schoolName,tagline})=>setSettings(current=>({...current,schoolName,tagline}))}/>} />
       </Route>

@@ -3,10 +3,11 @@
 }
 @media screen and (max-width: 700px) {
   :root[data-school-theme]
-    .portal-content:not([data-dashboard]):has(
+    .portal-content:has(
       .student-directory,
       .student-register,
-      .bursar-workspace
+      .bursar-workspace,
+      .overview-pulse-table
     ) {
     padding-inline: 12px;
     header.portal-page-header {
@@ -67,7 +68,7 @@
       min-width: 0;
       overflow-wrap: anywhere;
       :is(
-        input:not([type="checkbox"], [type="radio"], [type="hidden"]),
+        input:not([type='checkbox'], [type='radio'], [type='hidden']),
         select,
         textarea
       ) {
@@ -201,8 +202,8 @@
       }
       td:is(
           :has(button, select, details),
-          [data-field="Transaction"],
-          [data-field="Student"]
+          [data-field='Transaction'],
+          [data-field='Student']
         ):before {
         float: none;
         display: block;
@@ -241,7 +242,7 @@
         display: inline;
         margin-right: 10px;
       }
-      input[type="checkbox"] {
+      input[type='checkbox'] {
         width: 22px;
         height: 22px;
         vertical-align: middle;
