@@ -20,6 +20,7 @@ import { Owner } from './Owner';
 import { schoolCodeRequired } from './api';
 import { Platform } from './Platform';
 import "./mobile-dashboard.css";
+import "./mobile-records.css";
 import { AdminMenu, Icon } from './AdminMenu';
 import { DataManagement } from './DataManagement';
 import { createContext, useContext, useEffect, useState } from 'react';

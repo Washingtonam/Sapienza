@@ -1,0 +1,251 @@
+.phone-select {
+  display: none;
+}
+@media screen and (max-width: 700px) {
+  :root[data-school-theme]
+    .portal-content:not([data-dashboard]):has(
+      .student-directory,
+      .student-register,
+      .bursar-workspace
+    ) {
+    padding-inline: 12px;
+    header.portal-page-header {
+      margin-inline: -12px;
+      padding-inline: 12px;
+    }
+    .bursar-summary {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 6px;
+      padding: 10px 0;
+    }
+    .bursar-summary > div {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      border: 0;
+      padding: 6px 10px;
+      background: #edf6f2;
+      border-radius: 8px;
+    }
+    .bursar-summary strong {
+      font-size: 17px;
+    }
+    .student-directory-layout {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .student-enrollment-dialog[open] {
+      display: flex;
+      flex-direction: column;
+    }
+    .student-enrollment-dialog-heading {
+      flex: none;
+      padding: 12px;
+    }
+
+    .student-enrollment-dialog-body {
+      min-width: 0;
+      min-height: 0;
+      grid-template-columns: minmax(0, 1fr);
+      overflow: auto;
+    }
+
+    :is(
+      .student-directory,
+      .student-register,
+      .bursar-workspace,
+      .student-profile,
+      .student-payment-modal,
+      .fd-dialog,
+      .student-register-form,
+      .student-returning-form,
+      .fd-filters,
+      .bursar-form,
+      .student-progression-table,
+      table[data-mobile-cards]
+    ) {
+      min-width: 0;
+      overflow-wrap: anywhere;
+      :is(
+        input:not([type="checkbox"], [type="radio"], [type="hidden"]),
+        select,
+        textarea
+      ) {
+        box-sizing: border-box;
+        max-width: 100%;
+        min-width: 0;
+        font-size: 16px;
+        min-height: 44px;
+        scroll-margin-block: 90px;
+      }
+      :is(label, fieldset) {
+        min-width: 0;
+        max-width: 100%;
+      }
+      button {
+        min-height: 44px;
+        white-space: normal;
+        max-width: 100%;
+        overflow-wrap: anywhere;
+      }
+    }
+    :is(
+      .student-profile-form,
+      .student-payment-fields,
+      .student-register-fields,
+      .student-guardian-fields,
+      .student-returning-form,
+      .bursar-form,
+      .fd-filters,
+      .fd-dialog form
+    ) {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 12px;
+      > * {
+        min-width: 0;
+        grid-column: 1/-1;
+      }
+    }
+    .fd-filters,
+    .fd-list article {
+      padding: 12px;
+      gap: 10px;
+    }
+    .fd-list article {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .fd-actions {
+      display: flex;
+      flex-wrap: wrap;
+    }
+    .fd-actions button {
+      flex: 1 1 115px;
+    }
+    .fd-dialog,
+    .student-payment-modal {
+      max-height: calc(100dvh - 36px);
+      overflow: auto;
+      padding: 16px;
+      box-sizing: border-box;
+      width: min(440px, calc(100vw - 24px));
+    }
+    .student-payment-backdrop {
+      z-index: 40;
+    }
+    :is(
+      .bursar-table-wrap,
+      .results-table-wrap,
+      .student-progression-table-wrap,
+      .student-import-preview-table
+    ):has(table[data-mobile-cards]) {
+      min-width: 0;
+      max-width: 100%;
+      border: none;
+      background: transparent;
+    }
+    table[data-mobile-cards] {
+      display: block;
+      width: 100%;
+      min-width: 0;
+      white-space: normal;
+      text-align: left;
+      thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+      }
+      tbody {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 12px;
+      }
+      tbody tr {
+        display: block;
+        background: white;
+        border: 1px solid #d8e5df;
+        border-radius: 14px;
+        overflow: hidden;
+      }
+      tbody td {
+        display: flow-root;
+        white-space: normal;
+        min-width: 0;
+        width: auto;
+        max-width: none;
+        position: static;
+        padding: 9px 12px;
+        color: #173c33;
+        font-size: 14px;
+        line-height: 1.45;
+        border: none;
+        text-align: left;
+      }
+      td + td {
+        border-top: 1px solid #edf2ef;
+      }
+      td:first-child {
+        background: #edf6f2;
+        font-weight: 650;
+      }
+      td:before {
+        content: attr(data-field);
+        float: left;
+        width: 35%;
+        margin-right: 10px;
+        color: #506960;
+        font-size: 12px;
+        font-weight: 600;
+        line-height: 1.65;
+      }
+      td:is(
+          :has(button, select, details),
+          [data-field="Transaction"],
+          [data-field="Student"]
+        ):before {
+        float: none;
+        display: block;
+        width: auto;
+        margin-bottom: 4px;
+      }
+      td:has(select) select {
+        width: 100%;
+      }
+      td small {
+        font-size: 12px;
+        letter-spacing: normal;
+        text-transform: none;
+      }
+      td:empty {
+        display: none;
+      }
+    }
+    table.student-progression-table {
+      thead {
+        display: block;
+        position: static;
+        clip-path: none;
+        width: auto;
+        height: auto;
+      }
+      thead tr,
+      thead th:first-child {
+        display: block;
+        width: auto;
+      }
+      thead th:not(:first-child) {
+        display: none;
+      }
+      .phone-select {
+        display: inline;
+        margin-right: 10px;
+      }
+      input[type="checkbox"] {
+        width: 22px;
+        height: 22px;
+        vertical-align: middle;
+      }
+    }
+  }
+}

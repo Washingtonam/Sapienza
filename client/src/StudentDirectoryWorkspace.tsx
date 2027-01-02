@@ -791,7 +791,7 @@ export function StudentDirectoryWorkspace({ user }: Props) {
         <form onSubmit={(event) => void submitProfilePayment(event)}>
           <div className="student-payment-balance"><span>Outstanding balance</span><strong>{money(paymentInvoice.balance)}</strong></div>
           <div className="student-payment-fields">
-            <label>Amount paid<input type="number" min="0.01" max={paymentInvoice.balance} step="0.01" value={paymentAmount} onChange={(event) => setPaymentAmount(event.target.value)} required /></label>
+            <label>Amount paid<input type="number" inputMode="decimal" min="0.01" max={paymentInvoice.balance} step="0.01" value={paymentAmount} onChange={(event) => setPaymentAmount(event.target.value)} required /></label>
             <label>Payment method<select value={paymentProvider} onChange={(event) => setPaymentProvider(event.target.value as typeof paymentProvider)}><option value="cash">Cash</option><option value="bank_transfer">Bank transfer</option><option value="other">Other</option></select></label>
             <label>Payment date<input type="date" value={paymentDate} onChange={(event) => setPaymentDate(event.target.value)} required /></label>
             <label>Receipt / reference <span className="optional-field">(optional)</span><input value={paymentReference} onChange={(event) => setPaymentReference(event.target.value)} maxLength={120} placeholder="Generated if left blank" /></label>
