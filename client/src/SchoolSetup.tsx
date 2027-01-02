@@ -29,6 +29,7 @@ export function SchoolSetup({
   onSave?: (profile: SetupProfile) => void;
 }) {
   const [data, setData] = useState<SetupProgress>();
+  const [expanded, expand] = useState(false);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -87,6 +88,9 @@ export function SchoolSetup({
   if (compact && !next) return null;
   return (
     <section className={'school-guide' + (compact ? ' guide-mini' : '')}>
+      {compact && <button type="button" className="dash-disclosure" aria-expanded={expanded} onClick={()=>expand(!expanded)}>
+        School setup · {count}/{steps.length} <span>{percent}% {expanded?'▴':'▾'}</span>
+      </button>}
       <div className="guide-top">
         <div>
           <small>

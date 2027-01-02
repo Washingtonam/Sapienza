@@ -155,6 +155,7 @@ function Trends({ data: d }: { data: SchoolInsights }) {
   );
 }
 function SchoolAccess({ code }: { code: string }) {
+  const [sharing, share] = useState(false);
   const [feedback, setFeedback] = useState('');
   const [fallback, setFallback] = useState('');
   const link =
@@ -170,6 +171,8 @@ function SchoolAccess({ code }: { code: string }) {
     }
   }
   return (
+    <>
+    <button type="button" className="dash-disclosure" aria-expanded={sharing} onClick={()=>share(!sharing)}>School code · {code} <span>{sharing?'Close':'Share ▾'}</span></button>
     <div className="so-access">
       <div>
         <span>School code</span> <b>{code}</b>
@@ -190,6 +193,7 @@ function SchoolAccess({ code }: { code: string }) {
         />
       )}
     </div>
+  </>
   );
 }
 export function SchoolOverview({
@@ -415,6 +419,7 @@ export function SchoolOverview({
           </>
         )}
       </div>
+      {finance && <Link className="dash-cash" to={paths.paid}><span>Collected · {termOnly?'Current term':'All time'}</span><strong>{cash(f.collected)} →</strong></Link>}
       <div className="so-grid">
         <section className="so-panel">
           <h3>

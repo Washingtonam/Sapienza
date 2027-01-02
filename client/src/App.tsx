@@ -19,7 +19,8 @@ import { SchoolSetup } from './SchoolSetup';
 import { Owner } from './Owner';
 import { schoolCodeRequired } from './api';
 import { Platform } from './Platform';
-import { AdminMenu } from './AdminMenu';
+import "./mobile-dashboard.css";
+import { AdminMenu, Icon } from './AdminMenu';
 import { DataManagement } from './DataManagement';
 import { createContext, useContext, useEffect, useState } from 'react';
 import { Link, Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
@@ -309,6 +310,8 @@ function AuthenticatedLayout({ user, schoolLogo }: { user: SessionUser; schoolLo
       : location.pathname.startsWith('/admin/classes/') ? 'Class profile'
         : location.pathname.startsWith('/admin/finance/') ? 'Finance'
           : location.pathname.startsWith('/admin/student-profiles') ? 'Student profiles' : 'Dashboard');
+  const dashboard = ["/admin","/student","/staff","/bursar","/registrar","/family/welfare"].includes(location.pathname.replace(/\/+$/, ""))
+  const [showSearch,toggleSearch]=useState(false)
   const permittedGroups=admin ? adminNavGroups : portalMenu(roles,navigationLinks)
   return <main className={`portal-shell${menuOpen ? '' : ' nav-collapsed'}`}>
     <aside id="portal-navigation" className="admin-rail">
@@ -326,17 +329,21 @@ function AuthenticatedLayout({ user, schoolLogo }: { user: SessionUser; schoolLo
       <button className="signout" aria-label="Sign out" title="Sign out" onClick={() => { localStorage.removeItem('sapienza.token'); officeModeState.setMode(''); navigate('/'); }}>Sign out</button>
     </aside>
     {menuOpen && mobile && <button className="portal-nav-backdrop" type="button" aria-label="Close navigation" onClick={() => setMenuOpen(false)} />}
-    <section className="portal-content">
+    <section className="portal-content" data-dashboard={dashboard || undefined}>
       <header className="portal-page-header">
         <div className="portal-header-top">
           {!menuOpen && <button className="menu-toggle" type="button" aria-label="Open sidebar" aria-expanded={false} aria-controls="portal-navigation" onClick={() => setMenuOpen(true)}><span aria-hidden="true">☰</span></button>}
           {admin ? <div className="portal-breadcrumb"><span>{settings.schoolName}</span><strong>ADMINISTRATOR</strong><b>/</b><strong>{pageTitle.toUpperCase()}</strong></div>
             : <small>{user.firstName} {user.lastName}</small>}
+          {mobile && dashboard && admin && (canReadAcademics || canReadUsers) && <button type="button" className="dash-search" aria-label="Search school" aria-expanded={showSearch} onClick={()=>{
+            toggleSearch(!showSearch)
+            if (!showSearch) requestAnimationFrame(()=>document.querySelector<HTMLInputElement>('.portal-search input')?.focus())
+          }}><Icon name="Search"/></button>}
           {mobile && <div className="mobile-help-slot" ref={setHelpSlot}/>}
           <div className="portal-header-actions">
             {availableOfficeModes.length > 0 && <label className="portal-view-switch"><span className="portal-view-icon" aria-hidden="true">▦</span><span className="portal-view-copy"><small>WORKSPACE</small><strong>{user.officeMode ? `Previewing ${officeLabel(user.officeMode)}` : roles.includes('super_admin') ? 'School Owner access' : 'My access'}</strong></span><select aria-label="Switch workspace view" value={user.officeMode ?? ''} onChange={(event) => changeMode(event.target.value)}><option value="">{roles.includes('super_admin') ? 'My access · School Owner' : 'My access'}</option>{availableOfficeModes.map((mode) => <option key={mode} value={mode}>{officeLabel(mode)} dashboard</option>)}</select><span className="portal-view-chevron" aria-hidden="true">⌄</span></label>}
             {user.officeMode && <span className="office-preview-status" role="status">Read-only preview</span>}
-            {admin && <>{(canReadAcademics || canReadUsers) && <div className="portal-search-wrap" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setSearchOpen(false); }}>
+            {admin && <>{(canReadAcademics || canReadUsers) && <div className="portal-search-wrap" data-expanded={showSearch} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setSearchOpen(false); }}>
               <label className="portal-search"><span aria-hidden="true">⌕</span><input aria-label="Search students, staff, and classes" aria-controls="admin-search-results" aria-expanded={searchOpen} aria-autocomplete="list" role="combobox" value={searchQuery} placeholder="Search school..." onFocus={() => setSearchOpen(true)} onChange={(event) => { setSearchQuery(event.target.value); setSearchOpen(true); }} onKeyDown={(event) => {
                 if (event.key === 'Escape') setSearchOpen(false);
                 if (event.key === 'Enter' && searchResults[0]) { navigate(searchResults[0].href); setSearchOpen(false); setSearchQuery(''); }
@@ -357,7 +364,8 @@ function AuthenticatedLayout({ user, schoolLogo }: { user: SessionUser; schoolLo
       <fieldset className="portal-workspace-controls" disabled={Boolean(user.officeMode)}>
         {user.officeMode && <legend>Read-only office preview</legend>}
         {admin && location.state?.setup && <Link className="guide-return" to="/admin/setup">← Return to school setup</Link>}
-        {['/admin','/student','/staff','/bursar','/registrar','/family/welfare'].includes(location.pathname.replace(/\/+$/, '')) && <AcademicReminders key={user.id+location.pathname} />}
+        {mobile && dashboard && <DashboardActions items={permittedGroups} payments={permissions.includes('finance:manage')}/>}
+        {dashboard && <AcademicReminders key={user.id+location.pathname} />}
         {admin && !user.officeMode && permissions.includes("users:read") && <OfficeHelp userId={user.id} />}
         {location.pathname.replace(/\/$/,'')==='/student' && !user.officeMode && roles.includes('student') && <StudentFeeReminder key={user.id}/>}
         <Outlet />
@@ -381,6 +389,21 @@ function SpreadsheetCenterRoute({ user }: { user: SessionUser | null }) {
   const permissions = permissionNames(user);
   if (!canUseSpreadsheetCenter(permissions)) return <Navigate to={homeFor(user)} replace />;
   return <SpreadsheetCenter permissions={permissions} />;
+}
+
+function DashboardActions({items,payments}:{items:ReturnType<typeof portalMenu>,payments:boolean}) {
+  const daily=items.find(([title])=>title==='Daily')?.[1] ?? []
+  const allowed=new Map(items.flatMap(([,links])=>links.map(([name,path])=>[path,name] as const)))
+  const admin=daily[0]?.[1]==='/admin'
+  const paths=admin ? ['/admin/students','/admin/finance','/admin/attendance','/admin/report-cards','/admin/reports'] : daily.slice(1).map(([,path])=>path)
+  const labels:Record<string,string>={'/admin/students':'Enrol','/admin/finance':payments?'Payments':'Finance','/admin/attendance':'Attendance','/admin/report-cards':'Results','/staff/attendance':'Register','/staff/attendance-command':'Attendance','/timetable':'Timetable','/academic-setup':'Setup'}
+  const links=paths.filter(path=>allowed.has(path)&&path!=='/notifications').slice(0,4)
+  if(!links.length)return null
+  return <nav className="dash-actions" aria-label="Dashboard shortcuts">
+    {links.map(path=><Link key={path} to={path==='/admin/finance' && payments ? path+'/payments' : path}>
+      <Icon name={path==='/admin/students'?'Students':allowed.get(path)!}/>{labels[path]??allowed.get(path)}
+    </Link>)}
+  </nav>
 }
 
 function DashboardPage({ kind, permissions = [] }: { kind: 'student' | 'staff' | 'admin' | 'bursar' | 'registrar'; permissions?: string[] }) {
