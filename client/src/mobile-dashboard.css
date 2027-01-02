@@ -215,3 +215,12 @@
     transform: translateY(5px);
   }
 }
+
+@media (min-width: 701px) and (max-width: 960px) {
+  :root[data-school-theme] .portal-content[data-dashboard] .portal-header-top,
+  :root[data-school-theme] .portal-content[data-dashboard] .portal-header-actions {
+    min-width: 0;
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+}
