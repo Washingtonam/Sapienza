@@ -1,0 +1,121 @@
+button.sms-install {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 9px 12px;
+  background: #e2f2e9;
+  color: #105846;
+  border-radius: 10px;
+  font:
+    700 14px/1.35 'DM Sans',
+    sans-serif;
+  white-space: nowrap;
+}
+.sms-install:hover {
+  background: #cdebdc;
+}
+.sms-install-login {
+  text-align: center;
+  margin-top: 20px;
+}
+.portal-shell aside .sms-install {
+  flex-shrink: 0;
+  margin: 6px 0;
+}
+.sms-install-sheet {
+  width: min(92vw, 460px);
+  max-height: 90dvh;
+  overflow: auto;
+  padding: clamp(20px, 5vw, 32px);
+  border: 0;
+  border-radius: 24px;
+  background: #fffdf6;
+  color: #103e36;
+  box-shadow: 0 20px 70px #052a2840;
+  font:
+    16px/1.5 'DM Sans',
+    sans-serif;
+}
+.sms-install-sheet::backdrop {
+  background: #062b25aa;
+}
+.sms-install-sheet form {
+  float: right;
+}
+.sms-install-sheet img {
+  border-radius: 14px;
+}
+.sms-install-sheet h2 {
+  font:
+    600 28px/1.1 Fraunces,
+    Georgia,
+    serif;
+  margin: 14px 0;
+}
+.sms-install-sheet button {
+  font-size: 14px;
+  font-weight: 700;
+  padding: 10px;
+  border-radius: 10px;
+  background: #e3eee6;
+  color: #103e36;
+}
+.sms-install-sheet form button {
+  font-size: 22px;
+  padding: 2px 12px;
+}
+.sms-install-sheet button[aria-pressed='true'],
+.sms-install-sheet button.sms-install-now {
+  background: #105846;
+  color: white;
+}
+.sms-install-sheet button.sms-install-now {
+  width: 100%;
+  font-size: 16px;
+  padding: 14px;
+  margin-bottom: 16px;
+}
+.sms-install-sheet div {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.sms-install-sheet ol {
+  padding-left: 22px;
+}
+.sms-install-sheet li {
+  padding: 5px 0;
+}
+.sms-install-sheet li::marker {
+  font-weight: bold;
+  color: #087259;
+}
+body:has(.sms-install-sheet[open]) {
+  overflow: hidden;
+}
+@media (max-width: 480px) {
+  .mt-page nav .sms-install {
+    padding: 8px;
+    font-size: 13px;
+  }
+  .sms-install-sheet div button {
+    flex: auto;
+    padding: 9px 6px;
+    font-size: 13px;
+  }
+}
+@media (display-mode: standalone) {
+  .portal-shell,
+  .auth-page {
+    min-height: 100dvh;
+  }
+  body {
+    overscroll-behavior-y: contain;
+  }
+  input,
+  textarea,
+  select {
+    font-size: max(16px, 1em);
+  }
+}

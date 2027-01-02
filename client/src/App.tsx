@@ -1,3 +1,4 @@
+import { InstallApp } from './InstallApp';
 import { ParentHome } from './PortalAccess';
 import { portalMenu } from './portalMenu';
 import {FinanceTabs} from './FinanceOverview';
@@ -311,6 +312,7 @@ function AuthenticatedLayout({ user, schoolLogo }: { user: SessionUser; schoolLo
       {!admin && <small className="portal-role">{bursar ? 'FINANCE OFFICE' : registrar ? 'REGISTRAR OFFICE' : roles.includes('secretary') ? 'SECRETARY OFFICE' : roles.includes('head_teacher') ? 'HEAD TEACHER' : roles.includes('school_nurse') ? 'SCHOOL NURSE' : roles.includes('pta_executive') ? 'PTA EXECUTIVE' : staff ? 'TEACHER PORTAL' : roles.includes('parent') ? 'PARENT PORTAL' : 'STUDENT PORTAL'}</small>}
       <AdminMenu groups={admin ? adminNavGroups : portalMenu(roles, navigationLinks)}
         expanded={menuOpen} setExpanded={setMenuOpen} key={location.pathname + user.officeMode} />
+      {menuOpen && <InstallApp />}
       <button className="signout" aria-label="Sign out" title="Sign out" onClick={() => { localStorage.removeItem('sapienza.token'); officeModeState.setMode(''); navigate('/'); }}>Sign out</button>
     </aside>
     {menuOpen && window.matchMedia('(max-width: 700px)').matches && <button className="portal-nav-backdrop" type="button" aria-label="Close navigation" onClick={() => setMenuOpen(false)} />}
@@ -427,7 +429,7 @@ function PlaceholderPage() { const location = useLocation(); const segments = lo
 
 export function App() {
   const { pathname } = useLocation();
-  const platform = ['/', '/login', '/platform'].includes(pathname.toLowerCase().replace(/[/]+$/, '') || '/');
+  const platform = ['/', '/app', '/login', '/platform'].includes(pathname.toLowerCase().replace(/[/]+$/, '') || '/');
   const [user, setUser] = useState<SessionUser | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [officeMode, setOfficeMode] = useState(() => localStorage.getItem('sapienza.officeMode') ?? '');
@@ -533,6 +535,7 @@ export function App() {
   }, []);
 
   return <OfficeModeContext.Provider value={{ mode: officeMode, setMode: changeOfficeMode }}><SchoolSettingsContext.Provider value={settings}><Routes>
+    <Route path="/app" element={authReady ? <Navigate replace to={user ? homeFor(user) : '/login'} /> : <p role="status">Opening Marthington SMS…</p>} />
     <Route path="/platform" element={<Owner />} />
     <Route element={<Platform destination={user ? homeFor(user) : '/login'} />}>
       <Route path="/" element={null} />

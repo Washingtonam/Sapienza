@@ -1,3 +1,4 @@
+import { InstallApp } from './InstallApp';
 import { SchoolDemo } from './SchoolDemo';
 import { Link, Outlet, useMatch } from 'react-router-dom';
 import './platform.css';
@@ -405,6 +406,7 @@ export function Platform({ destination }: { destination: string }) {
           {brand}
           <Link to="/">Home</Link>
         </header>
+        <div className="sms-install-login"><InstallApp /></div>
         <Outlet />
       </main>
     );
@@ -425,7 +427,7 @@ export function Platform({ destination }: { destination: string }) {
         <nav aria-label="Page sections">
           <a href="#demo">Try the demo</a>
           <a href="#tour">Watch tour</a>
-          <a href="#setup">Getting started</a>
+          <InstallApp />
         </nav>
         <Link className="mt-btn" to={destination}>
           {action} →
@@ -560,6 +562,7 @@ export function Platform({ destination }: { destination: string }) {
         </div>
       </section>
       <footer className="mt-wrap">
+        <a href="#setup">Getting started</a>
         {brand}
         <Link to="/school">School website and admissions →</Link>
         <Link to={destination}>{action} →</Link>
