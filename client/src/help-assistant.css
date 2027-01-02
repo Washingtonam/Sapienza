@@ -49,3 +49,13 @@
 .portal-shell .help-assistant-toggle span{border:0}
 @media(max-width:360px){.portal-shell .mobile-help-slot .help-assistant-toggle{padding-inline:7px}.mobile-help-slot .help-assistant-toggle span{display:none}}
 @media(max-height:480px){.help-assistant .help-assistant-header{padding:4px 12px}.help-assistant-header small{display:none}.assistant-styles{margin-top:2px}.help-assistant-form{padding-block:4px}}
+.assistant-handoff{overflow:auto;display:flex;flex-direction:column;gap:14px;padding:16px;color:#143d34;font-size:14px}
+.assistant-handoff>div,.help-assistant-support{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:5px}
+.assistant-handoff label{display:grid;gap:8px;font-weight:600}
+.assistant-handoff small{line-height:1.45;color:#516b60}
+.assistant-handoff textarea{width:100%;min-width:0;box-sizing:border-box;padding:10px;border:1px solid #a9c7bd;border-radius:10px;font:400 16px/1.4 system-ui;color:#123a31;resize:vertical}
+.assistant-handoff button,.assistant-escalate button,.assistant-handoff a{padding:10px;border:0;border-radius:10px;background:#e0f1ea;color:#125142;font:600 13px system-ui;cursor:pointer;text-decoration:none;text-align:center;min-height:40px}
+.assistant-handoff button[type=submit],.assistant-handoff a{background:#125142;color:white}
+.assistant-handoff button:disabled{opacity:.55}
+.assistant-escalate{display:grid;gap:8px;margin-top:10px}
+.help-assistant-support button{margin:0}

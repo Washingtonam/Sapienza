@@ -3,7 +3,7 @@ import {createPortal} from 'react-dom';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { helpChat, type HelpChatResponse } from './api';
-import { buildSupportWhatsAppUrl } from './contact-links';
+import {AssistantHandoff} from './AssistantHandoff';
 import './help-assistant.css';
 
 type ChatMessage = {
@@ -13,7 +13,7 @@ type ChatMessage = {
   kind?: HelpChatResponse['kind'];
   aiAssisted?: boolean;
   retryQuestion?: string;
-  supportWhatsAppUrl?: string;
+  unresolved?: string;
 };
 
 function messageOf(error: unknown) {
@@ -24,8 +24,9 @@ export function HelpAssistant({userId,roles,permissions,slot}:{userId:string;rol
   const styleKey='sms.assistant.style.'+userId
   const [style,choose]=useState<Style>(()=>{
     const stored=localStorage.getItem(styleKey)
-    return stored==='Coach'||stored==='Direct'?stored:'Friendly'
+    return stored==='Friendly'||stored==='Direct'?stored:'Coach'
   })
+  const [handoff,startHandoff]=useState<string|null>(null)
   const history = useRef<HTMLDivElement>(null);
   const prompts=[
     ...(permissions.includes('reports:read')&&roles.some(role=>['super_admin','admin'].includes(role))?['How do I use the dashboard?']:[]),
@@ -54,7 +55,7 @@ export function HelpAssistant({userId,roles,permissions,slot}:{userId:string;rol
 
   useEffect(() => {
     if (!open) return;
-    if(!window.matchMedia('(pointer: coarse)').matches)inputRef.current?.focus();
+    if(handoff===null&&!window.matchMedia('(pointer: coarse)').matches)inputRef.current?.focus();
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setOpen(false);
     };
@@ -69,6 +70,17 @@ export function HelpAssistant({userId,roles,permissions,slot}:{userId:string;rol
   async function ask(value: string, retry = false) {
     const trimmed = value.trim();
     if (!trimmed || loading) return;
+    const previous=messages[messages.length-1]
+    if(!retry && (/^(?:please )?(?:contact|message|whatsapp|send a message to) (?:the )?(?:super ?admin|support)[.!?]*$/i.test(trimmed) || (previous?.unresolved && /^(?:yes|yes please|ok|okay|sure|go ahead)[.!?]*$/i.test(trimmed)))){
+      startHandoff(previous?.unresolved||'')
+      setQuestion('')
+      return
+    }
+    if(!retry && style==='Coach' && previous?.kind==='verified'){
+      const action=/^(?:next|next step|continue|what next|what.s next|done)[.!?]*$/i.test(trimmed)?'next':/^(?:back|previous|previous step)[.!?]*$/i.test(trimmed)?'back':''
+      const button=action&&history.current?.querySelector<HTMLButtonElement>('article:last-of-type [data-coach="'+action+'"]')
+      if(button){button.click();setQuestion('');return}
+    }
     setError('');
     setLoading(true);
     if (!retry) {
@@ -77,16 +89,13 @@ export function HelpAssistant({userId,roles,permissions,slot}:{userId:string;rol
     }
     try {
       const response = await helpChat(trimmed, location.pathname);
-      const supportWhatsAppUrl = ['support', 'ai-limited', 'ai-unavailable'].includes(response.kind)
-        ? buildSupportWhatsAppUrl(trimmed)
-        : null;
       setMessages((current) => [...current, {
         role: 'assistant',
         answer: response.answer,
         sources: response.sources,
         kind: response.kind,
         aiAssisted: response.aiAssisted,
-        ...(supportWhatsAppUrl ? { supportWhatsAppUrl } : {}),
+        ...(['support','ai-limited','ai-unavailable'].includes(response.kind)?{unresolved:trimmed}:{}),
         ...(response.kind === 'ai-unavailable' ? { retryQuestion: trimmed } : {})
       }]);
       setRetryQuestion(response.kind === 'ai-unavailable' ? trimmed : '');
@@ -118,6 +127,8 @@ export function HelpAssistant({userId,roles,permissions,slot}:{userId:string;rol
         <div><small>MARTHINGTON SMS</small><h2 id="help-assistant-title">Assistant</h2></div>
         <button type="button" aria-label="Minimize Assistant" title="Minimize Assistant" onClick={() => {setOpen(false); toggleRef.current?.focus();}}>−</button>
       </header>
+      {handoff!==null&&<AssistantHandoff initial={handoff} close={()=>startHandoff(null)}/>}
+      <div className="assistant-chat" style={{display:handoff===null?'contents':'none'}}>
       <div className="assistant-styles" role="group" aria-label="Assistant personality">
         {(Object.keys(styles) as Style[]).map(name=><button key={name} type="button" aria-pressed={style===name} onClick={()=>{choose(name);localStorage.setItem(styleKey,name)}}>{name}</button>)}
       </div>
@@ -136,11 +147,9 @@ export function HelpAssistant({userId,roles,permissions,slot}:{userId:string;rol
           {message.role === 'assistant' && message.retryQuestion && <button type="button" onClick={() => void ask(message.retryQuestion ?? '', true)} disabled={loading}>
             Try AI again
           </button>}
-          {message.role === 'assistant' && message.supportWhatsAppUrl && <div className="help-assistant-whatsapp">
-            <a href={message.supportWhatsAppUrl} target="_blank" rel="noreferrer">
-              Message Support on WhatsApp
-            </a>
-            <small>Opens an editable draft with only your latest question. Review it and remove names, IDs, passwords, or other sensitive details before sending. WhatsApp will not send it until you press Send.</small>
+          {message.unresolved && <div className="assistant-escalate">
+            <p>Would you like me to gather the details and draft a message for the Super Admin?</p>
+            <button type="button" onClick={()=>startHandoff(message.unresolved!)}>Yes, draft a WhatsApp message</button>
           </div>}
           {message.sources?.map((source) => <button className="help-assistant-source" key={`${source.title}-${source.href}`} type="button" onClick={() => openSource(source.href)}>
             Open {source.title} <span aria-hidden="true">→</span>
@@ -165,7 +174,8 @@ export function HelpAssistant({userId,roles,permissions,slot}:{userId:string;rol
         />
         <button type="submit" disabled={loading || question.trim().length < 2}>{loading ? '…' : 'Send'}</button>
       </form>
-      <p className="help-assistant-support">{messages.length>0&&<button type="button" disabled={loading} onClick={()=>{setMessages([]);setError('');setRetryQuestion('');}}>Start again</button>} <Link to="/support" onClick={() => setOpen(false)}>Contact Support</Link></p>
+      <p className="help-assistant-support">{messages.length>0&&<button type="button" disabled={loading} onClick={()=>{setMessages([]);setError('');setRetryQuestion('');}}>Start again</button>} <button type="button" onClick={()=>startHandoff(question.trim()||[...messages].reverse().find(m=>m.role==='user')?.answer||'')}>WhatsApp draft</button> <Link to="/support" onClick={() => setOpen(false)}>Contact Support</Link></p>
+      </div>
     </section>
     {slot?createPortal(toggle,slot):toggle}
   </div>;

@@ -42,12 +42,12 @@ export function AssistantReply({
           </strong>
           <p>{steps[step].replace(/^\d+\. /, '')}</p>
           {step > 0 && (
-            <button type="button" onClick={() => move(step - 1)}>
+            <button type="button" data-coach="back" onClick={() => move(step - 1)}>
               Back
             </button>
           )}
           {step < steps.length - 1 && (
-            <button type="button" onClick={() => move(step + 1)}>
+            <button type="button" data-coach="next" onClick={() => move(step + 1)}>
               Next step →
             </button>
           )}
