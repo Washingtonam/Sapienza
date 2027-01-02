@@ -96,7 +96,7 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .portal-shell:has(.help-assistant-panel) .mobile-dock {
+  .portal-shell:has(.help-assistant-panel:not([hidden])) .mobile-dock {
     visibility: hidden;
   }
   .portal-shell .help-assistant-panel {

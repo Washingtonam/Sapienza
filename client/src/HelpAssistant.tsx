@@ -64,7 +64,7 @@ export function HelpAssistant({userId,roles,permissions,slot}:{userId:string;rol
 
   useEffect(()=>{
     const box=history.current;
-    if(box&&messages.length)box.lastElementChild?.scrollIntoView({block:'nearest'});
+    if(open&&box&&messages.length)box.lastElementChild?.scrollIntoView({block:'nearest'});
   },[messages,open,loading]);
   async function ask(value: string, retry = false) {
     const trimmed = value.trim();
@@ -108,14 +108,15 @@ export function HelpAssistant({userId,roles,permissions,slot}:{userId:string;rol
     navigate(href);
   }
 
-  const toggle=<button className="help-assistant-toggle" type="button" aria-expanded={open} aria-controls="help-assistant-panel" onClick={() => setOpen((current) => !current)}>
+  const toggleRef=useRef<HTMLButtonElement>(null);
+  const toggle=<button ref={toggleRef} className="help-assistant-toggle" type="button" aria-expanded={open} aria-controls="help-assistant-panel" onClick={() => setOpen((current) => !current)}>
       <span aria-hidden="true">✦</span> Assistant
     </button>;
   return <div className="help-assistant">
-    {open && <section className="help-assistant-panel" id="help-assistant-panel" role="dialog" aria-modal="false" aria-labelledby="help-assistant-title">
+    <section hidden={!open} style={open ? undefined : {display:"none"}} className="help-assistant-panel" id="help-assistant-panel" role="dialog" aria-modal="false" aria-labelledby="help-assistant-title">
       <header className="help-assistant-header">
         <div><small>MARTHINGTON SMS</small><h2 id="help-assistant-title">Assistant</h2></div>
-        <button type="button" aria-label="Close Assistant" onClick={() => setOpen(false)}>×</button>
+        <button type="button" aria-label="Minimize Assistant" title="Minimize Assistant" onClick={() => {setOpen(false); toggleRef.current?.focus();}}>−</button>
       </header>
       <div className="assistant-styles" role="group" aria-label="Assistant personality">
         {(Object.keys(styles) as Style[]).map(name=><button key={name} type="button" aria-pressed={style===name} onClick={()=>{choose(name);localStorage.setItem(styleKey,name)}}>{name}</button>)}
@@ -165,7 +166,7 @@ export function HelpAssistant({userId,roles,permissions,slot}:{userId:string;rol
         <button type="submit" disabled={loading || question.trim().length < 2}>{loading ? '…' : 'Send'}</button>
       </form>
       <p className="help-assistant-support">{messages.length>0&&<button type="button" disabled={loading} onClick={()=>{setMessages([]);setError('');setRetryQuestion('');}}>Start again</button>} <Link to="/support" onClick={() => setOpen(false)}>Contact Support</Link></p>
-    </section>}
+    </section>
     {slot?createPortal(toggle,slot):toggle}
   </div>;
 }
