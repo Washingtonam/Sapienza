@@ -33,7 +33,9 @@ for (const [name, icon] of Object.entries({
 })) icons[name] = icons[icon];
 icons['Weekly timetable'] = 'M3 5h18v16H3z M7 3v4 M17 3v4 M3 10h18 M7 15h3 M14 15h3';
 icons['School updates'] = icons.Notifications = 'M4 17h16l-2-4V9a6 6 0 0 0-12 0v4z M10 20q2 2 4 0';
-function Icon({ name }: { name: string }) {
+icons['Mobile home']='M3 10L12 3L21 10V21H15V14H9V21H3Z'
+icons['Mobile more']='M4 6H20M4 12H20M4 18H20'
+export function Icon({ name }: { name: string }) {
   return (
     <svg
       width="19"

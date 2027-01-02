@@ -1,3 +1,4 @@
+import {MobileNav} from './MobileNav';
 import { InstallApp } from './InstallApp';
 import { ParentHome } from './PortalAccess';
 import { portalMenu } from './portalMenu';
@@ -151,7 +152,15 @@ function AuthenticatedLayout({ user, schoolLogo }: { user: SessionUser; schoolLo
   const navigate = useNavigate();
   const location = useLocation();
   useEffect(() => { if(location.state?.setup && location.hash === "#add-staff") document.getElementById("add-staff")?.scrollIntoView(); }, [location]);
-  const [menuOpen, setMenuOpen] = useState(() => window.matchMedia('(min-width: 701px)').matches);
+  const [mobile,setMobile]=useState(()=>window.matchMedia('(max-width: 700px)').matches)
+  const [menuOpen, setMenuOpen] = useState(!mobile);
+  const [helpSlot,setHelpSlot]=useState<HTMLDivElement|null>(null)
+  useEffect(()=>{
+    const query=window.matchMedia('(max-width: 700px)')
+    const resize=()=>{setMobile(query.matches);setMenuOpen(!query.matches)}
+    query.addEventListener('change',resize)
+    return ()=>query.removeEventListener('change',resize)
+  },[])
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<Array<{ key: string; kind: string; title: string; subtitle: string; href: string }>>([]);
   const [searchLoading, setSearchLoading] = useState(false);
@@ -300,6 +309,7 @@ function AuthenticatedLayout({ user, schoolLogo }: { user: SessionUser; schoolLo
       : location.pathname.startsWith('/admin/classes/') ? 'Class profile'
         : location.pathname.startsWith('/admin/finance/') ? 'Finance'
           : location.pathname.startsWith('/admin/student-profiles') ? 'Student profiles' : 'Dashboard');
+  const permittedGroups=admin ? adminNavGroups : portalMenu(roles,navigationLinks)
   return <main className={`portal-shell${menuOpen ? '' : ' nav-collapsed'}`}>
     <aside id="portal-navigation" className="admin-rail">
       <div className="sidebar-top">
@@ -310,18 +320,19 @@ function AuthenticatedLayout({ user, schoolLogo }: { user: SessionUser; schoolLo
         <button className="sidebar-toggle" type="button" aria-label={menuOpen ? 'Close sidebar' : 'Open sidebar'} aria-expanded={menuOpen} aria-controls="portal-navigation" title={menuOpen ? 'Close sidebar' : 'Open sidebar'} onClick={() => setMenuOpen((open) => !open)}><span aria-hidden="true">{menuOpen ? '×' : '☰'}</span></button>
       </div>
       {!admin && <small className="portal-role">{bursar ? 'FINANCE OFFICE' : registrar ? 'REGISTRAR OFFICE' : roles.includes('secretary') ? 'SECRETARY OFFICE' : roles.includes('head_teacher') ? 'HEAD TEACHER' : roles.includes('school_nurse') ? 'SCHOOL NURSE' : roles.includes('pta_executive') ? 'PTA EXECUTIVE' : staff ? 'TEACHER PORTAL' : roles.includes('parent') ? 'PARENT PORTAL' : 'STUDENT PORTAL'}</small>}
-      <AdminMenu groups={admin ? adminNavGroups : portalMenu(roles, navigationLinks)}
+      <AdminMenu groups={permittedGroups}
         expanded={menuOpen} setExpanded={setMenuOpen} key={location.pathname + user.officeMode} />
       {menuOpen && <InstallApp />}
       <button className="signout" aria-label="Sign out" title="Sign out" onClick={() => { localStorage.removeItem('sapienza.token'); officeModeState.setMode(''); navigate('/'); }}>Sign out</button>
     </aside>
-    {menuOpen && window.matchMedia('(max-width: 700px)').matches && <button className="portal-nav-backdrop" type="button" aria-label="Close navigation" onClick={() => setMenuOpen(false)} />}
+    {menuOpen && mobile && <button className="portal-nav-backdrop" type="button" aria-label="Close navigation" onClick={() => setMenuOpen(false)} />}
     <section className="portal-content">
       <header className="portal-page-header">
         <div className="portal-header-top">
           {!menuOpen && <button className="menu-toggle" type="button" aria-label="Open sidebar" aria-expanded={false} aria-controls="portal-navigation" onClick={() => setMenuOpen(true)}><span aria-hidden="true">☰</span></button>}
           {admin ? <div className="portal-breadcrumb"><span>{settings.schoolName}</span><strong>ADMINISTRATOR</strong><b>/</b><strong>{pageTitle.toUpperCase()}</strong></div>
             : <small>{user.firstName} {user.lastName}</small>}
+          {mobile && <div className="mobile-help-slot" ref={setHelpSlot}/>}
           <div className="portal-header-actions">
             {availableOfficeModes.length > 0 && <label className="portal-view-switch"><span className="portal-view-icon" aria-hidden="true">▦</span><span className="portal-view-copy"><small>WORKSPACE</small><strong>{user.officeMode ? `Previewing ${officeLabel(user.officeMode)}` : roles.includes('super_admin') ? 'School Owner access' : 'My access'}</strong></span><select aria-label="Switch workspace view" value={user.officeMode ?? ''} onChange={(event) => changeMode(event.target.value)}><option value="">{roles.includes('super_admin') ? 'My access · School Owner' : 'My access'}</option>{availableOfficeModes.map((mode) => <option key={mode} value={mode}>{officeLabel(mode)} dashboard</option>)}</select><span className="portal-view-chevron" aria-hidden="true">⌄</span></label>}
             {user.officeMode && <span className="office-preview-status" role="status">Read-only preview</span>}
@@ -352,7 +363,8 @@ function AuthenticatedLayout({ user, schoolLogo }: { user: SessionUser; schoolLo
         <Outlet />
       </fieldset>
     </section>
-    <HelpAssistant key={user.id+roles.join()} roles={roles} permissions={permissions}/>
+    {mobile && !menuOpen && <MobileNav groups={permittedGroups} openMenu={()=>{setMenuOpen(true);requestAnimationFrame(()=>document.querySelector<HTMLButtonElement>('#portal-navigation .sidebar-toggle')?.focus())}}/>}
+    <HelpAssistant slot={mobile?helpSlot:null} key={user.id+roles.join()} roles={roles} permissions={permissions}/>
   </main>;
 }
 

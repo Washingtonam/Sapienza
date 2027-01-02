@@ -50,3 +50,58 @@ export function portalMenu(roles: string[], links: string[][]): Group[] {
   add('More pages', [...remaining.keys()]);
   return groups;
 }
+
+// Pick destinations only from the same permission-filtered groups as the full menu.
+const mobileLabels:Record<string,[string,string]>={
+  '/admin/student-profiles':['Students','Students'],
+  '/admin/students':['Students','Students'],
+  '/admin/finance':['Finance','Finance'],
+  '/admin/attendance':['Register','Attendance'],
+  '/admin/reports':['Reports','Reports'],
+  '/registrar/students':['Students','Students'],
+  '/registrar/classes':['Classes','Academics'],
+  '/registrar/staff':['Staff','Staff'],
+  '/bursar/invoices':['Invoices','Invoices'],
+  '/bursar/payments':['Payments','Payments'],
+  '/bursar/fees':['Fees','Fees'],
+  '/academic-setup':['Setup','Academic setup'],
+  '/staff/attendance-command':['Classes','Reports'],
+  '/staff/attendance':['Register','Attendance'],
+  '/staff/assignments':['Tasks','Assignments'],
+  '/staff/grades':['Grades','Grades'],
+  '/staff/admissions':['Admissions','Admissions inquiries'],
+  '/staff/students':['Students','Students'],
+  '/staff/guardians':['Families','Guardian contacts'],
+  '/staff/welfare/health':['Health','Health log'],
+  '/operations/inventory':['Stock','Inventory'],
+  '/student/assignments':['Tasks','Assignments'],
+  '/student/records':['Results','Academic records'],
+  '/student/cbt':['CBT','CBT'],
+  '/family/fees':['Fees','Fees'],
+  '/timetable':['Timetable','Weekly timetable'],
+  '/calendar':['Calendar','Weekly timetable'],
+  '/support':['Support','Support desk'],
+  '/notifications':['Alerts','Notifications']
+}
+export function mobileLinks(groups:Group[]){
+ const allowed=new Set(groups.flatMap(([,items])=>items.map(([,path])=>path)))
+ const daily=groups.find(([name])=>name==='Daily')?.[1]??[]
+ const home=daily[0]?.[1]
+ if(!home)return []
+ const preferred:Record<string,string[]>={
+  '/admin':['/admin/student-profiles','/admin/students','/admin/finance','/admin/attendance','/admin/reports'],
+  '/bursar':['/bursar/invoices','/bursar/payments','/bursar/fees'],
+  '/student':['/student/assignments','/student/records','/student/cbt']
+ }
+ const links=[{path:home,label:'Home',icon:'Mobile home'}]
+ const alerts=allowed.has('/notifications')
+ const choices=preferred[home]??daily.slice(1).map(([,path])=>path)
+ for(const path of [...choices,'/calendar','/support']){
+   if(links.length >= (alerts?3:4))break
+   if(!allowed.has(path)||!mobileLabels[path]||path==='/notifications')continue
+   const [label,icon]=mobileLabels[path]
+   if(!links.some(link=>link.label===label))links.push({path,label,icon})
+ }
+ if(alerts)links.push({path:'/notifications',label:'Alerts',icon:'Notifications'})
+ return links
+}

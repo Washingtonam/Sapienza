@@ -1,3 +1,4 @@
+import {createPortal} from 'react-dom';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { helpChat, type HelpChatResponse } from './api';
@@ -18,7 +19,7 @@ function messageOf(error: unknown) {
   return error instanceof Error ? error.message : 'The help assistant is unavailable. Please try again.';
 }
 
-export function HelpAssistant({roles,permissions}:{roles:string[];permissions:string[]}) {
+export function HelpAssistant({roles,permissions,slot}:{roles:string[];permissions:string[];slot?:HTMLElement|null}) {
   const history = useRef<HTMLDivElement>(null);
   const prompts=[
     'Where should I start?',
@@ -100,6 +101,9 @@ export function HelpAssistant({roles,permissions}:{roles:string[];permissions:st
     navigate(href);
   }
 
+  const toggle=<button className="help-assistant-toggle" type="button" aria-expanded={open} aria-controls="help-assistant-panel" onClick={() => setOpen((current) => !current)}>
+      <span aria-hidden="true">?</span> Help
+    </button>;
   return <div className="help-assistant">
     {open && <section className="help-assistant-panel" id="help-assistant-panel" role="dialog" aria-modal="false" aria-labelledby="help-assistant-title">
       <header className="help-assistant-header">
@@ -152,8 +156,6 @@ export function HelpAssistant({roles,permissions}:{roles:string[];permissions:st
       </form>
       <p className="help-assistant-support">{messages.length>0&&<button type="button" disabled={loading} onClick={()=>{setMessages([]);setError('');setRetryQuestion('');}}>Start again</button>} <Link to="/support" onClick={() => setOpen(false)}>Contact Support</Link></p>
     </section>}
-    <button className="help-assistant-toggle" type="button" aria-expanded={open} aria-controls="help-assistant-panel" onClick={() => setOpen((current) => !current)}>
-      <span aria-hidden="true">?</span> Help
-    </button>
+    {slot?createPortal(toggle,slot):toggle}
   </div>;
 }
